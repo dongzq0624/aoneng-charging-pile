@@ -1,0 +1,23 @@
+[
+  {
+    "id": "q001",
+    "query": "安装7kW充电桩对电表容量有什么要求？",
+    "answer": "要求入户电表容量不低于7kW，建议10kW及以上预留余量。",
+    "relevant_docs": ["充电桩安装指南.pdf"],
+    "category": "install_eval"
+  },
+  {
+    "id": "q002",
+    "query": "故障码E01是什么意思？",
+    "answer": "E01表示急停按钮被按下或急停回路断开，请检查急停按钮是否复位。",
+    "relevant_docs": ["故障码手册.pdf"],
+    "category": "knowledge_qa"
+  },
+  {
+    "id": "q003",
+    "query": "AEV-7K的额定功率是多少？",
+    "answer": "AEV-7K型交流充电桩额定功率7kW，输入电压220V，最大电流32A。",
+    "relevant_docs": ["产品规格书-V2.pdf"],
+    "category": "knowledge_qa"
+  }
+]

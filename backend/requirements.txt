@@ -1,0 +1,27 @@
+# ===== 后端基础依赖（与 pyproject.toml 主依赖保持一致，仅供参考；项目实际用 uv 管理）=====
+# dev / 生产均使用 MySQL（asyncmy 驱动）
+# Web 框架
+fastapi>=0.115
+uvicorn[standard]>=0.34
+# 数据校验 / 配置
+pydantic>=2.10
+pydantic-settings>=2.7
+python-dotenv>=1.0
+# ORM 与数据库驱动（dev / 生产均 MySQL；aiosqlite 仅离线单测用）
+SQLAlchemy[asyncio]>=2.0
+asyncmy>=0.2
+aiosqlite>=0.20
+# 认证鉴权
+pyjwt>=2.9
+bcrypt>=4.2
+python-multipart>=0.0.20
+# 响应序列化 / 日志
+orjson>=3.10
+loguru>=0.7
+# 缓存 / 限流
+redis>=5.2
+slowapi>=0.1
+# 测试 / HTTP 客户端
+httpx>=0.28
+pytest>=8.3
+pytest-asyncio>=0.25

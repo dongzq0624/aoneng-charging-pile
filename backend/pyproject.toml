@@ -1,0 +1,70 @@
+[project]
+name = "aoneng-charging-pile-backend"
+version = "1.0.0"
+description = "充电桩 RAG+Agent 智能客服平台后端"
+requires-python = ">=3.11"
+dependencies = [
+    # Web 框架
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.34",
+    # 数据校验 / 配置
+    "pydantic>=2.10",
+    "pydantic-settings>=2.7",
+    "python-dotenv>=1.0",
+    # ORM 与数据库驱动（dev / 生产均使用 MySQL asyncmy；aiosqlite 仅保留给离线单测）
+    "SQLAlchemy[asyncio]>=2.0",
+    "asyncmy>=0.2",
+    "aiosqlite>=0.20",
+    # 认证鉴权（pyjwt 替代 python-jose，Python 3.13 兼容性更好）
+    "pyjwt>=2.9",
+    "bcrypt>=4.2",
+    "python-multipart>=0.0.20",
+    # 响应序列化 / 日志
+    "orjson>=3.10",
+    "loguru>=0.7",
+    # 缓存 / 限流
+    "redis>=5",
+    "slowapi>=0.1",
+    # HTTP 客户端
+    "httpx>=0.28",
+    "pypdf>=7.1.1",
+    "python-docx>=1.2.0",
+    "openpyxl>=3.1.5",
+    "openai>=3.57.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.25",
+]
+
+# 可选 AI / 中间件依赖（按需 uv sync --extra ai 安装；骨架启动不依赖这些）
+[project.optional-dependencies]
+ai = [
+    "langgraph>=0.2",
+    "langchain>=0.3",
+    "langchain-community>=0.3",
+    "pymilvus>=2.5",
+    "elasticsearch>=8",
+    "openai>=1",
+    "FlagEmbedding>=1.3",
+    "celery>=5.4",
+    "minio>=7.2",
+    "langfuse>=2",
+    "asyncmy>=0.2",
+]
+
+[[tool.uv.index]]
+url = "https://pypi.tuna.tsinghua.edu.cn/simple"
+default = true
+
+# 非打包模式：不构建项目自身，不下载 build backend（网络不稳时更稳）
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+addopts = "-ra -q"
+filterwarnings = ["ignore::DeprecationWarning"]

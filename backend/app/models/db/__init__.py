@@ -1,0 +1,24 @@
+"""ORM 模型包：导入所有模型以注册到 Base.metadata，供建表/迁移使用。"""
+from app.models.db.base import Base, TimestampMixin
+from app.models.db.user import User
+from app.models.db.session import ChatSession, ChatMessage
+from app.models.db.knowledge import KnowledgeCategory, KnowledgeDoc, KnowledgeChunk
+from app.models.db.quote import Quote
+from app.models.db.ticket import Ticket
+from app.models.db.prompt import Prompt
+from app.models.db.dashboard import DashboardStat
+
+__all__ = [
+    "Base",
+    "TimestampMixin",
+    "User",
+    "ChatSession",
+    "ChatMessage",
+    "KnowledgeCategory",
+    "KnowledgeDoc",
+    "KnowledgeChunk",
+    "Quote",
+    "Ticket",
+    "Prompt",
+    "DashboardStat",
+]

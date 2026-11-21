@@ -1,0 +1,180 @@
+@use './element.scss';
+
+// ===== 全局 Reset =====
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+}
+
+body {
+  font-family: 'Inter', 'PingFang SC', 'Microsoft YaHei', -apple-system,
+    BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: $text-primary;
+  background-color: $bg-deep;
+  // 深色渐变背景 + 网格纹理 + 光晕
+  background-image:
+    radial-gradient(circle at 12% 18%, rgba(0, 196, 140, 0.12), transparent 45%),
+    radial-gradient(circle at 88% 82%, rgba(22, 119, 255, 0.12), transparent 45%),
+    linear-gradient(180deg, #070b16 0%, #0b1220 100%);
+  background-attachment: fixed;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+// 网格纹理覆盖层（通过 body::before 实现科技感）
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    linear-gradient(rgba(0, 196, 140, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 196, 140, 0.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(circle at 50% 50%, black 30%, transparent 80%);
+}
+
+#app {
+  position: relative;
+  z-index: 1;
+}
+
+// ===== 滚动条 =====
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.02);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(0, 196, 140, 0.3);
+  border-radius: 4px;
+  &:hover {
+    background: rgba(0, 196, 140, 0.55);
+  }
+}
+
+// ===== 通用炫酷工具类 =====
+.glass-card {
+  background: $bg-card;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid $border-color;
+  border-radius: 14px;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.3s ease;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(0, 196, 140, 0.6), transparent);
+  }
+
+  &:hover {
+    border-color: $border-glow;
+    box-shadow: 0 0 24px rgba(0, 196, 140, 0.12);
+    transform: translateY(-2px);
+  }
+}
+
+.gradient-text {
+  background: linear-gradient(120deg, #00c48c 0%, #36d399 40%, #4096ff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+.glow-border {
+  box-shadow: 0 0 0 1px rgba(0, 196, 140, 0.3), 0 0 20px rgba(0, 196, 140, 0.15);
+}
+
+// ===== 动画 =====
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes pulseGlow {
+  0%, 100% {
+    box-shadow: 0 0 8px rgba(0, 196, 140, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 22px rgba(0, 196, 140, 0.75);
+  }
+}
+
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes spinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.fade-in-up {
+  animation: fadeInUp 0.5s ease both;
+}
+
+.shimmer-text {
+  background: linear-gradient(
+    90deg,
+    $text-secondary 0%,
+    $primary-light 50%,
+    $text-secondary 100%
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: shimmer 3s linear infinite;
+}
+
+// 页面进入动画
+.page-enter-active {
+  transition: all 0.35s ease;
+}
+.page-enter-from {
+  opacity: 0;
+  transform: translateY(12px);
+}

@@ -1,0 +1,1 @@
+# 迁移版本目录占位符。使用 `alembic revision --autogenerate -m "init"` 生成迁移脚本。
