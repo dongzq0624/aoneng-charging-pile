@@ -8,7 +8,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import List
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -51,9 +51,58 @@ class Settings(BaseSettings):
 
     # ---- 文件上传（知识库原始文件落盘目录，相对 backend/ 运行目录）----
     UPLOAD_DIR: str = "uploads"
-    # 默认分块参数（前端可手动调整）
+    MAX_UPLOAD_SIZE_MB: int = 100
+    MAX_EXTRACTED_TEXT_CHARS: int = 10_000_000
+    UPLOAD_READ_CHUNK_SIZE: int = 1024 * 1024
+    KNOWLEDGE_JOB_POLL_SECONDS: float = 2.0
+    KNOWLEDGE_JOB_MAX_ATTEMPTS: int = 3
+    KNOWLEDGE_JOB_STALE_MINUTES: int = 10
+    KNOWLEDGE_JOB_HEARTBEAT_SECONDS: float = 30.0
+    KNOWLEDGE_CLEANUP_MAX_ATTEMPTS: int = 20
+    # 默认分块参数（前端可手动调整）—— 兼容旧单层分块接口
     DEFAULT_CHUNK_SIZE: int = 500
     DEFAULT_CHUNK_OVERLAP: int = 50
+
+    # ---- RAG 父子分块（父块存 MySQL 供上下文展开，子块向量化存 Milvus 供检索）----
+    PARENT_CHUNK_TOKENS: int = 1200
+    CHILD_CHUNK_TOKENS: int = 250
+    CHILD_CHUNK_OVERLAP: float = 50
+    EMBEDDING_BATCH_SIZE: int = 8
+    EMBEDDING_MAX_CONCURRENCY: int = Field(default=1, ge=1, le=4)
+    # Encoding can be tuned per machine; cap the wait so stalled inference does
+    # not keep ingestion requests waiting indefinitely.
+    EMBEDDING_ENCODE_TIMEOUT_SECONDS: float = Field(default=60.0, gt=0, le=120.0)
+    MILVUS_INSERT_BATCH_SIZE: int = 32
+    RAG_RELEVANCE_THRESHOLD: float = 0.5
+    RAG_MIN_QUERY_TERM_COVERAGE: float = 0.25
+
+    # ---- RAG 检索管线硬编码参数收敛 ----
+    VECTOR_SEARCH_TOP_K: int = 20               # Milvus vector search 拉取量
+    BM25_SEARCH_TOP_K: int = 20                 # ES BM25 拉取量（每路 query_rewrite）
+    PRE_RERANK_TOP_K: int = 20                  # Cross-Encoder 预筛选候选量
+    RERANK_TOP_K: int = 5                       # Cross-Encoder 重排后保留量（3 太严会漏"有哪些款式"枚举类 query）
+    RRF_K: int = 60                             # Reciprocal Rank Fusion k 参数
+    RRF_WEIGHT_MILVUS: float = 2.0              # RRF Milvus 路权重（向量为主）
+    RRF_WEIGHT_BM25: float = 1.0                # RRF BM25 路权重
+    SCORE_FLOOR_BASE: float = 0.25              # score_floor = max(BASE, top_score × RATIO)
+    SCORE_FLOOR_RATIO: float = 0.3              # score_floor 比例项
+    CONTEXT_MAX_CHARS: int = 12000              # generate 阶段 context 预算
+    HISTORY_MAX_TURNS: int = 8                  # generate 阶段历史轮数注入
+
+    # ---- 引用来源（citations）分层阈值 + margin 门控 ----
+    # context 给 LLM 用 top_k 全量（宽松不漏），citations 只显示高置信来源（严格不错）。
+    # margin = top1 - top2，衡量 top1 是否有绝对优势。
+    CITATION_MIN_SCORE: float = 0.50            # citations 绝对阈值（< 此值的 doc 不显示）
+    CITATION_MARGIN_HIGH: float = 0.20          # margin > 此值 → 只显示 top1 doc
+    CITATION_MARGIN_LOW: float = 0.10           # margin < 此值 → 前几个都相关，保留所有 ≥ MIN 的 doc
+    CITATION_MAX_DOCS: int = 3                  # 最多显示几个来源 doc（防枚举类刷屏）
+
+    # ---- LLM 生成参数 ----
+    LLM_TEMPERATURE: float = 0.3                # RAG 场景低温度 → 确定性强、少幻觉（模型默认 0.7 太发散）
+    LLM_MAX_TOKENS: int = 1024                  # 限制输出长度，防长文扯远
+
+    # 中文按字符近似 token（1 token ≈ 1.5~2 字符），用于按 token 预算换算字符窗口
+    CHARS_PER_TOKEN: float = 1.6
 
     # ---- Redis ----
     REDIS_URL: str = "redis://localhost:6379/0"
@@ -72,14 +121,51 @@ class Settings(BaseSettings):
     DEEPSEEK_CHAT_MODEL: str = "deepseek-chat"
     DEEPSEEK_REASONER_MODEL: str = "deepseek-reasoner"
 
+    # ---- LLM 备源（阿里云百炼） ----
+    # 主源（DeepSeek）超时/失败时自动切换到此备源；未配置则跳过备源
+    # DASHSCOPE_BASE_URL 已在 Embedding 处配置（compatible-mode），复用同一 OpenAI 兼容端点
+    LLM_FALLBACK_ENABLED: bool = True
+    LLM_FALLBACK_MODEL: str = "qwen-plus"   # 或 qwen-turbo（更便宜）/ qwen-max（更强）
+    LLM_FALLBACK_MAX_RETRIES: int = 1         # 主源失败后备源尝试次数
+
     # ---- Embedding / Rerank ----
-    EMBEDDING_MODEL: str = "bge-large-zh-v1.5"
-    RERANKER_MODEL: str = "bge-reranker-large"
+    # 优先本地模型目录（ModelScope 下载，离线加载）；不存在时 FlagEmbedding 会回退到 HF repo id
+    EMBEDDING_MODEL: str = "models/bge-large-zh-v1.5"
+    EMBEDDING_MODEL_HF: str = "BAAI/bge-large-zh-v1.5"
+    RERANKER_MODEL: str = "BAAI/bge-reranker-large"
+
+    # ---- Embedding 提供方 ----
+    # auto：配置了 DASHSCOPE_API_KEY 自动走阿里云（推荐，CPU 机器上比本地推理快数十倍）；
+    #       未配置则回退本地 FlagModel（离线兜底，CPU 推理较慢）。
+    # 也可显式设为 aliyun / local。
+    EMBEDDING_PROVIDER: str = "auto"
+    # 阿里云百炼（Model Studio）OpenAI 兼容模式。base_url 默认公共兼容端点；
+    # 若使用业务空间，替换为 https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1
+    DASHSCOPE_API_KEY: str = ""
+    DASHSCOPE_BASE_URL: str = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    # 推荐 text-embedding-v4（默认 1024 维，与现有 Milvus 集合维度一致，无需重建集合）；
+    # 更快更省可选 qwen3.7-text-embedding-flash（默认 1024 维）。
+    ALIYUN_EMBED_MODEL: str = "text-embedding-v4"
+    ALIYUN_EMBED_DIMENSIONS: int = 1024
+    # text-embedding-v3/v4 单次最多 10 行；qwen3.7 系列最多 20 行。
+    ALIYUN_EMBED_MAX_BATCH: int = 10
+    EMBEDDING_API_TIMEOUT_SECONDS: float = 30.0
+    EMBEDDING_API_MAX_RETRIES: int = 2
+
+    # ---- Rerank 提供方 ----
+    # auto：配置了 DASHSCOPE_API_KEY 自动走阿里云 qwen3.7-text-rerank；
+    #       未配置则回退本地 bge-reranker-large（CPU 推理较慢）。
+    # 也可显式设为 aliyun / local。
+    RERANKER_PROVIDER: str = "auto"
+    # qwen3.7-text-rerank：更强更准，支持 500 文档 / 次、30K token / 条
+    # qwen3-rerank：更轻量，4K token / 条
+    ALIYUN_RERANK_MODEL: str = "qwen3.7-text-rerank"
 
     # ---- Milvus ----
     MILVUS_HOST: str = "127.0.0.1"
     MILVUS_PORT: int = 19530
     MILVUS_COLLECTION: str = "aoneng_chunks"
+    MILVUS_ALLOW_LITE_FALLBACK: bool = False
 
     # ---- Elasticsearch ----
     ES_HOSTS: List[str] = ["http://127.0.0.1:9200"]

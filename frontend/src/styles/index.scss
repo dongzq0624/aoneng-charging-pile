@@ -53,14 +53,24 @@ body::before {
   width: 8px;
   height: 8px;
 }
-::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.02);
+html.dark {
+  ::-webkit-scrollbar-track {
+    background: rgba(255, 255, 255, 0.02);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(0, 196, 140, 0.3);
+    border-radius: 4px;
+    &:hover { background: rgba(0, 196, 140, 0.55); }
+  }
 }
-::-webkit-scrollbar-thumb {
-  background: rgba(0, 196, 140, 0.3);
-  border-radius: 4px;
-  &:hover {
-    background: rgba(0, 196, 140, 0.55);
+html:not(.dark) {
+  ::-webkit-scrollbar-track {
+    background: #f1f5f9;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+    &:hover { background: #94a3b8; }
   }
 }
 
@@ -177,4 +187,48 @@ body::before {
 .page-enter-from {
   opacity: 0;
   transform: translateY(12px);
+}
+
+// ===== 主题覆盖：白天/黑夜 =====
+// 约定：html.dark → 当前默认深色科技风；html:not(.dark) → 浅色明亮风
+// Element Plus 自带 .dark 类适配，Element 组件色会自动切换
+html:not(.dark) {
+  body {
+    color: #1f2937;
+    background-color: #f0f4f8;
+    background-image:
+      radial-gradient(circle at 12% 18%, rgba(0, 196, 140, 0.06), transparent 45%),
+      radial-gradient(circle at 88% 82%, rgba(22, 119, 255, 0.06), transparent 45%),
+      linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
+  }
+
+  body::before {
+    background-image:
+      linear-gradient(rgba(0, 196, 140, 0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0, 196, 140, 0.03) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+
+  .glass-card {
+    background: rgba(255, 255, 255, 0.75);
+    border: 1px solid rgba(0, 0, 0, 0.06);
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
+
+    &::before {
+      background: linear-gradient(90deg, transparent, rgba(0, 196, 140, 0.35), transparent);
+    }
+
+    &:hover {
+      border-color: rgba(0, 196, 140, 0.35);
+      box-shadow: 0 0 20px rgba(0, 196, 140, 0.08);
+    }
+  }
+}
+
+// 默认 dark（html.dark）即当前风格，无需额外覆盖
+html.dark {
+  color-scheme: dark;
+}
+html:not(.dark) {
+  color-scheme: light;
 }

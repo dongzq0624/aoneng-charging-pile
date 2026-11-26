@@ -3,21 +3,160 @@
     "id": "q001",
     "query": "安装7kW充电桩对电表容量有什么要求？",
     "answer": "要求入户电表容量不低于7kW，建议10kW及以上预留余量。",
-    "relevant_docs": ["充电桩安装指南.pdf"],
-    "category": "install_eval"
+    "relevant_doc_ids": [5],
+    "relevant_section_keywords": ["7kW", "电表"],
+    "category": "install"
   },
   {
     "id": "q002",
     "query": "故障码E01是什么意思？",
     "answer": "E01表示急停按钮被按下或急停回路断开，请检查急停按钮是否复位。",
-    "relevant_docs": ["故障码手册.pdf"],
-    "category": "knowledge_qa"
+    "relevant_doc_ids": [6],
+    "relevant_section_keywords": ["E01"],
+    "category": "fault"
   },
   {
     "id": "q003",
     "query": "AEV-7K的额定功率是多少？",
     "answer": "AEV-7K型交流充电桩额定功率7kW，输入电压220V，最大电流32A。",
-    "relevant_docs": ["产品规格书-V2.pdf"],
-    "category": "knowledge_qa"
+    "relevant_doc_ids": [7],
+    "relevant_section_keywords": ["AEV-7K", "7kW"],
+    "category": "product"
+  },
+  {
+    "id": "q004",
+    "query": "SOH和DOD分别是什么？有什么区别？",
+    "answer": "SOH（State of Health）电池健康度，衡量电池实际容量与额定容量的比值；DOD（Depth of Discharge）放电深度，实际放电量与电池总容量的比值。SOH衡量寿命，DOD衡量使用幅度。",
+    "relevant_doc_ids": [8],
+    "relevant_section_keywords": ["SOH", "DOD", "电池健康", "放电深度"],
+    "category": "definition"
+  },
+  {
+    "id": "q005",
+    "query": "PCS品牌有哪些？奥能的PCS是什么品牌？",
+    "answer": "奥能充电桩采用的PCS（功率变换系统）品牌是XX/XX（见知识库具体条目）。",
+    "relevant_doc_ids": [8],
+    "relevant_section_keywords": ["PCS", "品牌", "功率变换"],
+    "category": "brand"
+  },
+  {
+    "id": "q006",
+    "query": "源网荷储是什么？对电网有什么影响？",
+    "answer": "源网荷储指电源、电网、负荷、储能一体化协同调度。",
+    "relevant_doc_ids": [12],
+    "relevant_section_keywords": ["源网荷储", "电网"],
+    "category": "definition"
+  },
+  {
+    "id": "q007",
+    "query": "充电桩怎么计费？分时电价怎么设置？",
+    "answer": "充电桩计费由基础电费+服务费构成，支持峰谷分时电价。",
+    "relevant_doc_ids": [11],
+    "relevant_section_keywords": ["计费", "电价", "分时", "售电"],
+    "category": "install"
+  },
+  {
+    "id": "q008",
+    "query": "直流快充桩和交流慢充桩有什么区别？",
+    "answer": "直流快充桩直接输出直流电，功率大充电快（30分钟-1小时），建设成本高；交流慢充桩输出交流电，功率小充电慢（6-8小时），成本低。",
+    "relevant_doc_ids": [9],
+    "relevant_section_keywords": ["直流", "交流", "快充", "慢充", "对比"],
+    "category": "compare"
+  },
+  {
+    "id": "q009",
+    "query": "磷酸铁锂和三元锂电池哪个好？",
+    "answer": "磷酸铁锂循环寿命长、安全性高但能量密度低；三元锂电能量密度高但安全性略差。储能场景优先磷酸铁锂。",
+    "relevant_doc_ids": [8],
+    "relevant_section_keywords": ["磷酸铁锂", "三元锂", "电芯", "优劣势"],
+    "category": "compare"
+  },
+  {
+    "id": "q010",
+    "query": "充电桩防雷接地要求是什么？",
+    "answer": "充电桩需要独立接地极，接地电阻≤10Ω；雷击高发区建议加装浪涌保护器SPD。",
+    "relevant_doc_ids": [5],
+    "relevant_section_keywords": ["防雷", "接地", "浪涌", "SPD"],
+    "category": "install"
+  },
+  {
+    "id": "q011",
+    "query": "储能系统的PCS效率一般是多少？",
+    "answer": "储能PCS转换效率通常≥98%，高端产品可达98.5%以上。",
+    "relevant_doc_ids": [8],
+    "relevant_section_keywords": ["PCS", "效率", "转换效率"],
+    "category": "definition"
+  },
+  {
+    "id": "q012",
+    "query": "故障码E10和E11分别代表什么？",
+    "answer": "E10表示输出过压保护；E11表示输出欠压保护。",
+    "relevant_doc_ids": [6],
+    "relevant_section_keywords": ["E10", "E11"],
+    "category": "fault"
+  },
+  {
+    "id": "q013",
+    "query": "充电桩的IP防护等级一般是多少？",
+    "answer": "室外充电桩通常要求IP54防护等级，防雨防尘防溅水。",
+    "relevant_doc_ids": [9],
+    "relevant_section_keywords": ["IP", "防护", "IP54", "防水"],
+    "category": "definition"
+  },
+  {
+    "id": "q014",
+    "query": "奥能充电桩支持哪些车型？",
+    "answer": "奥能充电桩支持国标GB/T接口的所有新能源车型，以及部分欧标CCS2车型。",
+    "relevant_doc_ids": [9],
+    "relevant_section_keywords": ["车型", "GB/T", "CCS", "兼容"],
+    "category": "product"
+  },
+  {
+    "id": "q015",
+    "query": "电池循环次数到多少需要更换？",
+    "answer": "磷酸铁锂电池通常循环3000-6000次后容量衰减到80%以下，建议更换。",
+    "relevant_doc_ids": [8],
+    "relevant_section_keywords": ["循环", "寿命", "衰减", "更换"],
+    "category": "definition"
+  },
+  {
+    "id": "q016",
+    "query": "充电桩的屏幕显示故障怎么排查？",
+    "answer": "先断电重启看是否恢复，检查通信线缆，确认主控板指示灯状态。",
+    "relevant_doc_ids": [6],
+    "relevant_section_keywords": ["屏幕", "显示", "排查", "故障"],
+    "category": "fault"
+  },
+  {
+    "id": "q017",
+    "query": "120kW快充桩需要多大的进线电缆？",
+    "answer": "120kW快充桩建议使用3×25mm²+2×16mm²铜芯电缆，距离超过50米需加大线径。",
+    "relevant_doc_ids": [5],
+    "relevant_section_keywords": ["120kW", "电缆", "线径", "进线"],
+    "category": "install"
+  },
+  {
+    "id": "q018",
+    "query": "微电网和大电网有什么区别？",
+    "answer": "微电网是可独立运行的小型电网，可并网可离网；大电网是主干电网，覆盖范围广不可随意断开。",
+    "relevant_doc_ids": [12],
+    "relevant_section_keywords": ["微电网", "大电网", "并网", "离网"],
+    "category": "compare"
+  },
+  {
+    "id": "q019",
+    "query": "充电桩远程升级OTA怎么做？",
+    "answer": "充电桩通过4G/5G或以太网连接云端管理平台，远程下发固件包，设备自动校验并升级。",
+    "relevant_doc_ids": [9],
+    "relevant_section_keywords": ["OTA", "升级", "远程", "固件"],
+    "category": "product"
+  },
+  {
+    "id": "q020",
+    "query": "电池模组和电芯的区别是什么？",
+    "answer": "电芯是电池最小单元（单体）；模组由多颗电芯串并联组成；包由多个模组+BMS组成。",
+    "relevant_doc_ids": [8],
+    "relevant_section_keywords": ["电芯", "模组", "BMS", "单体"],
+    "category": "definition"
   }
 ]

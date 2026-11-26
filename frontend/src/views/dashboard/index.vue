@@ -296,7 +296,6 @@ onBeforeUnmount(() => {
     justify-content: center;
     color: #fff;
     flex-shrink: 0;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
   }
   .stat-body {
     flex: 1;
@@ -309,17 +308,15 @@ onBeforeUnmount(() => {
     .num {
       font-size: 28px;
       font-weight: 700;
-      color: #fff;
       font-family: 'DIN Alternate', sans-serif;
     }
     .unit {
       font-size: 12px;
-      color: $text-secondary;
+      margin-left: 4px;
     }
   }
   .stat-label {
     font-size: 13px;
-    color: $text-secondary;
     margin-top: 2px;
   }
   .stat-trend {
@@ -327,13 +324,23 @@ onBeforeUnmount(() => {
     display: flex;
     align-items: center;
     gap: 2px;
-    &.up {
-      color: #00c48c;
-    }
-    &.down {
-      color: #ff6b6b;
-    }
+    &.up { color: #00c48c; }
+    &.down { color: #ff6b6b; }
   }
+}
+// 深色 stat-card
+html.dark .stat-card {
+  .stat-icon { box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3); }
+  .stat-value .num { color: #fff; }
+  .stat-value .unit { color: #6b7a99; }
+  .stat-label { color: #909399; }
+}
+// 浅色 stat-card
+html:not(.dark) .stat-card {
+  .stat-icon { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1); }
+  .stat-value .num { color: #1f2937; }
+  .stat-value .unit { color: #64748b; }
+  .stat-label { color: #64748b; }
 }
 
 .chart-row {
@@ -354,11 +361,12 @@ onBeforeUnmount(() => {
 .chart-title {
   font-size: 15px;
   font-weight: 600;
-  color: $text-primary;
   margin-bottom: 10px;
   padding-left: 10px;
-  border-left: 3px solid $primary;
+  border-left: 3px solid #00c48c;
 }
+html.dark .chart-title { color: #e6f1ff; }
+html:not(.dark) .chart-title { color: #1f2937; }
 .chart {
   flex: 1;
   min-height: 0;

@@ -59,6 +59,7 @@ export const knowledgeApi = {
     onProgress?: (percent: number, loaded: number, total: number) => void
   ): Promise<KnowledgeDoc> =>
     request.post('/knowledge/docs/upload', formData, {
+      timeout: 5 * 60 * 1000,
       headers: { 'Content-Type': 'multipart/form-data' },
       onUploadProgress: (e) => {
         if (e.total && onProgress) {
@@ -67,14 +68,14 @@ export const knowledgeApi = {
       }
     }),
 
+  triggerChunk: (docId: number): Promise<void> =>
+    request.post(`/knowledge/docs/${docId}/chunk`, {}),
+
   chunks: (docId: number): Promise<KnowledgeChunk[]> =>
     request.get(`/knowledge/docs/${docId}/chunks`),
 
   preview: (docId: number): Promise<PreviewData> =>
     request.get(`/knowledge/docs/${docId}/preview`),
-
-  triggerChunk: (docId: number, params: { chunk_size: number; chunk_overlap: number }): Promise<void> =>
-    request.post(`/knowledge/docs/${docId}/chunk`, params),
 
   remove: (docId: number): Promise<void> => request.delete(`/knowledge/docs/${docId}`),
 

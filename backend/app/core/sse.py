@@ -4,8 +4,8 @@
 """
 from __future__ import annotations
 
+import asyncio
 import json
-import time
 from typing import Any, AsyncIterator, Optional
 
 
@@ -24,14 +24,26 @@ PING = ": ping\n\n"
 
 
 async def with_heartbeat(gen: AsyncIterator[str], interval: float = 15.0) -> AsyncIterator[str]:
-    """为生成器叠加心跳：空闲超过 interval 秒发送 `: ping`。"""
-    last = time.monotonic()
-    async for chunk in gen:
-        now = time.monotonic()
-        while now - last >= interval:
-            yield PING
-            last += interval
-        yield chunk
-        last = time.monotonic()
-    # 结束前再补一个心跳周期
-    yield PING
+    """在内部生成器等待期间也定时发送心跳，防止慢节点被误判为挂起。"""
+    iterator = gen.__aiter__()
+    pending = asyncio.create_task(iterator.__anext__())
+    try:
+        while True:
+            try:
+                chunk = await asyncio.wait_for(asyncio.shield(pending), timeout=interval)
+            except TimeoutError:
+                yield PING
+                continue
+            except StopAsyncIteration:
+                break
+
+            yield chunk
+            pending = asyncio.create_task(iterator.__anext__())
+        yield PING
+    finally:
+        if not pending.done():
+            pending.cancel()
+        try:
+            await pending
+        except (asyncio.CancelledError, StopAsyncIteration):
+            pass

@@ -63,7 +63,7 @@
             :show-file-list="false"
             multiple
             :on-change="handleFilesAdded"
-            accept=".pdf,.docx,.doc,.txt,.md,.xlsx,.xls,.png,.jpg,.jpeg,.gif,.bmp,.webp"
+            accept=".pdf,.docx,.txt,.md,.xlsx"
           >
             <el-button type="primary" :icon="Upload">上传文档</el-button>
           </el-upload>
@@ -172,12 +172,20 @@
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="updatedAt" label="更新时间" width="160" />
-          <el-table-column label="操作" width="240" fixed="right">
+          <el-table-column prop="updatedAt" label="更新时间" width="220" />
+          <el-table-column label="操作" width="260">
             <template #default="{ row }">
               <el-button link type="primary" size="small" @click="openPreview(row as KnowledgeDoc)">预览</el-button>
-              <el-button link type="primary" size="small" @click="openChunk(row as KnowledgeDoc)">分块</el-button>
               <el-button link type="primary" size="small" @click="downloadFile(row as KnowledgeDoc)">下载</el-button>
+              <el-button
+                v-if="canRechunk(row.status_code)"
+                link
+                type="warning"
+                size="small"
+                :loading="chunkingDocIds.includes(row.id)"
+                :disabled="chunkingDocIds.includes(row.id)"
+                @click="triggerChunk(row as KnowledgeDoc)"
+              >重新分块</el-button>
               <el-button link type="danger" size="small" @click="singleDelete(row as KnowledgeDoc)">删除</el-button>
             </template>
           </el-table-column>
@@ -202,7 +210,7 @@
       v-model="previewVisible"
       :title="previewDoc?.name || '文件预览'"
       width="72%"
-      top="6vh"
+      align-center
       destroy-on-close
       @closed="onPreviewClosed"
     >
@@ -223,41 +231,6 @@
         <el-button @click="downloadFile(previewDoc!)" :disabled="!previewDoc">下载原文件</el-button>
         <el-button @click="previewVisible = false">关闭</el-button>
       </template>
-    </el-dialog>
-
-    <!-- 分块弹窗 -->
-    <el-dialog v-model="chunkVisible" title="分块处理" width="680px" destroy-on-close @closed="onChunkClosed">
-      <div v-if="chunkDoc" class="chunk-panel">
-        <div class="chunk-params">
-          <span class="param-label">分块大小</span>
-          <el-input-number v-model="chunkSize" :min="100" :max="2000" :step="50" size="small" />
-          <span class="param-label">重叠</span>
-          <el-input-number v-model="chunkOverlap" :min="0" :max="200" :step="10" size="small" />
-          <el-button type="primary" size="small" :loading="chunkRunning" @click="triggerChunk">
-            {{ chunkDoc.chunks ? '重新分块' : '开始分块' }}
-          </el-button>
-          <el-button size="small" @click="loadChunkDetail">刷新</el-button>
-        </div>
-        <div class="chunk-status">
-          <span>状态：<el-tag :type="statusCodeTag(chunkDoc.status_code)" effect="dark" size="small">{{ chunkDoc.status }}</el-tag></span>
-          <span>分块数：<b>{{ chunkDoc.chunks }}</b></span>
-          <el-progress
-            v-if="chunkRunning"
-            :percentage="100"
-            :indeterminate="true"
-            :stroke-width="4"
-            style="flex: 1; margin-left: 12px"
-          />
-          <span v-if="chunkRunning" class="running-hint">处理中…</span>
-        </div>
-        <div class="chunk-list" v-loading="chunkLoading">
-          <div v-if="!chunks.length" class="chunk-empty">暂无分块数据</div>
-          <div v-for="c in chunks" :key="c.id" class="chunk-item">
-            <div class="chunk-meta">#{{ c.id }} · {{ c.section }} · {{ c.tokens }} tokens</div>
-            <div class="chunk-content">{{ c.content }}</div>
-          </div>
-        </div>
-      </div>
     </el-dialog>
 
     <!-- 新建分类弹窗 -->
@@ -309,7 +282,6 @@ import {
   knowledgeApi,
   type KnowledgeDoc,
   type KnowledgeCategory,
-  type KnowledgeChunk,
   type PreviewData
 } from '@/api/knowledge'
 
@@ -332,6 +304,7 @@ const palette = [
 // ---- 文档列表 ----
 const docs = ref<KnowledgeDoc[]>([])
 const loading = ref(false)
+const chunkingDocIds = ref<number[]>([])
 
 const categoryCounts = computed(() => {
   const m: Record<string, number> = {}
@@ -382,6 +355,25 @@ async function load() {
     ElMessage.error('加载文档列表失败')
   } finally {
     loading.value = false
+  }
+}
+
+function canRechunk(statusCode: string | undefined): boolean {
+  // 失败、已完成(ready/done) 的文档允许重新分块；处理中(pending/processing) 不重复触发
+  return !!statusCode && ['failed', 'ready', 'done'].includes(statusCode)
+}
+
+async function triggerChunk(row: KnowledgeDoc) {
+  if (!canRechunk(row.status_code) || chunkingDocIds.value.includes(row.id)) return
+  chunkingDocIds.value = [...chunkingDocIds.value, row.id]
+  try {
+    await knowledgeApi.triggerChunk(row.id)
+    ElMessage.success(`已提交「${row.name}」的分块任务`)
+    await load()
+  } catch {
+    ElMessage.error(`「${row.name}」重新分块失败`)
+  } finally {
+    chunkingDocIds.value = chunkingDocIds.value.filter((id) => id !== row.id)
   }
 }
 
@@ -460,8 +452,8 @@ interface UploadItem {
 const uploadQueue = ref<UploadItem[]>([])
 let processing = false
 
-const ALLOWED_EXT = ['pdf', 'docx', 'doc', 'txt', 'md', 'xlsx', 'xls', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp']
-const MAX_SIZE = 50 * 1024 * 1024 // 50MB
+const ALLOWED_EXT = ['pdf', 'docx', 'txt', 'md', 'xlsx']
+const MAX_SIZE = 100 * 1024 * 1024 // 100MB
 
 function handleFilesAdded(uploadFile: { raw?: File; name?: string; size?: number }) {
   const raw = uploadFile?.raw
@@ -476,7 +468,7 @@ function handleFilesAdded(uploadFile: { raw?: File; name?: string; size?: number
     return
   }
   if (raw.size > MAX_SIZE) {
-    ElMessage.error(`文件过大，最大支持 50MB（当前 ${formatSize(raw.size)}）`)
+    ElMessage.error(`文件过大，最大支持 100MB（当前 ${formatSize(raw.size)}）`)
     return
   }
   uploadQueue.value.push({
@@ -631,93 +623,6 @@ async function downloadFile(row: KnowledgeDoc) {
   }
 }
 
-// ---- 分块 ----
-const chunkVisible = ref(false)
-const chunkDoc = ref<KnowledgeDoc | null>(null)
-const chunks = ref<KnowledgeChunk[]>([])
-const chunkSize = ref(500)
-const chunkOverlap = ref(50)
-const chunkRunning = ref(false)
-const chunkLoading = ref(false)
-let chunkTimer: number | null = null
-
-function openChunk(row: KnowledgeDoc) {
-  chunkDoc.value = { ...row }
-  chunks.value = []
-  chunkVisible.value = true
-  chunkSize.value = 500
-  chunkOverlap.value = 50
-  loadChunkDetail()
-  if (row.status_code === 'processing' || row.status_code === 'pending') {
-    startChunkPolling()
-  }
-}
-
-async function loadChunkDetail() {
-  if (!chunkDoc.value) return
-  chunkLoading.value = true
-  try {
-    const [doc, list] = await Promise.all([
-      knowledgeApi.get(chunkDoc.value.id),
-      knowledgeApi.chunks(chunkDoc.value.id)
-    ])
-    chunkDoc.value = doc
-    chunks.value = list || []
-    if (doc.status_code !== 'processing' && doc.status_code !== 'pending') {
-      stopChunkPolling()
-    }
-  } catch {
-    ElMessage.error('加载分块信息失败')
-  } finally {
-    chunkLoading.value = false
-  }
-}
-
-async function triggerChunk() {
-  if (!chunkDoc.value) return
-  if (chunkRunning.value) return
-  chunkRunning.value = true
-  try {
-    await knowledgeApi.triggerChunk(chunkDoc.value.id, {
-      chunk_size: chunkSize.value,
-      chunk_overlap: chunkOverlap.value
-    })
-    ElMessage.success('分块任务已启动')
-    startChunkPolling()
-  } catch {
-    chunkRunning.value = false
-  }
-}
-
-function startChunkPolling() {
-  stopChunkPolling()
-  chunkTimer = window.setInterval(async () => {
-    await loadChunkDetail()
-    if (
-      chunkDoc.value &&
-      chunkDoc.value.status_code !== 'processing' &&
-      chunkDoc.value.status_code !== 'pending'
-    ) {
-      chunkRunning.value = false
-      stopChunkPolling()
-    }
-  }, 1500)
-}
-
-function stopChunkPolling() {
-  if (chunkTimer !== null) {
-    clearInterval(chunkTimer)
-    chunkTimer = null
-  }
-}
-
-function onChunkClosed() {
-  stopChunkPolling()
-  chunkRunning.value = false
-  chunkDoc.value = null
-  chunks.value = []
-}
-
 // ---- 删除 ----
 async function singleDelete(row: KnowledgeDoc) {
   try {
@@ -765,7 +670,6 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
-  stopChunkPolling()
   revokePreviewUrl()
 })
 </script>
@@ -793,10 +697,12 @@ onBeforeUnmount(() => {
   padding: 0 4px;
 }
 .sidebar-title {
-  color: $text-primary;
   font-weight: 600;
   font-size: 15px;
 }
+html.dark .sidebar-title { color: #e6f1ff; }
+html:not(.dark) .sidebar-title { color: #1f2937; }
+
 .cat-list {
   flex: 1;
   overflow-y: auto;
@@ -811,310 +717,125 @@ onBeforeUnmount(() => {
   padding: 8px 10px;
   border-radius: 8px;
   cursor: pointer;
-  color: $text-secondary;
   transition: all 0.18s;
   position: relative;
-
-  &:hover {
-    background: rgba(255, 255, 255, 0.06);
-    color: $text-primary;
-
-    .cat-del {
-      opacity: 1;
-    }
-  }
+  &:hover .cat-del { opacity: 1; }
   &.active {
-    background: rgba(22, 119, 255, 0.16);
-    color: $text-primary;
-
-    .cat-dot {
-      box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.15);
-    }
+    .cat-dot { box-shadow: 0 0 0 3px rgba(0, 196, 140, 0.2); }
   }
+}
+html.dark .cat-item {
+  color: #6b7a99;
+  &:hover { background: rgba(255, 255, 255, 0.06); color: #e6f1ff; }
+  &.active { background: rgba(22, 119, 255, 0.16); color: #e6f1ff; }
+}
+html:not(.dark) .cat-item {
+  color: #475569;
+  &:hover { background: rgba(0, 196, 140, 0.06); color: #00a374; }
+  &.active { background: rgba(0, 196, 140, 0.12); color: #00a374; }
 }
 .cat-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  display: inline-flex;
+  width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; display: inline-flex;
 }
 .cat-name {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
+  flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px;
 }
 .cat-count {
   font-size: 11px;
-  color: $text-secondary;
-  background: rgba(255, 255, 255, 0.08);
-  padding: 1px 8px;
-  border-radius: 10px;
-  flex-shrink: 0;
+  padding: 1px 8px; border-radius: 10px; flex-shrink: 0;
 }
+html.dark .cat-count { color: #6b7a99; background: rgba(255, 255, 255, 0.08); }
+html:not(.dark) .cat-count { color: #94a3b8; background: #f1f5f9; }
 .cat-del {
-  opacity: 0;
-  font-size: 14px;
-  color: #f56c6c;
-  transition: opacity 0.18s;
-  &:hover {
-    color: #ff7875;
-  }
+  opacity: 0; font-size: 14px; color: #f56c6c; transition: opacity 0.18s;
+  &:hover { color: #ff7875; }
 }
-.cat-empty {
-  text-align: center;
-  color: $text-secondary;
-  font-size: 12px;
-  padding: 24px 0;
-}
+.cat-empty { text-align: center; font-size: 12px; padding: 24px 0; }
+html.dark .cat-empty { color: #6b7a99; }
+html:not(.dark) .cat-empty { color: #94a3b8; }
+
 .main-col {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-height: 0;
+  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px; min-height: 0;
 }
-.toolbar {
-  display: flex;
-  padding: 14px 18px;
-  flex-shrink: 0;
-}
-.toolbar-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  width: 100%;
-}
+.toolbar { display: flex; padding: 14px 18px; flex-shrink: 0; }
+.toolbar-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; width: 100%; }
 .hint {
-  color: $text-secondary;
   font-size: 12px;
-  b {
-    color: $text-primary;
-  }
+  b { font-weight: 600; }
 }
-.queue-card {
-  padding: 14px 18px;
-  flex-shrink: 0;
-}
+html.dark .hint { color: #6b7a99; b { color: #e6f1ff; } }
+html:not(.dark) .hint { color: #94a3b8; b { color: #1f2937; } }
+
+.queue-card { padding: 14px 18px; flex-shrink: 0; }
 .queue-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
-  color: $text-primary;
-  font-weight: 600;
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 10px; font-weight: 600;
 }
-.queue-actions {
-  display: flex;
-  gap: 8px;
-}
-.queue-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  max-height: 220px;
-  overflow-y: auto;
-}
+html.dark .queue-head { color: #e6f1ff; }
+html:not(.dark) .queue-head { color: #1f2937; }
+.queue-actions { display: flex; gap: 8px; }
+.queue-list { display: flex; flex-direction: column; gap: 10px; max-height: 220px; overflow-y: auto; }
 .queue-item {
+  border-radius: 8px; padding: 10px 14px;
+}
+html.dark .queue-item {
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
-  padding: 10px 14px;
   background: rgba(255, 255, 255, 0.03);
+}
+html:not(.dark) .queue-item {
+  border: 1px solid #e5e7eb;
+  background: #ffffff;
 }
 .qi-main {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 6px;
-  color: $text-primary;
+  display: flex; align-items: center; gap: 10px; margin-bottom: 6px;
 }
-.qi-name {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.qi-size {
-  color: $text-secondary;
-  font-size: 12px;
-}
-.qi-progress {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.qi-progress :deep(.el-progress) {
-  flex: 1;
-  min-width: 180px;
-}
-.qi-percent {
-  color: $text-secondary;
-  font-size: 12px;
-  white-space: nowrap;
-}
-.qi-error {
-  color: #f56c6c;
-  font-size: 12px;
-  margin-top: 4px;
-}
-.table-card {
-  flex: 1;
-  padding: 18px;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-.doc-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: $text-primary;
-}
-.doc-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+html.dark .qi-main { color: #e6f1ff; }
+html:not(.dark) .qi-main { color: #1f2937; }
+.qi-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qi-size { font-size: 12px; }
+html.dark .qi-size { color: #6b7a99; }
+html:not(.dark) .qi-size { color: #94a3b8; }
+.qi-progress { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.qi-progress :deep(.el-progress) { flex: 1; min-width: 180px; }
+.qi-percent { font-size: 12px; white-space: nowrap; }
+html.dark .qi-percent { color: #6b7a99; }
+html:not(.dark) .qi-percent { color: #94a3b8; }
+.qi-error { color: #f56c6c; font-size: 12px; margin-top: 4px; }
+
+.table-card { flex: 1; padding: 18px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.doc-name { display: flex; align-items: center; gap: 8px; }
+html.dark .doc-name { color: #e6f1ff; }
+html:not(.dark) .doc-name { color: #1f2937; }
+.doc-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-type {
-  text-transform: uppercase;
-  font-size: 11px;
-  color: $text-secondary;
-  background: rgba(255, 255, 255, 0.06);
-  padding: 2px 8px;
-  border-radius: 4px;
+  text-transform: uppercase; font-size: 11px; padding: 2px 8px; border-radius: 4px;
 }
-.pagination {
-  margin-top: 16px;
-  display: flex;
-  justify-content: flex-end;
-}
-.preview-body {
-  min-height: 320px;
-  max-height: 70vh;
-  overflow: auto;
-}
-.preview-frame {
-  width: 100%;
-  height: 70vh;
-  border: none;
-  background: #fff;
-}
-.preview-image-wrap {
-  display: flex;
-  justify-content: center;
-}
-.preview-image {
-  max-width: 100%;
-  max-height: 70vh;
-}
+html.dark .file-type { color: #6b7a99; background: rgba(255, 255, 255, 0.06); }
+html:not(.dark) .file-type { color: #64748b; background: #f1f5f9; }
+.pagination { margin-top: 16px; display: flex; justify-content: flex-end; }
+
+.preview-body { min-height: 320px; max-height: 70vh; overflow: auto; }
+.preview-frame { width: 100%; height: 70vh; border: none; background: #fff; }
+.preview-image-wrap { display: flex; justify-content: center; }
+.preview-image { max-width: 100%; max-height: 70vh; }
 .preview-text {
-  white-space: pre-wrap;
-  word-break: break-all;
-  color: $text-primary;
-  background: rgba(0, 0, 0, 0.2);
-  padding: 14px;
-  border-radius: 6px;
-  max-height: 70vh;
-  overflow: auto;
-  font-size: 13px;
-  line-height: 1.7;
+  white-space: pre-wrap; word-break: break-all;
+  padding: 14px; border-radius: 6px; max-height: 70vh; overflow: auto;
+  font-size: 13px; line-height: 1.7;
 }
-.preview-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-  padding: 40px 0;
-}
-.chunk-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.chunk-params {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.param-label {
-  color: $text-secondary;
-  font-size: 13px;
-}
-.chunk-status {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  flex-wrap: wrap;
-  color: $text-primary;
-}
-.running-hint {
-  color: #faad14;
-  font-size: 12px;
-}
-.chunk-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 50vh;
-  overflow-y: auto;
-}
-.chunk-empty {
-  text-align: center;
-  color: $text-secondary;
-  padding: 30px 0;
-}
-.chunk-item {
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 6px;
-  padding: 8px 12px;
-  background: rgba(255, 255, 255, 0.03);
-}
-.chunk-meta {
-  color: $text-secondary;
-  font-size: 12px;
-  margin-bottom: 4px;
-}
-.chunk-content {
-  color: $text-primary;
-  font-size: 13px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-.color-picker {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
+html.dark .preview-text { color: #e6f1ff; background: rgba(0, 0, 0, 0.2); }
+html:not(.dark) .preview-text { color: #1f2937; background: #f8fafc; border: 1px solid #e5e7eb; }
+.preview-empty { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 40px 0; }
+
+.color-picker { display: flex; gap: 10px; flex-wrap: wrap; }
 .color-swatch {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  cursor: pointer;
-  border: 2px solid transparent;
-  transition: transform 0.15s;
-  &:hover {
-    transform: scale(1.12);
-  }
-  &.active {
-    border-color: #fff;
-    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.4);
-  }
+  width: 26px; height: 26px; border-radius: 50%;
+  cursor: pointer; border: 2px solid transparent; transition: transform 0.15s;
+  &:hover { transform: scale(1.12); }
+  &.active { border-color: #00c48c; box-shadow: 0 0 0 2px rgba(0, 196, 140, 0.35); }
 }
 @media (max-width: 768px) {
-  .knowledge-page {
-    flex-direction: column;
-  }
-  .sidebar {
-    width: 100%;
-    max-height: 200px;
-  }
+  .knowledge-page { flex-direction: column; }
+  .sidebar { width: 100%; max-height: 200px; }
 }
 </style>

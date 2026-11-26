@@ -19,9 +19,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # 先复制依赖描述，利用 Docker 层缓存
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev
+RUN uv sync --frozen --no-dev --extra ai
 
 COPY . .
+RUN mkdir -p /app/uploads
 
 EXPOSE 8000
 

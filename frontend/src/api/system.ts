@@ -22,6 +22,25 @@ export interface Prompt {
   gray_percent: number
 }
 
+export interface ApiLog {
+  id: number
+  username: string
+  method: string
+  url: string
+  requestTime: string
+  durationMs: number
+  result: string
+  operationType: string
+  statusCode: number
+  errorMessage: string
+  detail: Record<string, unknown>
+}
+
+export interface ApiLogPage {
+  items: ApiLog[]
+  total: number
+}
+
 /** 系统设置相关接口（提示词、配置、权限，预留扩展入口） */
 export const systemApi = {
   promptList: (): Promise<Prompt[]> => request.get('/system/prompts'),
@@ -30,5 +49,8 @@ export const systemApi = {
   configGet: (): Promise<SystemConfig> => request.get('/system/config'),
   configSave: (data: Record<string, unknown>): Promise<SystemConfig> =>
     request.post('/system/config', data),
-  userList: () => request.get('/system/users')
+  userList: () => request.get('/system/users'),
+  apiLogs: (params: { page: number; page_size: number }): Promise<ApiLogPage> =>
+    request.get('/system/logs', { params }),
+  apiLogDetail: (id: number): Promise<ApiLog> => request.get(`/system/logs/${id}`)
 }

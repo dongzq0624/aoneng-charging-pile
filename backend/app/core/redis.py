@@ -17,6 +17,8 @@ except Exception:  # pragma: no cover - redis 缺失时降级
     Redis = None  # type: ignore
 
 _client: Optional["Redis"] = None
+REDIS_CONNECT_TIMEOUT_SECONDS = 2.0
+REDIS_SOCKET_TIMEOUT_SECONDS = 2.0
 
 
 def get_redis() -> "Redis":
@@ -25,7 +27,13 @@ def get_redis() -> "Redis":
     if Redis is None:
         raise RuntimeError("redis 包未安装，请执行 pip install -r requirements.txt")
     if _client is None:
-        _client = Redis.from_url(settings.REDIS_URL, decode_responses=True)
+        _client = Redis.from_url(
+            settings.REDIS_URL,
+            decode_responses=True,
+            socket_connect_timeout=REDIS_CONNECT_TIMEOUT_SECONDS,
+            socket_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
+            health_check_interval=30,
+        )
         logger.info("Redis 客户端已初始化 (惰性连接)")
     return _client
 
@@ -37,3 +45,15 @@ async def redis_available() -> bool:
         return True
     except Exception:
         return False
+
+
+async def close_redis() -> None:
+    """Release the optional shared client on application shutdown."""
+    global _client
+    client, _client = _client, None
+    if client is None:
+        return
+    try:
+        await client.aclose()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("关闭 Redis 客户端失败 error_type={}", type(exc).__name__)

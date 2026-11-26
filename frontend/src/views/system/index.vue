@@ -1,41 +1,14 @@
 <template>
   <div class="system-page">
-    <div class="row">
-      <!-- 提示词管理 -->
-      <div class="panel glass-card">
-        <div class="panel-head">
-          <span class="panel-title gradient-text">提示词管理</span>
-          <el-tag size="small" type="success" effect="dark">在线编辑 · 无需重启</el-tag>
-        </div>
-        <div class="prompt-bar">
-          <el-select v-model="activePrompt" style="width: 100%" @change="switchPrompt">
-            <el-option
-              v-for="p in prompts"
-              :key="p.key"
-              :label="p.name"
-              :value="p.key"
-            />
-          </el-select>
-          <div class="version">
-            <el-tag size="small" effect="plain">v{{ current.version }}</el-tag>
-            <span class="version-time">更新于 {{ current.updatedAt }}</span>
-          </div>
-        </div>
-        <el-input
-          v-model="current.content"
-          type="textarea"
-          :rows="12"
-          class="prompt-editor"
-          placeholder="请输入系统提示词..."
-        />
-        <div class="prompt-actions">
-          <el-button :icon="RefreshLeft" @click="reset">恢复</el-button>
-          <el-button :icon="VideoPlay">灰度 10%</el-button>
-          <el-button type="primary" :icon="Check" @click="save">保存发布</el-button>
-        </div>
+    <div class="page-heading">
+      <div>
+        <h1>RAG模型配置</h1>
+        <p>维护检索模型与知识库检索参数。</p>
       </div>
-
-      <!-- 系统配置 -->
+      <el-tag type="success" effect="dark">配置中心</el-tag>
+    </div>
+    <div class="row">
+      <!-- RAG 模型与检索配置 -->
       <div class="panel glass-card">
         <div class="panel-head">
           <span class="panel-title gradient-text">RAG / 模型配置</span>
@@ -75,29 +48,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from 'vue'
+import { reactive, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
-import { RefreshLeft, VideoPlay, Check } from '@element-plus/icons-vue'
-import { systemApi, type Prompt, type SystemConfig } from '@/api/system'
-
-// 占位提示词，避免数据加载前 current 为空导致模板访问报错
-const placeholder: Prompt = {
-  id: 0,
-  key: '',
-  name: '加载中…',
-  version: 0,
-  content: '',
-  description: '',
-  updatedAt: '',
-  is_active: false,
-  gray_percent: 0
-}
-
-const prompts = ref<Prompt[]>([placeholder])
-const activePrompt = ref('')
-const current = computed(
-  () => prompts.value.find((p) => p.key === activePrompt.value) ?? placeholder
-)
+import { Check } from '@element-plus/icons-vue'
+import { systemApi, type SystemConfig } from '@/api/system'
 
 const config = reactive<SystemConfig>({
   model: 'deepseek-chat',
@@ -109,18 +63,6 @@ const config = reactive<SystemConfig>({
   rerank: true
 })
 
-async function loadPrompts() {
-  try {
-    const list = await systemApi.promptList()
-    prompts.value = list.length ? list : [placeholder]
-    if (!list.some((p) => p.key === activePrompt.value)) {
-      activePrompt.value = list[0]?.key ?? ''
-    }
-  } catch {
-    ElMessage.error('加载提示词失败')
-  }
-}
-
 async function loadConfig() {
   try {
     const data = await systemApi.configGet()
@@ -130,25 +72,6 @@ async function loadConfig() {
   }
 }
 
-function switchPrompt() {
-  ElMessage.info(`已切换到「${current.value.name}」`)
-}
-function reset() {
-  // 重新拉取线上版本以恢复内容
-  loadPrompts()
-  ElMessage.info('已恢复为线上版本')
-}
-async function save() {
-  const cur = current.value
-  if (!cur.key) return
-  try {
-    await systemApi.promptSave({ key: cur.key, name: cur.name, content: cur.content })
-    ElMessage.success(`提示词已保存，新版本 v${cur.version + 1}`)
-    loadPrompts()
-  } catch {
-    ElMessage.error('保存提示词失败')
-  }
-}
 async function saveConfig() {
   try {
     await systemApi.configSave({ ...config })
@@ -159,7 +82,6 @@ async function saveConfig() {
 }
 
 onMounted(() => {
-  loadPrompts()
   loadConfig()
 })
 </script>
@@ -170,9 +92,18 @@ onMounted(() => {
   flex-direction: column;
   gap: 16px;
 }
+.page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 2px;
+  h1 { margin: 0; color: $text-primary; font-size: 22px; }
+  p { margin: 6px 0 0; color: $text-secondary; font-size: 13px; }
+}
 .row {
   display: grid;
-  grid-template-columns: 1.4fr 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 .panel {
@@ -190,41 +121,7 @@ onMounted(() => {
     font-weight: 700;
   }
 }
-.prompt-bar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
-  .version {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    white-space: nowrap;
-    .version-time {
-      font-size: 11px;
-      color: $text-secondary;
-    }
-  }
-}
-.prompt-editor {
-  :deep(.el-textarea__inner) {
-    font-family: 'Consolas', 'Monaco', monospace;
-    font-size: 13px;
-    line-height: 1.7;
-  }
-}
-.prompt-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 14px;
-}
 .config-form {
   margin-top: 8px;
-}
-@media (max-width: 1100px) {
-  .row {
-    grid-template-columns: 1fr;
-  }
 }
 </style>

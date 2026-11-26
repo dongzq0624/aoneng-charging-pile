@@ -2,11 +2,27 @@
 from app.models.db.base import Base, TimestampMixin
 from app.models.db.user import User
 from app.models.db.session import ChatSession, ChatMessage
-from app.models.db.knowledge import KnowledgeCategory, KnowledgeDoc, KnowledgeChunk
+from app.models.db.knowledge import (
+    KnowledgeCategory,
+    KnowledgeChunk,
+    KnowledgeCleanupJob,
+    KnowledgeDoc,
+    KnowledgeIngestJob,
+)
 from app.models.db.quote import Quote
 from app.models.db.ticket import Ticket
 from app.models.db.prompt import Prompt
 from app.models.db.dashboard import DashboardStat
+from app.models.db.api_log import ApiLog
+from app.models.db.rbac import (
+    Department,
+    Menu,
+    Role,
+    RoleCategoryPermission,
+    RoleMenu,
+    UserDepartment,
+    UserRole,
+)
 
 __all__ = [
     "Base",
@@ -17,8 +33,18 @@ __all__ = [
     "KnowledgeCategory",
     "KnowledgeDoc",
     "KnowledgeChunk",
+    "KnowledgeCleanupJob",
+    "KnowledgeIngestJob",
     "Quote",
     "Ticket",
     "Prompt",
     "DashboardStat",
+    "ApiLog",
+    "Department",
+    "Role",
+    "Menu",
+    "RoleMenu",
+    "UserRole",
+    "UserDepartment",
+    "RoleCategoryPermission",
 ]

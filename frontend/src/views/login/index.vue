@@ -1,24 +1,23 @@
 <template>
-  <div class="login-page">
-    <!-- 背景粒子 -->
-    <div class="particles">
-      <span
-        v-for="i in 24"
-        :key="i"
-        class="particle"
-        :style="particleStyle(i)"
-      ></span>
-    </div>
+  <div class="login-page" ref="pageRef">
+    <!-- 动态背景：网格 + 光晕 + 渐变动画 -->
+    <div class="bg-grid"></div>
+    <div class="bg-glow glow-1"></div>
+    <div class="bg-glow glow-2"></div>
+    <div class="bg-glow glow-3"></div>
 
+    <!-- 登录容器：入场动画 -->
     <div class="login-container">
       <!-- 左侧品牌展示 -->
       <div class="brand-panel">
         <div class="brand-logo">
           <div class="logo-circle">
             <el-icon :size="34"><Lightning /></el-icon>
+            <span class="logo-ring"></span>
+            <span class="logo-ring ring-2"></span>
           </div>
           <div>
-            <h1 class="brand-title gradient-text">充电桩 RAG+Agent</h1>
+            <h1 class="brand-title">充电桩 RAG+Agent</h1>
             <h2 class="brand-sub">智能客服平台</h2>
           </div>
         </div>
@@ -29,7 +28,7 @@
         </p>
 
         <ul class="feature-list">
-          <li v-for="f in features" :key="f.title" class="feature-item">
+          <li v-for="(f, i) in features" :key="f.title" class="feature-item" :style="{ animationDelay: `${0.3 + i * 0.12}s` }">
             <div class="feature-icon"><el-icon><component :is="f.icon" /></el-icon></div>
             <div>
               <div class="feature-title">{{ f.title }}</div>
@@ -44,8 +43,10 @@
       </div>
 
       <!-- 右侧登录卡片 -->
-      <div class="login-card glass-card glow-border">
+      <div class="login-card">
+        <div class="card-accent"></div>
         <div class="card-header">
+          <div class="header-emoji">👋</div>
           <h3>欢迎登录</h3>
           <p>请输入您的账号信息进入坐席工作台</p>
         </div>
@@ -58,7 +59,7 @@
           class="login-form"
           @keyup.enter="handleLogin"
         >
-          <el-form-item prop="username">
+          <el-form-item prop="username" class="form-item-anim">
             <el-input
               v-model="form.username"
               placeholder="请输入账号"
@@ -66,7 +67,7 @@
               clearable
             />
           </el-form-item>
-          <el-form-item prop="password">
+          <el-form-item prop="password" class="form-item-anim">
             <el-input
               v-model="form.password"
               type="password"
@@ -74,28 +75,37 @@
               :prefix-icon="Lock"
               show-password
               clearable
+              @keyup.enter="handleLogin"
             />
           </el-form-item>
 
           <div class="form-options">
             <el-checkbox v-model="form.remember">记住我</el-checkbox>
-            <el-link type="primary" :underline="false">忘记密码？</el-link>
+            <el-link type="primary" :underline="false" @click="ElMessage.info('请联系管理员重置')">忘记密码？</el-link>
           </div>
 
-          <el-button
-            type="primary"
+          <button
             class="login-btn"
-            :loading="loading"
+            :class="{ loading }"
+            :disabled="loading"
             @click="handleLogin"
           >
-            <span v-if="!loading">登 录</span>
-            <span v-else>登录中...</span>
-          </el-button>
+            <span class="btn-bg"></span>
+            <span class="btn-text">
+              <span v-if="!loading">登 录</span>
+              <span v-else>
+                <svg class="spinner" viewBox="0 0 24 24" fill="none">
+                  <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="56" stroke-dashoffset="28" />
+                </svg>
+                认证中...
+              </span>
+            </span>
+          </button>
         </el-form>
 
         <div class="demo-tip">
           <el-icon><InfoFilled /></el-icon>
-          演示账号：<b>admin</b> / <b>123456</b>（mock 模式任意非空账号也可登录）
+          账号密码由系统管理员分配，若无法登录请联系管理员
         </div>
       </div>
     </div>
@@ -103,7 +113,7 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { reactive, ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { User, Lock, Lightning, InfoFilled } from '@element-plus/icons-vue'
@@ -115,10 +125,11 @@ const userStore = useUserStore()
 
 const formRef = ref<FormInstance>()
 const loading = ref(false)
+const pageRef = ref<HTMLElement>()
 
 const form = reactive({
-  username: 'admin',
-  password: '123456',
+  username: '',
+  password: '',
   remember: true
 })
 
@@ -133,25 +144,15 @@ const features = [
   { icon: 'DataAnalysis', title: '效果可量化', text: '离线评估集 + 全链路追踪，Bad Case 闭环优化' }
 ]
 
-// 粒子样式（随机位置、大小、延迟）
-function particleStyle(i: number) {
-  const left = (i * 37) % 100
-  const top = (i * 53) % 100
-  const size = 3 + (i % 4) * 2
-  const delay = (i % 8) * 0.6
-  const duration = 8 + (i % 5) * 2
-  return {
-    left: `${left}%`,
-    top: `${top}%`,
-    width: `${size}px`,
-    height: `${size}px`,
-    animationDelay: `${delay}s`,
-    animationDuration: `${duration}s`
-  }
-}
+// 入场动画触发
+onMounted(() => {
+  requestAnimationFrame(() => {
+    pageRef.value?.classList.add('entered')
+  })
+})
 
 async function handleLogin() {
-  if (!formRef.value) return
+  if (!formRef.value || loading.value) return
   try {
     await formRef.value.validate()
   } catch {
@@ -159,12 +160,15 @@ async function handleLogin() {
   }
   loading.value = true
   try {
-    await userStore.login({ username: form.username, password: form.password })
+    await userStore.login({ username: form.username.trim(), password: form.password })
     ElMessage.success('登录成功')
     const redirect = (route.query.redirect as string) || '/dashboard'
     router.push(redirect)
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : '登录失败'
+    // 抖动反馈
+    pageRef.value?.classList.add('shake')
+    setTimeout(() => pageRef.value?.classList.remove('shake'), 500)
     ElMessage.error(msg)
   } finally {
     loading.value = false
@@ -173,6 +177,7 @@ async function handleLogin() {
 </script>
 
 <style lang="scss" scoped>
+// ===== 页面容器 =====
 .login-page {
   position: relative;
   width: 100%;
@@ -181,42 +186,105 @@ async function handleLogin() {
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  background: linear-gradient(135deg, #050a14 0%, #0a1220 50%, #0f1a2e 100%);
+  opacity: 0;
+  transform: translateY(20px);
+  transition: opacity 0.8s ease, transform 0.8s ease;
+
+  &.entered {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  &.shake {
+    animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+  }
 }
 
-// 背景粒子
-.particles {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
+@keyframes shake {
+  10%, 90% { transform: translate3d(-1px, 0, 0); }
+  20%, 80% { transform: translate3d(2px, 0, 0); }
+  30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+  40%, 60% { transform: translate3d(4px, 0, 0); }
 }
-.particle {
+
+// ===== 动态背景 =====
+.bg-grid {
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(rgba(0, 196, 140, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 196, 140, 0.06) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse at center, #000 40%, transparent 80%);
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 40%, transparent 80%);
+  animation: gridFade 20s ease-in-out infinite alternate;
+}
+@keyframes gridFade {
+  from { opacity: 0.5; background-position: 0 0; }
+  to   { opacity: 0.8; background-position: 4px 4px; }
+}
+
+.bg-glow {
   position: absolute;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(0, 196, 140, 0.8), transparent);
-  animation: float linear infinite;
-  opacity: 0.6;
+  filter: blur(80px);
+  opacity: 0.5;
+  pointer-events: none;
+}
+.glow-1 {
+  width: 600px; height: 600px;
+  background: radial-gradient(circle, rgba(0, 196, 140, 0.25), transparent 70%);
+  top: -200px; left: -100px;
+  animation: float 14s ease-in-out infinite;
+}
+.glow-2 {
+  width: 500px; height: 500px;
+  background: radial-gradient(circle, rgba(22, 119, 255, 0.2), transparent 70%);
+  bottom: -200px; right: -100px;
+  animation: float 18s ease-in-out infinite reverse;
+}
+.glow-3 {
+  width: 400px; height: 400px;
+  background: radial-gradient(circle, rgba(0, 196, 140, 0.12), transparent 70%);
+  top: 50%; left: 60%;
+  animation: pulse 8s ease-in-out infinite;
 }
 
+@keyframes float {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33% { transform: translate(60px, -40px) scale(1.1); }
+  66% { transform: translate(-40px, 30px) scale(0.95); }
+}
+@keyframes pulse {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 0.7; }
+}
+
+// ===== 登录容器 =====
 .login-container {
   position: relative;
   z-index: 1;
   display: flex;
   width: min(1080px, 92vw);
   height: min(620px, 86vh);
-  border-radius: 20px;
+  border-radius: 24px;
   overflow: hidden;
-  border: 1px solid $border-glow;
-  box-shadow: 0 0 60px rgba(0, 196, 140, 0.15), 0 20px 60px rgba(0, 0, 0, 0.5);
-  animation: fadeInUp 0.6s ease both;
+  border: 1px solid rgba(0, 196, 140, 0.18);
+  background: rgba(15, 22, 40, 0.7);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow:
+    0 0 80px rgba(0, 196, 140, 0.12),
+    0 24px 80px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
-// 左侧品牌区
+// ===== 左侧品牌区 =====
 .brand-panel {
   flex: 1.1;
   padding: 48px 44px;
-  background: linear-gradient(135deg, rgba(0, 196, 140, 0.1), rgba(22, 119, 255, 0.08));
-  border-right: 1px solid $border-color;
+  background: linear-gradient(135deg, rgba(0, 196, 140, 0.12), rgba(22, 119, 255, 0.08));
+  border-right: 1px solid rgba(0, 196, 140, 0.15);
   display: flex;
   flex-direction: column;
   position: relative;
@@ -225,13 +293,11 @@ async function handleLogin() {
   &::before {
     content: '';
     position: absolute;
-    width: 300px;
-    height: 300px;
+    width: 400px; height: 400px;
     border-radius: 50%;
-    background: radial-gradient(circle, rgba(0, 196, 140, 0.25), transparent 70%);
-    top: -100px;
-    right: -100px;
-    animation: float 6s ease-in-out infinite;
+    background: radial-gradient(circle, rgba(0, 196, 140, 0.2), transparent 70%);
+    top: -150px; right: -150px;
+    animation: float 8s ease-in-out infinite;
   }
 }
 
@@ -242,80 +308,99 @@ async function handleLogin() {
   margin-bottom: 28px;
 
   .logo-circle {
-    width: 56px;
-    height: 56px;
+    position: relative;
+    width: 56px; height: 56px;
     border-radius: 14px;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: linear-gradient(135deg, $primary, $accent);
+    background: linear-gradient(135deg, #00c48c, #1677ff);
     color: #fff;
-    box-shadow: 0 0 24px rgba(0, 196, 140, 0.6);
+    box-shadow: 0 0 30px rgba(0, 196, 140, 0.5);
     animation: pulseGlow 3s ease-in-out infinite;
+
+    .logo-ring {
+      position: absolute;
+      inset: -6px;
+      border-radius: 18px;
+      border: 1.5px solid rgba(0, 196, 140, 0.4);
+      animation: ringPulse 2.4s ease-out infinite;
+    }
+    .ring-2 { animation-delay: 1.2s; }
   }
 
   .brand-title {
-    font-size: 24px;
-    font-weight: 800;
-    letter-spacing: 1px;
+    font-size: 24px; font-weight: 800; letter-spacing: 1px;
+    background: linear-gradient(135deg, #e6f1ff, #00c48c);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
   }
   .brand-sub {
-    font-size: 14px;
-    color: $text-secondary;
-    font-weight: 400;
-    letter-spacing: 3px;
+    font-size: 14px; color: #6b7a99; font-weight: 400; letter-spacing: 3px;
     margin-top: 2px;
   }
 }
 
+@keyframes ringPulse {
+  0% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(1.8); opacity: 0; }
+}
+@keyframes pulseGlow {
+  0%, 100% { box-shadow: 0 0 30px rgba(0, 196, 140, 0.5); }
+  50% { box-shadow: 0 0 50px rgba(0, 196, 140, 0.8); }
+}
+
 .brand-desc {
-  color: $text-regular;
-  font-size: 14px;
-  line-height: 1.8;
-  margin-bottom: 32px;
+  color: #a9b8d4; font-size: 14px; line-height: 1.8; margin-bottom: 32px;
 }
 
 .feature-list {
   list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
+  display: flex; flex-direction: column; gap: 18px;
 }
 .feature-item {
-  display: flex;
-  gap: 14px;
-  align-items: flex-start;
+  display: flex; gap: 14px; align-items: flex-start;
+  opacity: 0; transform: translateX(-20px);
+  animation: slideIn 0.5s ease forwards;
 
   .feature-icon {
-    width: 36px;
-    height: 36px;
+    width: 36px; height: 36px;
     border-radius: 10px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    display: flex; align-items: center; justify-content: center;
     background: rgba(0, 196, 140, 0.12);
-    color: $primary-light;
+    color: #7fdfc1;
     border: 1px solid rgba(0, 196, 140, 0.25);
     flex-shrink: 0;
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
   }
-  .feature-title {
-    color: $text-primary;
-    font-size: 14px;
-    font-weight: 600;
+  &:hover .feature-icon {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(0, 196, 140, 0.3);
   }
-  .feature-text {
-    color: $text-secondary;
-    font-size: 12px;
-    margin-top: 2px;
-  }
+  .feature-title { color: #e6f1ff; font-size: 14px; font-weight: 600; }
+  .feature-text { color: #6b7a99; font-size: 12px; margin-top: 2px; }
+}
+@keyframes slideIn {
+  to { opacity: 1; transform: translateX(0); }
 }
 
 .brand-footer {
   margin-top: auto;
   font-size: 12px;
+  .shimmer-text {
+    background: linear-gradient(90deg, #6b7a99 0%, #00c48c 50%, #6b7a99 100%);
+    background-size: 200% 100%;
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+    animation: shimmer 3s linear infinite;
+  }
+}
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
 }
 
-// 右侧登录卡片
+// ===== 右侧登录卡片 =====
 .login-card {
   flex: 0.9;
   padding: 48px 44px;
@@ -323,69 +408,132 @@ async function handleLogin() {
   flex-direction: column;
   justify-content: center;
   background: rgba(12, 19, 34, 0.85);
+  position: relative;
+  overflow: hidden;
+
+  .card-accent {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, #00c48c, #1677ff, #00c48c);
+    background-size: 200% 100%;
+    animation: shimmer 3s linear infinite;
+  }
 
   .card-header {
     margin-bottom: 32px;
+    .header-emoji { font-size: 32px; margin-bottom: 4px; }
     h3 {
-      font-size: 24px;
-      color: $text-primary;
-      margin-bottom: 8px;
+      font-size: 24px; color: #e6f1ff; margin-bottom: 8px;
+      font-weight: 700;
     }
-    p {
-      color: $text-secondary;
-      font-size: 13px;
-    }
+    p { color: #6b7a99; font-size: 13px; }
   }
 }
 
 .login-form {
-  :deep(.el-input__wrapper) {
-    height: 44px;
+  .form-item-anim {
+    animation: formFadeIn 0.5s ease both;
+    &:nth-child(1) { animation-delay: 0.2s; }
+    &:nth-child(2) { animation-delay: 0.3s; }
   }
+  :deep(.el-input__wrapper) {
+    height: 46px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(0, 196, 140, 0.18);
+    border-radius: 10px;
+    transition: all 0.3s ease;
+    box-shadow: none !important;
+
+    &:hover {
+      border-color: rgba(0, 196, 140, 0.4);
+      background: rgba(255, 255, 255, 0.05);
+    }
+    &.is-focus {
+      border-color: #00c48c;
+      background: rgba(0, 196, 140, 0.08);
+      box-shadow: 0 0 0 3px rgba(0, 196, 140, 0.18) !important;
+    }
+  }
+  :deep(.el-input__inner) {
+    color: #e6f1ff;
+    font-size: 14px;
+    &::placeholder { color: #6b7a99; }
+  }
+  :deep(.el-input__prefix .el-icon) { color: #00c48c; }
+}
+@keyframes formFadeIn {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .form-options {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 22px;
-  font-size: 13px;
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 24px; font-size: 13px;
+  color: #a9b8d4;
 }
 
+// ===== 登录按钮（自定义波纹）=====
 .login-btn {
-  width: 100%;
-  height: 44px;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: 4px;
-  background: linear-gradient(90deg, $primary, $accent) !important;
-  border: none !important;
+  position: relative;
+  width: 100%; height: 46px;
+  border: none; border-radius: 10px;
+  cursor: pointer;
+  overflow: hidden;
+  font-size: 15px; font-weight: 600; letter-spacing: 4px;
+  color: #fff;
+  background: linear-gradient(90deg, #00c48c, #1677ff);
+  transition: transform 0.2s ease, box-shadow 0.3s ease;
+  box-shadow: 0 4px 20px rgba(0, 196, 140, 0.35);
+
+  .btn-bg {
+    position: absolute; inset: 0;
+    background: linear-gradient(90deg, #00c48c, #1677ff, #00c48c);
+    background-size: 200% 100%;
+    animation: shimmer 4s linear infinite;
+  }
+  .btn-text {
+    position: relative; z-index: 1;
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+
+  &:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 28px rgba(0, 196, 140, 0.5);
+  }
+  &:active:not(:disabled) { transform: translateY(0); }
+
+  &.loading {
+    cursor: not-allowed;
+    opacity: 0.85;
+  }
+
+  .spinner {
+    width: 18px; height: 18px;
+    animation: spin 0.8s linear infinite;
+  }
 }
+@keyframes spin { to { transform: rotate(360deg); } }
 
 .demo-tip {
-  margin-top: 20px;
-  padding: 10px 14px;
-  font-size: 12px;
-  color: $text-secondary;
-  background: rgba(0, 196, 140, 0.06);
-  border: 1px dashed rgba(0, 196, 140, 0.25);
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
+  margin-top: 24px; padding: 12px 16px;
+  font-size: 12px; color: #6b7a99;
+  background: rgba(0, 196, 140, 0.05);
+  border: 1px dashed rgba(0, 196, 140, 0.2);
+  border-radius: 10px;
+  display: flex; align-items: center; gap: 8px;
+  transition: border-color 0.3s ease;
 
-  b {
-    color: $primary-light;
-  }
+  &:hover { border-color: rgba(0, 196, 140, 0.4); }
 }
 
-// 响应式：窄屏隐藏左侧品牌区
+// ===== 响应式 =====
 @media (max-width: 820px) {
-  .brand-panel {
-    display: none;
-  }
-  .login-card {
-    flex: 1;
-  }
+  .brand-panel { display: none; }
+  .login-card { flex: 1; padding: 40px 28px; }
+}
+@media (max-width: 480px) {
+  .login-container { width: 96vw; height: 92vh; border-radius: 16px; }
+  .login-card { padding: 32px 20px; }
 }
 </style>

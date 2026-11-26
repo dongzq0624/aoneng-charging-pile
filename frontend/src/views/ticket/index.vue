@@ -124,7 +124,7 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   padding: 14px 16px;
-  border-bottom: 1px solid $border-color;
+  border-bottom: 1px solid rgba(0, 196, 140, 0.15);
   .col-dot {
     width: 9px;
     height: 9px;
@@ -134,16 +134,24 @@ onMounted(() => {
   .col-title {
     font-size: 14px;
     font-weight: 600;
-    color: $text-primary;
   }
   .col-count {
     margin-left: auto;
     font-size: 12px;
-    color: $text-secondary;
-    background: rgba(255, 255, 255, 0.06);
+    background: rgba(128, 128, 128, 0.12);
     padding: 2px 10px;
     border-radius: 10px;
   }
+}
+html.dark .col-head {
+  border-bottom-color: rgba(0, 196, 140, 0.15);
+  .col-title { color: #e6f1ff; }
+  .col-count { color: #a9b8d4; background: rgba(255, 255, 255, 0.06); }
+}
+html:not(.dark) .col-head {
+  border-bottom-color: #e5e7eb;
+  .col-title { color: #1f2937; }
+  .col-count { color: #64748b; background: #f1f5f9; }
 }
 .col-body {
   flex: 1;
@@ -151,17 +159,13 @@ onMounted(() => {
   min-height: 0;
 }
 .ticket-card {
-  background: rgba(18, 27, 46, 0.6);
-  border: 1px solid $border-color;
   border-radius: 10px;
   padding: 12px;
   margin-bottom: 10px;
   transition: all 0.2s;
   cursor: pointer;
   &:hover {
-    border-color: $primary;
     transform: translateY(-2px);
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
   }
   .ticket-top {
     display: flex;
@@ -170,19 +174,16 @@ onMounted(() => {
     margin-bottom: 8px;
     .ticket-id {
       font-size: 11px;
-      color: $text-secondary;
       font-family: monospace;
     }
   }
   .ticket-title {
     font-size: 14px;
     font-weight: 600;
-    color: $text-primary;
     margin-bottom: 4px;
   }
   .ticket-desc {
     font-size: 12px;
-    color: $text-secondary;
     line-height: 1.5;
     margin-bottom: 10px;
   }
@@ -191,9 +192,8 @@ onMounted(() => {
     align-items: center;
     gap: 6px;
     font-size: 11px;
-    color: $text-secondary;
     .mini-avatar {
-      background: linear-gradient(135deg, $primary, $accent);
+      background: linear-gradient(135deg, #00c48c, #1677ff);
       color: #fff;
       font-size: 11px;
     }
@@ -201,6 +201,32 @@ onMounted(() => {
       margin-left: auto;
     }
   }
+}
+// --- 深色工单卡 ---
+html.dark .ticket-card {
+  background: rgba(18, 27, 46, 0.6);
+  border: 1px solid rgba(0, 196, 140, 0.15);
+  &:hover {
+    border-color: #00c48c;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+  }
+  .ticket-id { color: #6b7a99; }
+  .ticket-title { color: #e6f1ff; }
+  .ticket-desc { color: #a9b8d4; }
+  .ticket-foot { color: #6b7a99; }
+}
+// --- 浅色工单卡 ---
+html:not(.dark) .ticket-card {
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  &:hover {
+    border-color: #00c48c;
+    box-shadow: 0 4px 14px rgba(0, 196, 140, 0.15);
+  }
+  .ticket-id { color: #94a3b8; }
+  .ticket-title { color: #1f2937; }
+  .ticket-desc { color: #64748b; }
+  .ticket-foot { color: #64748b; }
 }
 @media (max-width: 1200px) {
   .board {

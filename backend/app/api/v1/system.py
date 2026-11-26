@@ -10,8 +10,11 @@
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
@@ -21,36 +24,74 @@ from app.core.database import get_db
 from app.core.exceptions import NotFoundError
 from app.core.response import success
 from app.models.db.prompt import Prompt
+from app.models.db.api_log import ApiLog
 from app.models.db.user import User
 from app.models.schemas.system import PromptOut, PromptUpdateRequest
 
 router = APIRouter(prefix="/system", tags=["系统设置"])
 
-# RAG 检索默认参数（生产环境应落库配置化，骨架先用默认值）
-DEFAULT_RAG_CONFIG = {
-    "rejectThreshold": 0.3,
-    "topK": 5,
-    "hybrid": True,
-    "rerank": True,
-}
+# RAG 可配置参数清单（与前端 RagConfigDialog 对齐）
+# 所有值从 settings 实时读取 / 回写（进程内 Pydantic BaseSettings 单例 setattr 即时生效）
+RAG_CONFIG_FIELDS: tuple[tuple[str, str, str], ...] = (
+    # (settings_attr, json_key, label)
+    # ---- 模型 / 摄入 ----
+    ("DEEPSEEK_CHAT_MODEL",     "model",              "主模型"),
+    ("PARENT_CHUNK_TOKENS",     "parentChunkTokens",  "父块 token"),
+    ("CHILD_CHUNK_TOKENS",     "childChunkTokens",   "子块 token"),
+    ("CHILD_CHUNK_OVERLAP",     "chunkOverlap",       "父子块重叠"),
+    ("EMBEDDING_BATCH_SIZE",    "embeddingBatchSize", "Embedding batch"),
+    # ---- 检索 / 拒答 ----
+    ("RERANK_TOP_K",            "rerankTopK",         "Cross-encoder 最终 Top-K"),
+    ("RAG_RELEVANCE_THRESHOLD", "relevanceThreshold", "拒答阈值"),
+    ("RAG_MIN_QUERY_TERM_COVERAGE", "minTermCoverage", "最小关键词覆盖率"),
+    # ---- 生成 ----
+    ("CONTEXT_MAX_CHARS",       "contextMaxChars",    "Context 预算字符数"),
+    ("HISTORY_MAX_TURNS",       "historyMaxTurns",    "历史注入轮数"),
+    ("LLM_TEMPERATURE",         "temperature",        "LLM 温度 (0-1)"),
+    ("LLM_MAX_TOKENS",          "maxTokens",          "LLM 最大输出 token"),
+)
+
+# 架构级硬编码（不进前端面板，但在 get_config 里透出供参考）
+_FIXED_FIELDS: tuple[tuple[str, str], ...] = (
+    ("EMBEDDING_MODEL",   "embeddingModel"),
+    ("RERANKER_MODEL",    "rerankerModel"),
+    ("MILVUS_COLLECTION", "milvusCollection"),
+    ("VECTOR_SEARCH_TOP_K", "vectorTopK"),
+    ("BM25_SEARCH_TOP_K",   "bm25TopK"),
+    ("PRE_RERANK_TOP_K",    "preRerankTopK"),
+    ("RRF_K",               "rrfK"),
+    ("RRF_WEIGHT_MILVUS",   "rrfWeightMilvus"),
+    ("RRF_WEIGHT_BM25",     "rrfWeightBm25"),
+    ("SCORE_FLOOR_BASE",    "scoreFloorBase"),
+    ("SCORE_FLOOR_RATIO",   "scoreFloorRatio"),
+)
+
+
+def _read_rag_config() -> dict:
+    """从 settings 实时读取：可编辑字段 + 只读架构字段。"""
+    data = {json_key: getattr(settings, attr) for attr, json_key, _ in RAG_CONFIG_FIELDS}
+    for attr, json_key in _FIXED_FIELDS:
+        data[json_key] = getattr(settings, attr)
+    return data
 
 
 @router.get("/config")
 async def get_config(user: User = Depends(get_current_user)):
-    return success(
-        data={
-            "model": settings.DEEPSEEK_CHAT_MODEL,
-            "embedding": settings.EMBEDDING_MODEL,
-            "reranker": settings.RERANKER_MODEL,
-            **DEFAULT_RAG_CONFIG,
-        }
-    )
+    return success(data=_read_rag_config())
 
 
 @router.post("/config")
 async def save_config(payload: dict, user: User = Depends(get_current_user)):
-    # 骨架：配置应持久化到 sys_config 表；此处仅回显确认
-    return success(data={**DEFAULT_RAG_CONFIG, **payload}, message="系统配置已保存（骨架）")
+    """真实回写 settings（进程内 setattr → 对后续 query 立即生效）。"""
+    updated: list[str] = []
+    for attr, json_key, _label in RAG_CONFIG_FIELDS:
+        if json_key in payload:
+            try:
+                setattr(settings, attr, payload[json_key])
+                updated.append(json_key)
+            except Exception:  # noqa: BLE001
+                pass
+    return success(data=_read_rag_config(), message=f"已更新 {len(updated)} 项 RAG 参数，下一次对话立即生效")
 
 
 @router.get("/prompts")
@@ -136,3 +177,51 @@ async def list_users(
             for u in rows
         ]
     )
+
+
+def _api_log_out(log: ApiLog, include_detail: bool = True) -> dict:
+    data = {
+        "id": log.id,
+        "username": log.username,
+        "method": log.method,
+        "url": log.url,
+        "requestTime": _format_api_log_time(log.request_time),
+        "durationMs": log.duration_ms,
+        "result": log.result,
+        "operationType": log.operation_type,
+        "statusCode": log.status_code,
+        "errorMessage": log.error_message,
+    }
+    if include_detail:
+        data["detail"] = log.detail or {}
+    return data
+
+
+@router.get("/logs")
+async def list_api_logs(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=100),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """分页查看接口调用日志。"""
+    total = await db.scalar(select(func.count()).select_from(ApiLog)) or 0
+    rows = (await db.scalars(
+        select(ApiLog)
+        .order_by(ApiLog.request_time.desc(), ApiLog.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    )).all()
+    return success(data={"items": [_api_log_out(row, include_detail=False) for row in rows], "total": total})
+
+
+@router.get("/logs/{log_id}")
+async def get_api_log(
+    log_id: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    log = await db.get(ApiLog, log_id)
+    if not log:
+        raise NotFoundError("接口日志不存在")
+    return success(data=_api_log_out(log))

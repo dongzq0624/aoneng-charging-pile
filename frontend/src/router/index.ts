@@ -10,6 +10,7 @@ declare module 'vue-router' {
     hidden?: boolean
     public?: boolean // 无需登录即可访问
     permissions?: string[]
+    menuGroup?: string
   }
 }
 
@@ -40,7 +41,7 @@ export const routes: RouteRecordRaw[] = [
         path: 'dashboard',
         name: 'Dashboard',
         component: () => import('@/views/dashboard/index.vue'),
-        meta: { title: '首页大屏', icon: 'Odometer' }
+        meta: { title: '首页', icon: 'Odometer' }
       },
       {
         path: 'chat',
@@ -67,11 +68,54 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '工单中心', icon: 'Tickets' }
       },
       {
+        path: 'rag-observability',
+        name: 'RagObservability',
+        component: () => import('@/views/rag-observability/index.vue'),
+        meta: { title: 'RAG观测看板', icon: 'DataAnalysis' }
+      },
+      {
+        path: 'system/rag',
+        name: 'SystemRag',
+        component: () => import('@/views/system/index.vue'),
+        meta: { title: 'RAG模型配置', icon: 'SetUp', menuGroup: '系统管理', hidden: true }
+      },
+      {
         path: 'system',
         name: 'System',
-        component: () => import('@/views/system/index.vue'),
-        meta: { title: '系统设置', icon: 'Setting' }
-      }
+        redirect: '/system/rag',
+        meta: { title: '系统管理', hidden: true }
+      },
+      
+      {
+        path: 'system/user',
+        name: 'SystemUser',
+        component: () => import('@/views/system/user.vue'),
+        meta: { title: '用户管理', icon: 'User', menuGroup: '系统管理', permissions: ['rbac:user'] }
+      },
+      {
+        path: 'system/role',
+        name: 'SystemRole',
+        component: () => import('@/views/system/role.vue'),
+        meta: { title: '角色管理', icon: 'UserFilled', menuGroup: '系统管理', permissions: ['rbac:role'] }
+      },
+      {
+        path: 'system/menu',
+        name: 'SystemMenu',
+        component: () => import('@/views/system/menu.vue'),
+        meta: { title: '菜单管理', icon: 'Menu', menuGroup: '系统管理', permissions: ['rbac:menu'] }
+      },
+      {
+        path: 'system/dept',
+        name: 'SystemDept',
+        component: () => import('@/views/system/dept.vue'),
+        meta: { title: '部门管理', icon: 'OfficeBuilding', menuGroup: '系统管理', permissions: ['rbac:dept'] }
+      },
+      {
+        path: 'system/logs',
+        name: 'SystemLogs',
+        component: () => import('@/views/system/logs.vue'),
+        meta: { title: '接口日志', icon: 'Tickets', menuGroup: '系统管理' }
+      },
     ]
   },
   // 404 兜底

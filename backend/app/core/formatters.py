@@ -1,10 +1,31 @@
 """前端展示格式化辅助：状态枚举 → 中文、时间友好显示、分类配色等。
 
 集中管理后端存储值（英文枚举）到前端展示值（中文）的映射，避免散落在各路由。
+
+时间统一策略：
+  MySQL DATETIME 存东八区本地时间（会话 SET time_zone='+08:00'），
+  ORM 读出为 naive datetime，直接 strftime 就是东八区，
+  不要 replace(tzinfo=utc) 然后 astimezone(+08) 这种瞎转！
 """
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+_SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
+
+
+def _to_shanghai(dt: datetime | None) -> datetime | None:
+    """把 datetime 安全转换为东八区。
+
+    naive → 视为东八区（MySQL +08:00 会话存的就是本地时间）
+    aware → 转为东八区
+    """
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt
+    return dt.astimezone(_SHANGHAI_TZ)
 
 # ---- 工单 ----
 TICKET_STATUS_MAP = {
@@ -79,6 +100,7 @@ def category_color(category: str | None) -> str:
 
 def format_time(dt: datetime | None) -> str:
     """会话列表/工单卡片的友好时间：今天 HH:MM / 昨天 / 周X / MM-DD。"""
+    dt = _to_shanghai(dt)
     if not dt:
         return ""
     now = datetime.now()
@@ -95,12 +117,14 @@ def format_time(dt: datetime | None) -> str:
 
 
 def format_date(dt: datetime | None) -> str:
+    dt = _to_shanghai(dt)
     if not dt:
         return ""
     return dt.strftime("%Y-%m-%d")
 
 
 def format_datetime(dt: datetime | None) -> str:
+    dt = _to_shanghai(dt)
     if not dt:
         return ""
-    return dt.strftime("%Y-%m-%d %H:%M")
+    return dt.strftime("%Y-%m-%d %H:%M:%S")

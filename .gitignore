@@ -54,6 +54,15 @@ frontend/.env.*.local
 backend/uploads/
 uploads/
 
+# ===== 本地模型 / 向量库数据（大文件，不提交）=====
+backend/models/
+models/
+!backend/app/models/
+!backend/app/models/db/
+!backend/app/models/db/api_log.py
+milvus_aoneng.db/
+*.milvus.db/
+
 # ===== 日志 =====
 *.log
 logs/

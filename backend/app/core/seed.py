@@ -41,7 +41,9 @@ async def seed_all() -> None:
 
         now = datetime.now()
 
-        # ---- 1. 坐席用户（工单处理人）----
+        # ---- 1. 用户（admin + 坐席）----
+        admin = User(id=1, username="admin", name="系统管理员", role="admin",
+                     permissions=["*"], is_active=True, password_hash=hash_password(DEFAULT_PWD))
         agents = [
             User(username="zhang", name="张工", role="agent", permissions=["ticket:*"], is_active=True, password_hash=hash_password(DEFAULT_PWD)),
             User(username="li", name="李工", role="agent", permissions=["ticket:*"], is_active=True, password_hash=hash_password(DEFAULT_PWD)),
@@ -50,6 +52,7 @@ async def seed_all() -> None:
             User(username="kefu", name="客服", role="agent", permissions=["ticket:*"], is_active=True, password_hash=hash_password(DEFAULT_PWD)),
             User(username="operator1", name="运营专员", role="operator", permissions=["knowledge:*","quote:*"], is_active=True, password_hash=hash_password(DEFAULT_PWD)),
         ]
+        session.add(admin)
         session.add_all(agents)
         await session.flush()  # 拿到 id
         agent_map = {a.name: a.id for a in agents}

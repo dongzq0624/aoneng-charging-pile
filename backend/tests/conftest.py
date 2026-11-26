@@ -3,11 +3,10 @@ from __future__ import annotations
 
 import pathlib
 import tempfile
+import uuid
 
-# 测试用独立 SQLite 文件，必须在导入 app 之前设置；as_posix 避免 Windows 反斜杠问题
-_tmp_db = pathlib.Path(tempfile.gettempdir()) / "aoneng_test.db"
-if _tmp_db.exists():
-    _tmp_db.unlink()
+# 每次测试进程使用唯一数据库，避免覆盖其他测试或本地用户数据
+_tmp_db = pathlib.Path(tempfile.gettempdir()) / f"aoneng_test_{uuid.uuid4().hex}.db"
 import os
 os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{_tmp_db.as_posix()}"
 os.environ["JWT_SECRET_KEY"] = "test-secret"

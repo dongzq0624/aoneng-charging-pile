@@ -85,12 +85,12 @@ onMounted(() => {
       font-size: 18px;
       font-weight: 700;
     }
-    .sub {
-      font-size: 12px;
-      color: $text-secondary;
-    }
+    .sub { font-size: 12px; }
   }
 }
+html.dark .toolbar .sub { color: #6b7a99; }
+html:not(.dark) .toolbar .sub { color: #94a3b8; }
+
 .quote-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
@@ -107,18 +107,17 @@ onMounted(() => {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 8px;
-  .quote-no {
-    color: $text-secondary;
-    font-size: 12px;
-    font-family: monospace;
-  }
+  .quote-no { font-size: 12px; font-family: monospace; }
 }
+html.dark .quote-no { color: #6b7a99; }
+html:not(.dark) .quote-no { color: #94a3b8; }
 .quote-customer {
   font-size: 16px;
   font-weight: 600;
-  color: $text-primary;
   margin-bottom: 14px;
 }
+html.dark .quote-customer { color: #e6f1ff; }
+html:not(.dark) .quote-customer { color: #1f2937; }
 .quote-config {
   display: flex;
   flex-direction: column;
@@ -129,14 +128,14 @@ onMounted(() => {
     align-items: center;
     gap: 6px;
     font-size: 13px;
-    color: $text-regular;
-    .el-icon {
-      color: $primary;
-    }
+    .el-icon { color: #00c48c; }
   }
 }
+html.dark .quote-config .config-item { color: #a9b8d4; }
+html:not(.dark) .quote-config .config-item { color: #475569; }
+
 .quote-amount {
-  border-top: 1px dashed $border-color;
+  border-top: 1px dashed;
   padding-top: 14px;
   margin-bottom: 14px;
   display: flex;
@@ -147,20 +146,23 @@ onMounted(() => {
     font-weight: 800;
     font-family: 'DIN Alternate', sans-serif;
   }
-  .amount-label {
-    font-size: 12px;
-    color: $text-secondary;
-  }
+  .amount-label { font-size: 12px; }
+}
+html.dark .quote-amount {
+  border-top-color: rgba(0, 196, 140, 0.18);
+  .amount-label { color: #6b7a99; }
+}
+html:not(.dark) .quote-amount {
+  border-top-color: #d1d5db;
+  .amount-label { color: #94a3b8; }
 }
 .quote-foot {
   display: flex;
   justify-content: space-between;
   align-items: center;
   font-size: 12px;
-  color: $text-secondary;
-  .actions {
-    display: flex;
-    gap: 4px;
-  }
+  .actions { display: flex; gap: 4px; }
 }
+html.dark .quote-foot { color: #6b7a99; }
+html:not(.dark) .quote-foot { color: #94a3b8; }
 </style>

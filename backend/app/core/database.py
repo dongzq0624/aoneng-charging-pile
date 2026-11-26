@@ -19,6 +19,11 @@ _connect_args = {}
 if settings.is_sqlite:
     # aiosqlite 需禁用同线程限制以配合事件循环
     _connect_args = {"check_same_thread": False}
+else:
+    # MySQL 会话强制东八区时间
+    _connect_args = {
+        "init_command": "SET time_zone='+08:00';",
+    }
 
 engine = create_async_engine(
     settings.DATABASE_URL,

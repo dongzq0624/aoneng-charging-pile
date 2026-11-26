@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -31,9 +31,15 @@ class ChatMessageOut(BaseModel):
 
 class SendMessageRequest(BaseModel):
     session_id: Optional[int] = None
-    content: str = Field(..., min_length=1)
+    content: str = Field(..., min_length=1, max_length=8000)
     # 是否启用流式（SSE）
     stream: bool = True
+    # 工具型 Agent 必须由输入区显式选择；不传时走普通知识问答。
+    mode: Literal["knowledge_qa", "install_eval", "order_query", "quote", "transfer"] = "knowledge_qa"
+
+
+class CreateChatSessionRequest(BaseModel):
+    title: str = Field(default="新会话", min_length=1, max_length=255)
 
 
 class FeedbackRequest(BaseModel):

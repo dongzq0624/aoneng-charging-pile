@@ -1,38 +1,59 @@
-"""会话中心接口：会话列表、消息、SSE 流式对话、反馈上报。
-
-SSE 契约（与前端 fetch-event-source 对齐）：
-  POST /api/chat/stream   Content-Type: text/event-stream
-  事件流：start → agent_trace → token* → citations → done / error
-  心跳：: ping（每 15s）
-"""
+"""会话中心 API：MySQL 会话/消息持久化与 Agent SSE 流。"""
 from __future__ import annotations
 
 import asyncio
+import json
 import time
+from datetime import datetime
 from typing import AsyncIterator
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.core import formatters as fmt
-from app.core.database import get_db
+from app.core.database import AsyncSessionLocal, get_db
+from app.core.exceptions import BizError, NotFoundError
 from app.core.logging import get_logger
 from app.core.response import success
+from app.core.timezone import format_iso as _iso
 from app.core.sse import format_sse, with_heartbeat
 from app.models.db.session import ChatMessage, ChatSession
 from app.models.db.user import User
 from app.models.schemas.chat import (
-    ChatMessageOut,
-    ChatSessionOut,
+    CreateChatSessionRequest,
     FeedbackRequest,
     SendMessageRequest,
 )
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/chat", tags=["会话中心"])
+
+
+def _session_view(session: ChatSession) -> dict:
+    return {
+        "id": session.id,
+        "title": session.title,
+        "time": fmt.format_time(session.updated_at),
+        "resolved": session.status == "closed",
+        "status": session.status,
+    }
+
+
+async def _owned_session(
+    db: AsyncSession, session_id: int, user_id: int
+) -> ChatSession:
+    session = await db.scalar(
+        select(ChatSession).where(
+            ChatSession.id == session_id,
+            ChatSession.user_id == user_id,
+        )
+    )
+    if not session:
+        raise NotFoundError("会话不存在")
+    return session
 
 
 @router.get("/sessions")
@@ -43,22 +64,48 @@ async def list_sessions(
         await db.scalars(
             select(ChatSession)
             .where(ChatSession.user_id == user.id)
-            .order_by(ChatSession.created_at.desc())
-            .limit(50)
+            .order_by(ChatSession.updated_at.desc(), ChatSession.id.desc())
+            .limit(100)
         )
     ).all()
-    return success(
-        data=[
-            {
-                "id": s.id,
-                "title": s.title,
-                "time": fmt.format_time(s.created_at),
-                "resolved": s.status == "closed",
-                "status": s.status,
-            }
-            for s in rows
-        ]
-    )
+    return success(data=[_session_view(session) for session in rows])
+
+
+@router.post("/sessions")
+async def create_session(
+    payload: CreateChatSessionRequest | None = None,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    title = (payload.title if payload else "新会话").strip() or "新会话"
+    session = ChatSession(user_id=user.id, title=title[:255], status="active")
+    db.add(session)
+    await db.commit()
+    await db.refresh(session)
+    return success(data=_session_view(session), message="会话已创建")
+
+
+@router.get("/sessions/{session_id}")
+async def get_session(
+    session_id: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    session = await _owned_session(db, session_id, user.id)
+    return success(data=_session_view(session))
+
+
+@router.delete("/sessions/{session_id}")
+async def delete_session(
+    session_id: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    session = await _owned_session(db, session_id, user.id)
+    await db.execute(delete(ChatMessage).where(ChatMessage.session_id == session.id))
+    await db.delete(session)
+    await db.commit()
+    return success(message="会话已删除")
 
 
 @router.get("/sessions/{session_id}/messages")
@@ -67,23 +114,25 @@ async def list_messages(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    await _owned_session(db, session_id, user.id)
     rows = (
         await db.scalars(
             select(ChatMessage)
             .where(ChatMessage.session_id == session_id)
-            .order_by(ChatMessage.created_at.asc())
+            .order_by(ChatMessage.id.asc())
         )
     ).all()
     return success(
         data=[
             {
-                "id": m.id,
-                "role": m.role,
-                "content": m.content,
-                "citations": m.citations or [],
-                "trace": m.agent_trace or [],
+                "id": message.id,
+                "role": message.role,
+                "content": message.content,
+                "citations": message.citations or [],
+                "trace": message.agent_trace or [],
+                "created_at": _iso(message.created_at),
             }
-            for m in rows
+            for message in rows
         ]
     )
 
@@ -95,66 +144,158 @@ async def feedback(
     db: AsyncSession = Depends(get_db),
 ):
     msg = await db.get(ChatMessage, payload.message_id)
-    if msg:
-        msg.feedback = {"rating": payload.rating, "comment": payload.comment, "user_id": user.id}
-        await db.commit()
+    if not msg:
+        raise NotFoundError("消息不存在")
+    await _owned_session(db, msg.session_id, user.id)
+    msg.feedback = {"rating": payload.rating, "comment": payload.comment, "user_id": user.id}
+    await db.commit()
     return success(message="反馈已记录")
 
 
-async def _mock_stream(content: str) -> AsyncIterator[str]:
-    """骨架降级流式：模拟 LangGraph stream_mode=updates 的事件序列。
-
-    生产环境替换为 agent.graph.run_stream()（双轨制：编排器优先，失败回退此处）。
-    """
-    session_id = f"skel-{int(time.time())}"
-    yield format_sse({"session_id": session_id}, event="start")
-    # Agent 执行链路（前端 AgentTrace 时间线）
-    for node, detail in [
-        ("intent", {"intent": "knowledge_qa", "confidence": 0.92}),
-        ("retrieve", {"chunks": 3, "top_score": 0.78}),
-        ("rerank", {"top_score": 0.71, "passed": True}),
-        ("generate", {"model": "deepseek-chat"}),
-    ]:
-        yield format_sse({"node": node, "detail": detail, "ts": time.time()}, event="agent_trace")
-        await asyncio.sleep(0.15)
-    # 流式 token
-    for i in range(0, len(content), 4):
-        yield format_sse({"delta": content[i : i + 4]}, event="token")
-        await asyncio.sleep(0.03)
-    # 引用来源
-    yield format_sse(
-        {
-            "citations": [
-                {"doc": "充电桩安装指南.pdf", "section": "3.2 电表容量要求", "page": 12},
-                {"doc": "产品规格书-V2.pdf", "section": "技术参数", "page": 5},
-            ]
-        },
-        event="citations",
-    )
-    yield format_sse({"done": True}, event="done")
+def _decode_sse(raw: str) -> tuple[str, dict]:
+    event = "message"
+    data: dict = {}
+    for line in raw.splitlines():
+        if line.startswith("event:"):
+            event = line[6:].strip()
+        elif line.startswith("data:"):
+            try:
+                data = json.loads(line[5:].strip())
+            except json.JSONDecodeError:
+                data = {}
+    return event, data
 
 
 @router.post("/stream")
-async def stream_chat(payload: SendMessageRequest, user: User = Depends(get_current_user)):
-    """SSE 流式对话端点。"""
-    answer = (
-        f"您好，关于「{payload.content}」，根据知识库检索结果："
-        "建议您先确认车位电表容量不低于 7kW，再核查物业许可与接地条件。"
-        "以上信息来源于安装指南与产品规格书，供参考。"
-    )
+async def stream_chat(
+    payload: SendMessageRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """将用户消息先持久化，再调用现有 Agent 并持久化流式回复。"""
+    content = payload.content.strip()
+    if not content:
+        raise BizError("消息内容不能为空")
+
+    if payload.session_id is None:
+        session = ChatSession(user_id=user.id, title=content[:48], status="active")
+        db.add(session)
+        await db.flush()
+    else:
+        session = await _owned_session(db, payload.session_id, user.id)
+        if session.status == "closed":
+            raise BizError("该会话已结束，请创建新会话继续咨询")
+
+    if session.title == "新会话":
+        session.title = content[:48]
+    session.status = "active"
+    user_message = ChatMessage(session_id=session.id, role="user", content=content)
+    db.add(user_message)
+    await db.flush()
+    session_id = session.id
+    user_message_id = user_message.id
+
+    history_rows = (
+        await db.scalars(
+            select(ChatMessage)
+            .where(ChatMessage.session_id == session_id, ChatMessage.id != user_message_id)
+            .order_by(ChatMessage.id.desc())
+            .limit(12)
+        )
+    ).all()
+    history = [
+        {"role": item.role, "content": item.content}
+        for item in reversed(history_rows)
+        if item.role in {"user", "assistant"}
+    ]
+    await db.commit()
 
     async def event_gen() -> AsyncIterator[str]:
-        # 双轨制：优先调用真实 Agent 编排，失败/未安装时降级为 mock 流
-        try:
-            from app.agent.graph import run_agent_stream  # 延迟导入，避免骨架启动强依赖
+        answer_parts: list[str] = []
+        citations: list[dict] = []
+        trace: list[dict] = []
+        done_payload: dict = {"done": True}
+        persisted = False
 
-            async for evt in run_agent_stream(payload.content, user_id=user.id):
-                yield evt
-            return
-        except Exception as e:  # noqa: BLE001
-            logger.warning("Agent 编排不可用，降级为 mock 流: {}", e)
-        async for evt in _mock_stream(answer):
-            yield evt
+        async def persist_answer() -> int | None:
+            nonlocal persisted
+            if persisted:
+                return None
+            persisted = True
+            answer = "".join(answer_parts).strip()
+            if not answer:
+                return None
+            async with AsyncSessionLocal() as session_db:
+                async with session_db.begin():
+                    owned = await session_db.scalar(
+                        select(ChatSession).where(
+                            ChatSession.id == session_id,
+                            ChatSession.user_id == user.id,
+                        )
+                    )
+                    if not owned:
+                        return None
+                    message = ChatMessage(
+                        session_id=session_id,
+                        role="assistant",
+                        content=answer,
+                        citations=citations,
+                        agent_trace=trace,
+                    )
+                    session_db.add(message)
+                    owned.updated_at = datetime.now()
+                    await session_db.flush()
+                    return message.id
+
+        yield format_sse(
+            {"session_id": session_id, "user_message_id": user_message_id}, event="start"
+        )
+        try:
+            from app.agent.graph import run_agent_stream
+            from app.core.observability import conversation_trace
+
+            with conversation_trace(
+                session_id=session_id,
+                user_id=str(user.id),
+                metadata={
+                    "endpoint": "chat/stream",
+                    "mode": payload.mode,
+                    "query_length": len(content or ""),
+                },
+            ):
+                async for raw in run_agent_stream(
+                    content,
+                    user_id=user.id,
+                    session_id=session_id,
+                    history=history,
+                    mode=payload.mode,
+                ):
+                    event, data = _decode_sse(raw)
+                    if event == "token":
+                        answer_parts.append(str(data.get("delta") or ""))
+                    elif event == "citations":
+                        citations = data.get("citations") or []
+                    elif event == "agent_trace":
+                        trace.append({"node": data.get("node"), "detail": data.get("detail") or {}})
+                    elif event == "done":
+                        done_payload = data
+                        if isinstance(data.get("trace"), list):
+                            trace = data["trace"]
+                        continue
+                    yield raw
+
+            assistant_id = await persist_answer()
+            done_payload["assistant_message_id"] = assistant_id
+            yield format_sse(done_payload, event="done")
+        except asyncio.CancelledError:
+            await asyncio.shield(persist_answer())
+            raise
+        except Exception as exc:  # noqa: BLE001
+            logger.exception("Agent 对话失败 session_id={}: {}", session_id, exc)
+            # Do not store a partial provider stream as a complete assistant answer.
+            answer_parts.clear()
+            await persist_answer()
+            yield format_sse({"message": "客服暂时无法回复，请稍后重试"}, event="error")
 
     return StreamingResponse(
         with_heartbeat(event_gen()),

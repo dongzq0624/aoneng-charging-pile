@@ -1,6 +1,6 @@
-// ===== Element Plus 暗色主题 + 青绿主色覆盖 =====
+// ===== Element Plus 主题 =====
+// 主色（青绿）在两种模式下通用
 :root {
-  // 主色：青绿
   --el-color-primary: #00c48c;
   --el-color-primary-light-3: #36d399;
   --el-color-primary-light-5: #5fe0ad;
@@ -8,7 +8,10 @@
   --el-color-primary-light-8: #b4f1d8;
   --el-color-primary-light-9: #d9f7e9;
   --el-color-primary-dark-2: #00a374;
+}
 
+// ============= 深色模式（html.dark） =============
+html.dark {
   // 背景
   --el-bg-color: #121b2e;
   --el-bg-color-page: #0b1220;
@@ -36,72 +39,153 @@
   --el-overlay-color: rgba(7, 11, 22, 0.75);
 }
 
-// 输入框 / 选择器暗色适配
-.el-input__wrapper,
-.el-textarea__inner,
-.el-select__wrapper {
-  background-color: rgba(18, 27, 46, 0.8) !important;
-  box-shadow: 0 0 0 1px rgba(0, 196, 140, 0.18) inset !important;
-  transition: box-shadow 0.25s ease;
+// 输入框 / 选择器（深色下才有发光效果）
+html.dark {
+  .el-input__wrapper,
+  .el-textarea__inner,
+  .el-select__wrapper {
+    background-color: rgba(18, 27, 46, 0.8) !important;
+    box-shadow: 0 0 0 1px rgba(0, 196, 140, 0.18) inset !important;
+    transition: box-shadow 0.25s ease;
 
-  &:hover,
-  &.is-focus {
-    box-shadow: 0 0 0 1px var(--el-color-primary) inset,
-      0 0 12px rgba(0, 196, 140, 0.35) !important;
-  }
-}
-
-// 按钮主色发光
-.el-button--primary {
-  box-shadow: 0 4px 14px rgba(0, 196, 140, 0.35);
-  transition: all 0.25s ease;
-
-  &:hover {
-    box-shadow: 0 6px 20px rgba(0, 196, 140, 0.55);
-    transform: translateY(-1px);
-  }
-}
-
-// 表格暗色
-.el-table {
-  background-color: transparent !important;
-  color: var(--el-text-color-regular) !important;
-
-  th.el-table__cell {
-    background-color: rgba(0, 196, 140, 0.08) !important;
-    color: var(--el-text-color-primary) !important;
+    &:hover,
+    &.is-focus {
+      box-shadow: 0 0 0 1px var(--el-color-primary) inset,
+        0 0 12px rgba(0, 196, 140, 0.35) !important;
+    }
   }
 
-  tr {
+  // 按钮主色发光
+  .el-button--primary {
+    box-shadow: 0 4px 14px rgba(0, 196, 140, 0.35);
+    transition: all 0.25s ease;
+
+    &:hover {
+      box-shadow: 0 6px 20px rgba(0, 196, 140, 0.55);
+      transform: translateY(-1px);
+    }
+  }
+
+  // 表格暗色
+  .el-table {
     background-color: transparent !important;
+    color: var(--el-text-color-regular) !important;
+
+    th.el-table__cell {
+      background-color: rgba(0, 196, 140, 0.08) !important;
+      color: var(--el-text-color-primary) !important;
+    }
+
+    tr {
+      background-color: transparent !important;
+    }
+
+    td.el-table__cell,
+    th.el-table__cell.is-leaf {
+      border-bottom: 1px solid rgba(0, 196, 140, 0.1) !important;
+    }
+
+    .el-table__row:hover > td {
+      background-color: rgba(0, 196, 140, 0.06) !important;
+    }
   }
 
-  td.el-table__cell,
-  th.el-table__cell.is-leaf {
-    border-bottom: 1px solid rgba(0, 196, 140, 0.1) !important;
+  // 菜单暗色
+  .el-menu {
+    background-color: transparent !important;
+    border-right: none !important;
   }
 
-  .el-table__row:hover > td {
-    background-color: rgba(0, 196, 140, 0.06) !important;
+  // 卡片
+  .el-card {
+    background-color: var(--bg-card) !important;
+    border: 1px solid rgba(0, 196, 140, 0.15) !important;
+    color: var(--el-text-color-regular);
+  }
+
+  // 对话框 / 抽屉
+  .el-dialog,
+  .el-drawer {
+    background-color: #121b2e !important;
+    border: 1px solid rgba(0, 196, 140, 0.2);
   }
 }
 
-// 菜单暗色
-.el-menu {
-  background-color: transparent !important;
-  border-right: none !important;
-}
+// ============= 浅色模式（html:not(.dark)） =============
+// Element Plus 亮色默认值已经够用，只覆盖少数与青绿主色冲突的点
+html:not(.dark) {
+  // 按钮主色发光（柔和版）
+  .el-button--primary {
+    box-shadow: 0 2px 8px rgba(0, 196, 140, 0.25);
+    transition: all 0.25s ease;
 
-// 卡片
-.el-card {
-  background-color: var(--bg-card) !important;
-  border: 1px solid rgba(0, 196, 140, 0.15) !important;
-  color: var(--el-text-color-regular);
-}
+    &:hover {
+      box-shadow: 0 4px 14px rgba(0, 196, 140, 0.4);
+      transform: translateY(-1px);
+    }
+  }
 
-// 对话框 / 抽屉
-.el-dialog,
-.el-drawer {
-  background-color: #121b2e !important;
-  border: 1px solid rgba(0, 196, 140, 0.2);
+  // 表格 —— 亮色清晰的行分隔
+  .el-table {
+    border-radius: 8px;
+    overflow: hidden;
+
+    th.el-table__cell {
+      background-color: #f1f5f9 !important;
+      color: #1f2937 !important;
+      font-weight: 600;
+    }
+
+    td.el-table__cell {
+      color: #374151 !important;
+      border-bottom: 1px solid #e5e7eb !important;
+    }
+
+    .el-table__row:hover > td {
+      background-color: #f0fdf4 !important;
+    }
+
+    &.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
+      background: #fafbfc !important;
+    }
+  }
+
+  // 输入框聚焦
+  .el-input__wrapper,
+  .el-textarea__inner,
+  .el-select__wrapper {
+    transition: box-shadow 0.25s ease;
+  }
+
+  .el-input__wrapper.is-focus,
+  .el-select__wrapper.is-focused {
+    box-shadow: 0 0 0 1px var(--el-color-primary) inset,
+      0 0 0 3px rgba(0, 196, 140, 0.12) !important;
+  }
+
+  // 卡片 —— 亮色边框柔和
+  .el-card {
+    border: 1px solid #e5e7eb !important;
+    border-radius: 10px !important;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  }
+
+  // 对话框 / 抽屉
+  .el-dialog,
+  .el-drawer {
+    background-color: #ffffff !important;
+    border: 1px solid #e5e7eb !important;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.1);
+  }
+
+  // 菜单 —— 透明即可
+  .el-menu {
+    background-color: transparent !important;
+    border-right: none !important;
+  }
+
+  // Tag 发光效果减弱
+  .el-tag {
+    box-shadow: none !important;
+  }
 }

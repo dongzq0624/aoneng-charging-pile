@@ -1,57 +1,54 @@
-"""端到端检索编排：查询改写 → 向量召回 → BM25 召回 → RRF 融合 → Rerank → 聚父块（方案 7.1）。
+"""端到端检索编排：查询改写 → 向量召回 → BM25 召回 → RRF 融合 → Rerank → 聚父块。
 
-骨架在 Milvus/ES 不可用时返回 mock 召回片段，保证 Agent 链路可跑通。
+检索失败或无结果时返回空列表，由上层给出无相关信息的回复。
+Langfuse v5 tracing：retriever / generation 类型 observation 贯穿各阶段。
 """
 from __future__ import annotations
+
+import asyncio
+import time
+from contextlib import nullcontext
 
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
 
-# 骨架 mock 召回片段（覆盖产品/安装/故障场景）
-_MOCK_CHUNKS = [
-    {
-        "id": "c1",
-        "parent_id": "p1",
-        "doc": "充电桩安装指南.pdf",
-        "section": "3.2 电表容量要求",
-        "page": 12,
-        "content": "安装 7kW 交流充电桩要求入户电表容量不低于 7kW，建议 10kW 及以上以预留余量。",
-        "score": 0.82,
-    },
-    {
-        "id": "c2",
-        "parent_id": "p2",
-        "doc": "充电桩安装指南.pdf",
-        "section": "3.3 接地与保护",
-        "page": 14,
-        "content": "充电桩必须可靠接地，接地电阻不大于 4Ω，并配备漏电保护装置。",
-        "score": 0.71,
-    },
-    {
-        "id": "c3",
-        "parent_id": "p3",
-        "doc": "故障码手册.pdf",
-        "section": "2.1 常见故障码 E01",
-        "page": 5,
-        "content": "故障码 E01 表示急停按钮被按下或急停回路断开，请检查急停按钮是否复位。",
-        "score": 0.66,
-    },
-    {
-        "id": "c4",
-        "parent_id": "p4",
-        "doc": "产品规格书-V2.pdf",
-        "section": "技术参数",
-        "page": 5,
-        "content": "AEV-7K 型交流充电桩额定功率 7kW，输入电压 220V，最大电流 32A。",
-        "score": 0.58,
-    },
-]
+
+def _obs_ctx(as_type: str, name: str, **kw):
+    """安全返回 Langfuse observation context，不可用时返回 nullcontext。"""
+    try:
+        from app.core.observability import observe
+
+        return observe(name, as_type=as_type, **kw)
+    except Exception:  # noqa: BLE001
+        return nullcontext()
 
 
-async def retrieve(query: str, top_k: int = 5) -> list[dict]:
-    """检索入口。生产环境调用 query_rewrite → vector + bm25 → fusion → reranker。"""
-    # 尝试真实检索管线；任一环节失败则降级为 mock
+async def _timed_stage(name: str, operation):
+    started_at = time.perf_counter()
+    try:
+        result = await operation()
+    except Exception as exc:
+        logger.warning(
+            "RAG stage failed stage={} elapsed_ms={} error_type={}",
+            name,
+            round((time.perf_counter() - started_at) * 1000, 2),
+            type(exc).__name__,
+        )
+        raise
+    logger.info("RAG stage complete stage={} elapsed_ms={}", name, round((time.perf_counter() - started_at) * 1000, 2))
+    return result
+
+
+async def retrieve(query: str, top_k: int | None = None, session_id: str | None = None) -> list[dict]:
+    """检索入口。session_id 用于 Langfuse tracing 关联。
+
+    全部参数走 Settings（config.py），仅允许显式传入 top_k 覆盖默认（测试/特判场景）。
+    """
+    from app.core.config import settings
+
+    eff_top_k = top_k if top_k is not None else settings.RERANK_TOP_K
+    # 每路召回独立降级，只使用成功的真实候选；不生成或返回 mock 内容。
     try:
         from app.rag.query_rewrite import rewrite
         from app.rag.retrievers.bm25 import bm25_search
@@ -59,23 +56,118 @@ async def retrieve(query: str, top_k: int = 5) -> list[dict]:
         from app.rag.fusion import rrf_fuse
         from app.rag.reranker import rerank
 
-        queries = await rewrite(query)
-        vec = await vector_search(queries[0], top_k=20)
-        kw = await bm25_search(queries[0], top_k=20)
-        fused = rrf_fuse(vec, kw)
-        reranked = await rerank(query, fused, top_k=top_k)
+        # --- 查询改写 (observation type: span) ---
+        try:
+            with _obs_ctx(
+                "span",
+                "query_rewrite",
+                input_val=query,
+                metadata={"session_id": session_id},
+            ) as obs:
+                queries = await rewrite(query)
+                try:
+                    obs.update(output=queries)
+                except Exception:  # noqa: BLE001
+                    pass
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("query rewrite failed; use original query error_type={}", type(exc).__name__)
+            queries = [query]
+        queries = [q.strip() for q in (queries or []) if isinstance(q, str) and q.strip()] or [query]
+        queries = queries[:3]
+
+        # --- variants 语义边界约束（P1 优化）---
+        # LLM 改写可能引入原始 query 没有的概念。用 embedding Cosine 做边界过滤。
+        if len(queries) > 1:
+            try:
+                from app.llm.embedding import embed
+                import numpy as np
+
+                orig_vec = np.array((await embed([query]))[0], dtype=np.float32)
+                kept = [query]
+                for v in queries[1:]:
+                    v_vec = np.array((await embed([v]))[0], dtype=np.float32)
+                    denom = float(np.linalg.norm(orig_vec) * np.linalg.norm(v_vec))
+                    cosine = float(np.dot(orig_vec, v_vec) / denom) if denom > 0 else 0.0
+                    if cosine >= 0.55:
+                        kept.append(v)
+                queries = kept[:3]
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("query_rewrite cosine 过滤失败（跳过）: {}", type(exc).__name__)
+
+        # --- 混合召回 (observation type: retriever) ---
+        # P0 优化：Milvus 也跑全部 query_rewrite 变体（1+N 路向量检索，之前只跑 queries[0]）
+        # 改写变体对"缩写→全称""品牌→厂家"类 query 有显著召回增益
+        operations = []
+        for expanded_query in queries:
+            operations.append(("vector_search", lambda q=expanded_query: vector_search(q, top_k=settings.VECTOR_SEARCH_TOP_K)))
+        for expanded_query in queries:
+            operations.append(("bm25_search", lambda q=expanded_query: bm25_search(q, top_k=settings.BM25_SEARCH_TOP_K)))
+        with _obs_ctx(
+            "retriever",
+            "hybrid_retrieval",
+            input_val=queries,
+            metadata={"session_id": session_id, "query_count": len(queries),
+                      "vector_queries": len(queries), "bm25_queries": len(queries)},
+        ) as obs:
+            outcomes = await asyncio.gather(
+                *(_timed_stage(name, operation) for name, operation in operations),
+                return_exceptions=True,
+            )
+        ranked_lists: list[list[dict]] = []
+        for (stage, _), outcome in zip(operations, outcomes):
+            if isinstance(outcome, BaseException):
+                logger.warning("{} unavailable error_type={}", stage, type(outcome).__name__)
+            elif outcome:
+                ranked_lists.append(outcome)
+        if not ranked_lists:
+            return []
+
+        # --- RRF 融合（加权：Milvus 向量路权重 2.0，BM25 路 1.0）---
+        fusion_started = time.perf_counter()
+        # 显式按路数构造权重：前 N 路向量、后 N 路 BM25
+        n_queries = len(queries)
+        weights = ([settings.RRF_WEIGHT_MILVUS] * n_queries) + ([settings.RRF_WEIGHT_BM25] * n_queries)
+        fused = rrf_fuse(
+            *ranked_lists,
+            k=settings.RRF_K,
+            weights=weights,
+        )
+        logger.info(
+            "RAG stage complete stage=fusion elapsed_ms={} candidates={}",
+            round((time.perf_counter() - fusion_started) * 1000, 2),
+            len(fused),
+        )
+
+        # --- Cross-Encoder 预筛选 ---
+        prefiltered = fused[:settings.PRE_RERANK_TOP_K]
+        if len(fused) > settings.PRE_RERANK_TOP_K:
+            logger.info(
+                "Cross-Encoder 预筛选 candidates={} → prefiltered={}",
+                len(fused), len(prefiltered),
+            )
+
+        # --- Cross-Encoder 重排 (observation type: retriever) ---
+        try:
+            with _obs_ctx(
+                "retriever",
+                "cross_encoder_rerank",
+                input_val=query,
+                metadata={"candidate_count": len(prefiltered), "session_id": session_id},
+            ) as obs:
+                reranked = await rerank(query, prefiltered, top_k=eff_top_k)
+                try:
+                    obs.update(output={"chunk_count": len(reranked)})
+                except Exception:  # noqa: BLE001
+                    pass
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "reranking unavailable; preserve real fused candidates error_type={}",
+                type(exc).__name__,
+            )
+            reranked = prefiltered[:eff_top_k]
         if reranked:
             return reranked
     except Exception as e:  # noqa: BLE001
-        logger.debug("真实检索不可用，降级 mock: {}", e)
+        logger.warning("真实检索不可用 error_type={}", type(e).__name__)
 
-    # mock：按关键词简单打分
-    q = (query or "").lower()
-    scored = []
-    for c in _MOCK_CHUNKS:
-        text = (c["content"] + c["section"] + c["doc"]).lower()
-        overlap = sum(1 for ch in q if ch and ch in text)
-        score = min(0.95, 0.3 + overlap * 0.06)
-        scored.append({**c, "score": round(score, 4)})
-    scored.sort(key=lambda x: x["score"], reverse=True)
-    return scored[:top_k]
+    return []

@@ -10,6 +10,7 @@ from typing import Any, TypedDict
 class AgentState(TypedDict, total=False):
     # 输入
     query: str
+    requested_mode: str
     session_id: str
     user_id: int | str
     history: list[dict]

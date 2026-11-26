@@ -3,6 +3,7 @@ import { createPinia } from 'pinia'
 import piniaPluginPersistedstate from 'pinia-plugin-persistedstate'
 import ElementPlus from 'element-plus'
 import 'element-plus/dist/index.css'
+import 'element-plus/theme-chalk/dark/css-vars.css'
 import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 
@@ -12,6 +13,8 @@ import './router/permission' // 注册全局路由守卫（登录态 / 权限 / 
 import './styles/index.scss'
 
 const app = createApp(App)
+
+// 时间字段由后端统一格式化返回字符串，前端直接 prop 渲染即可
 
 // Pinia + 持久化插件（token / 用户信息持久化）
 const pinia = createPinia()
