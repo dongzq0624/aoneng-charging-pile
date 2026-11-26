@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="knowledge-page">
     <!-- 左侧：知识库分类栏 -->
     <aside class="sidebar glass-card">
@@ -294,11 +294,11 @@ const search = ref('')
 const categoryDialogVisible = ref(false)
 const creatingCategory = ref(false)
 const newCatName = ref('')
-const newCatColor = ref('#1677ff')
+const newCatColor = ref('#2563eb')
 const palette = [
-  '#1677ff', '#00c48c', '#13c2c2', '#722ed1',
+  '#2563eb', '#1e40af', '#0ea5e9', '#6366f1',
   '#fa8c16', '#eb2f96', '#fa541c', '#2f54eb',
-  '#a0d911', '#13c2c2'
+  '#a0d911', '#0ea5e9'
 ]
 
 // ---- 文档列表 ----
@@ -721,18 +721,18 @@ html:not(.dark) .sidebar-title { color: #1f2937; }
   position: relative;
   &:hover .cat-del { opacity: 1; }
   &.active {
-    .cat-dot { box-shadow: 0 0 0 3px rgba(0, 196, 140, 0.2); }
+    .cat-dot { box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2); }
   }
 }
 html.dark .cat-item {
   color: #6b7a99;
   &:hover { background: rgba(255, 255, 255, 0.06); color: #e6f1ff; }
-  &.active { background: rgba(22, 119, 255, 0.16); color: #e6f1ff; }
+  &.active { background: rgba(99, 102, 241, 0.16); color: #e6f1ff; }
 }
 html:not(.dark) .cat-item {
   color: #475569;
-  &:hover { background: rgba(0, 196, 140, 0.06); color: #00a374; }
-  &.active { background: rgba(0, 196, 140, 0.12); color: #00a374; }
+  &:hover { background: rgba(37, 99, 235, 0.06); color: #1e3a8a; }
+  &.active { background: rgba(37, 99, 235, 0.12); color: #1e3a8a; }
 }
 .cat-dot {
   width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; display: inline-flex;
@@ -832,7 +832,7 @@ html:not(.dark) .preview-text { color: #1f2937; background: #f8fafc; border: 1px
   width: 26px; height: 26px; border-radius: 50%;
   cursor: pointer; border: 2px solid transparent; transition: transform 0.15s;
   &:hover { transform: scale(1.12); }
-  &.active { border-color: #00c48c; box-shadow: 0 0 0 2px rgba(0, 196, 140, 0.35); }
+  &.active { border-color: #1e40af; box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.35); }
 }
 @media (max-width: 768px) {
   .knowledge-page { flex-direction: column; }

@@ -13,13 +13,13 @@ logger = get_logger(__name__)
 VECTOR_SEARCH_TIMEOUT_SECONDS = 10.0
 
 
-async def vector_search(query: str, top_k: int = 20) -> list[dict]:
+async def vector_search(query: str, top_k: int = 20, doc_ids: list[int] | None = None) -> list[dict]:
     from app.core.milvus import search_children
     from app.llm.embedding import embed
 
     vec = (await embed([query]))[0]
     hits = await asyncio.wait_for(
-        asyncio.to_thread(search_children, vec, top_k=top_k),
+        asyncio.to_thread(search_children, vec, top_k=top_k, doc_ids=doc_ids),
         timeout=VECTOR_SEARCH_TIMEOUT_SECONDS,
     )
     if not hits:

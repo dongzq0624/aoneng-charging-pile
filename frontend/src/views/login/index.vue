@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="login-page" ref="pageRef">
     <!-- 动态背景：网格 + 光晕 + 渐变动画 -->
     <div class="bg-grid"></div>
@@ -212,8 +212,8 @@ async function handleLogin() {
 .bg-grid {
   position: absolute; inset: 0;
   background-image:
-    linear-gradient(rgba(0, 196, 140, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 196, 140, 0.06) 1px, transparent 1px);
+    linear-gradient(rgba(37, 99, 235, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(37, 99, 235, 0.06) 1px, transparent 1px);
   background-size: 48px 48px;
   mask-image: radial-gradient(ellipse at center, #000 40%, transparent 80%);
   -webkit-mask-image: radial-gradient(ellipse at center, #000 40%, transparent 80%);
@@ -233,19 +233,19 @@ async function handleLogin() {
 }
 .glow-1 {
   width: 600px; height: 600px;
-  background: radial-gradient(circle, rgba(0, 196, 140, 0.25), transparent 70%);
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.25), transparent 70%);
   top: -200px; left: -100px;
   animation: float 14s ease-in-out infinite;
 }
 .glow-2 {
   width: 500px; height: 500px;
-  background: radial-gradient(circle, rgba(22, 119, 255, 0.2), transparent 70%);
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.2), transparent 70%);
   bottom: -200px; right: -100px;
   animation: float 18s ease-in-out infinite reverse;
 }
 .glow-3 {
   width: 400px; height: 400px;
-  background: radial-gradient(circle, rgba(0, 196, 140, 0.12), transparent 70%);
+  background: radial-gradient(circle, rgba(37, 99, 235, 0.12), transparent 70%);
   top: 50%; left: 60%;
   animation: pulse 8s ease-in-out infinite;
 }
@@ -269,12 +269,12 @@ async function handleLogin() {
   height: min(620px, 86vh);
   border-radius: 24px;
   overflow: hidden;
-  border: 1px solid rgba(0, 196, 140, 0.18);
+  border: 1px solid rgba(37, 99, 235, 0.18);
   background: rgba(15, 22, 40, 0.7);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   box-shadow:
-    0 0 80px rgba(0, 196, 140, 0.12),
+    0 0 80px rgba(37, 99, 235, 0.12),
     0 24px 80px rgba(0, 0, 0, 0.5),
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
@@ -283,8 +283,8 @@ async function handleLogin() {
 .brand-panel {
   flex: 1.1;
   padding: 48px 44px;
-  background: linear-gradient(135deg, rgba(0, 196, 140, 0.12), rgba(22, 119, 255, 0.08));
-  border-right: 1px solid rgba(0, 196, 140, 0.15);
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.12), rgba(99, 102, 241, 0.08));
+  border-right: 1px solid rgba(37, 99, 235, 0.15);
   display: flex;
   flex-direction: column;
   position: relative;
@@ -295,7 +295,7 @@ async function handleLogin() {
     position: absolute;
     width: 400px; height: 400px;
     border-radius: 50%;
-    background: radial-gradient(circle, rgba(0, 196, 140, 0.2), transparent 70%);
+    background: radial-gradient(circle, rgba(37, 99, 235, 0.2), transparent 70%);
     top: -150px; right: -150px;
     animation: float 8s ease-in-out infinite;
   }
@@ -314,16 +314,16 @@ async function handleLogin() {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: linear-gradient(135deg, #00c48c, #1677ff);
+    background: linear-gradient(135deg, #1e40af, #2563eb);
     color: #fff;
-    box-shadow: 0 0 30px rgba(0, 196, 140, 0.5);
+    box-shadow: 0 0 30px rgba(37, 99, 235, 0.5);
     animation: pulseGlow 3s ease-in-out infinite;
 
     .logo-ring {
       position: absolute;
       inset: -6px;
       border-radius: 18px;
-      border: 1.5px solid rgba(0, 196, 140, 0.4);
+      border: 1.5px solid rgba(37, 99, 235, 0.4);
       animation: ringPulse 2.4s ease-out infinite;
     }
     .ring-2 { animation-delay: 1.2s; }
@@ -331,7 +331,7 @@ async function handleLogin() {
 
   .brand-title {
     font-size: 24px; font-weight: 800; letter-spacing: 1px;
-    background: linear-gradient(135deg, #e6f1ff, #00c48c);
+    background: linear-gradient(135deg, #e6f1ff, #1e40af);
     -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     background-clip: text;
   }
@@ -346,8 +346,8 @@ async function handleLogin() {
   100% { transform: scale(1.8); opacity: 0; }
 }
 @keyframes pulseGlow {
-  0%, 100% { box-shadow: 0 0 30px rgba(0, 196, 140, 0.5); }
-  50% { box-shadow: 0 0 50px rgba(0, 196, 140, 0.8); }
+  0%, 100% { box-shadow: 0 0 30px rgba(37, 99, 235, 0.5); }
+  50% { box-shadow: 0 0 50px rgba(37, 99, 235, 0.8); }
 }
 
 .brand-desc {
@@ -367,15 +367,15 @@ async function handleLogin() {
     width: 36px; height: 36px;
     border-radius: 10px;
     display: flex; align-items: center; justify-content: center;
-    background: rgba(0, 196, 140, 0.12);
+    background: rgba(37, 99, 235, 0.12);
     color: #7fdfc1;
-    border: 1px solid rgba(0, 196, 140, 0.25);
+    border: 1px solid rgba(37, 99, 235, 0.25);
     flex-shrink: 0;
     transition: transform 0.3s ease, box-shadow 0.3s ease;
   }
   &:hover .feature-icon {
     transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(0, 196, 140, 0.3);
+    box-shadow: 0 6px 20px rgba(37, 99, 235, 0.3);
   }
   .feature-title { color: #e6f1ff; font-size: 14px; font-weight: 600; }
   .feature-text { color: #6b7a99; font-size: 12px; margin-top: 2px; }
@@ -388,7 +388,7 @@ async function handleLogin() {
   margin-top: auto;
   font-size: 12px;
   .shimmer-text {
-    background: linear-gradient(90deg, #6b7a99 0%, #00c48c 50%, #6b7a99 100%);
+    background: linear-gradient(90deg, #6b7a99 0%, #1e40af 50%, #6b7a99 100%);
     background-size: 200% 100%;
     -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     background-clip: text;
@@ -415,7 +415,7 @@ async function handleLogin() {
     position: absolute;
     top: 0; left: 0; right: 0;
     height: 3px;
-    background: linear-gradient(90deg, #00c48c, #1677ff, #00c48c);
+    background: linear-gradient(90deg, #1e40af, #2563eb, #1e40af);
     background-size: 200% 100%;
     animation: shimmer 3s linear infinite;
   }
@@ -440,19 +440,19 @@ async function handleLogin() {
   :deep(.el-input__wrapper) {
     height: 46px;
     background: rgba(255, 255, 255, 0.035);
-    border: 1px solid rgba(0, 196, 140, 0.18);
+    border: 1px solid rgba(37, 99, 235, 0.18);
     border-radius: 10px;
     transition: all 0.3s ease;
     box-shadow: none !important;
 
     &:hover {
-      border-color: rgba(0, 196, 140, 0.4);
+      border-color: rgba(37, 99, 235, 0.4);
       background: rgba(255, 255, 255, 0.05);
     }
     &.is-focus {
-      border-color: #00c48c;
-      background: rgba(0, 196, 140, 0.08);
-      box-shadow: 0 0 0 3px rgba(0, 196, 140, 0.18) !important;
+      border-color: #1e40af;
+      background: rgba(37, 99, 235, 0.08);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18) !important;
     }
   }
   :deep(.el-input__inner) {
@@ -460,7 +460,7 @@ async function handleLogin() {
     font-size: 14px;
     &::placeholder { color: #6b7a99; }
   }
-  :deep(.el-input__prefix .el-icon) { color: #00c48c; }
+  :deep(.el-input__prefix .el-icon) { color: #1e40af; }
 }
 @keyframes formFadeIn {
   from { opacity: 0; transform: translateY(12px); }
@@ -482,13 +482,13 @@ async function handleLogin() {
   overflow: hidden;
   font-size: 15px; font-weight: 600; letter-spacing: 4px;
   color: #fff;
-  background: linear-gradient(90deg, #00c48c, #1677ff);
+  background: linear-gradient(90deg, #1e40af, #2563eb);
   transition: transform 0.2s ease, box-shadow 0.3s ease;
-  box-shadow: 0 4px 20px rgba(0, 196, 140, 0.35);
+  box-shadow: 0 4px 20px rgba(37, 99, 235, 0.35);
 
   .btn-bg {
     position: absolute; inset: 0;
-    background: linear-gradient(90deg, #00c48c, #1677ff, #00c48c);
+    background: linear-gradient(90deg, #1e40af, #2563eb, #1e40af);
     background-size: 200% 100%;
     animation: shimmer 4s linear infinite;
   }
@@ -499,7 +499,7 @@ async function handleLogin() {
 
   &:hover:not(:disabled) {
     transform: translateY(-1px);
-    box-shadow: 0 6px 28px rgba(0, 196, 140, 0.5);
+    box-shadow: 0 6px 28px rgba(37, 99, 235, 0.5);
   }
   &:active:not(:disabled) { transform: translateY(0); }
 
@@ -518,13 +518,13 @@ async function handleLogin() {
 .demo-tip {
   margin-top: 24px; padding: 12px 16px;
   font-size: 12px; color: #6b7a99;
-  background: rgba(0, 196, 140, 0.05);
-  border: 1px dashed rgba(0, 196, 140, 0.2);
+  background: rgba(37, 99, 235, 0.05);
+  border: 1px dashed rgba(37, 99, 235, 0.2);
   border-radius: 10px;
   display: flex; align-items: center; gap: 8px;
   transition: border-color 0.3s ease;
 
-  &:hover { border-color: rgba(0, 196, 140, 0.4); }
+  &:hover { border-color: rgba(37, 99, 235, 0.4); }
 }
 
 // ===== 响应式 =====

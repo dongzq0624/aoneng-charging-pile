@@ -8,6 +8,7 @@ from app.api.v1 import (
     knowledge,
     prompts,
     quote,
+    rag_eval,
     rag_observability,
     rbac,
     system,
@@ -24,6 +25,7 @@ api_router.include_router(quote.router)
 api_router.include_router(ticket.router)
 api_router.include_router(system.router)
 api_router.include_router(rag_observability.router)
+api_router.include_router(rag_eval.router)
 api_router.include_router(rbac.router)
 
 __all__ = ["api_router"]

@@ -23,6 +23,10 @@ DATASET_DIR = Path(__file__).parent / "dataset"
 async def run_eval(dataset_path: str | None = None, verbose: bool = True) -> dict:
     """执行完整评估。
 
+    50 条 query 并行跑 hybrid retrieval + RRF 融合（fast_mode），跳过 query rewrite 和 Cross-Encoder rerank，
+    因为 Recall@K 衡量"正确文档是否被召回"，rerank 只是重排序不增加召回。
+    串行跑原完整链路约 150s；并行 fast_mode 约 5-10s。
+
     Args:
         dataset_path: 自定义评估集路径，默认 app/eval/dataset/sample.json
         verbose: 每条 query 打印详细召回情况
@@ -37,12 +41,20 @@ async def run_eval(dataset_path: str | None = None, verbose: bool = True) -> dic
         return {"error": f"评估集不存在: {path}"}
 
     samples = json.loads(path.read_text(encoding="utf-8"))
-    logger.info("=== RAG 评估开始: {} 条样本 ===", len(samples))
+    logger.info("=== RAG 评估开始: {} 条样本（fast_mode 并行） ===", len(samples))
 
-    per_query: list[dict] = []
-    per_category: dict[str, list[dict]] = {}
+    # --- 预加载 Milvus client（避免 asyncio.gather 并发死锁）---
+    # pymilvus 内部 lazy import scipy.sparse._lil，scipy 用 _ModuleLock 做模块级锁。
+    # asyncio.gather 50 个协程同时第一次调 Milvus → 50 个同时触发 import → _DeadlockError。
+    # 在主协程里先跑一次 retrieve（不管成功与否），把 scipy.sparse 提前 import 完。
+    try:
+        await retrieve(samples[0].get("query", "preload"), top_k=1, fast_mode=True)
+        logger.debug("Milvus 预加载完成")
+    except Exception as exc:  # noqa: BLE001
+        logger.debug("Milvus 预加载失败（不影响后续）: {}", type(exc).__name__)
 
-    for i, s in enumerate(samples):
+    # --- 并行执行所有 query ---
+    async def _one(s: dict, i: int) -> dict:
         qid = s.get("id", f"q{i:03d}")
         query = s.get("query", "")
         category = s.get("category", "unknown")
@@ -50,7 +62,7 @@ async def run_eval(dataset_path: str | None = None, verbose: bool = True) -> dic
         rel_kw = s.get("relevant_section_keywords") or []
 
         try:
-            chunks = await retrieve(query, top_k=5)
+            chunks = await retrieve(query, top_k=5, fast_mode=True)
         except Exception as exc:  # noqa: BLE001
             logger.warning("[%s] retrieve 失败: %s", qid, type(exc).__name__)
             chunks = []
@@ -75,8 +87,6 @@ async def run_eval(dataset_path: str | None = None, verbose: bool = True) -> dic
         h5 = hit_at_k(retrieved_ids, rel_doc_ids, k=5)
         mr = mrr(retrieved_ids, rel_doc_ids)
         nd5 = ndcg(retrieved_ids, rel_doc_ids, k=5)
-
-        # 关键词命中判定（比 doc_id 更宽松，容错 ID 对不上的情况）
         kw_hit = 1.0 if sections_hit else 0.0
 
         row = {
@@ -95,9 +105,6 @@ async def run_eval(dataset_path: str | None = None, verbose: bool = True) -> dic
             "relevant_doc_ids": rel_doc_ids,
             "retrieved_doc_ids": retrieved_ids[:5],
         }
-        per_query.append(row)
-        per_category.setdefault(category, []).append(row)
-
         if verbose:
             status = "✅" if h3 > 0 else ("⚠️" if kw_hit > 0 else "❌")
             logger.info(
@@ -105,6 +112,14 @@ async def run_eval(dataset_path: str | None = None, verbose: bool = True) -> dic
                 status, qid, category.ljust(10), h1, h3, h5, mr, kw_hit,
                 (chunks[0].get("content", "")[:50] if chunks else "(空)"),
             )
+        return row
+
+    per_query = await asyncio.gather(*(_one(s, i) for i, s in enumerate(samples)))
+
+    # ---- 构建 per_category ----
+    per_category: dict[str, list[dict]] = {}
+    for row in per_query:
+        per_category.setdefault(row["category"], []).append(row)
 
     # ---- 汇总 ----
     def _avg(key: str, rows: list[dict]) -> float:

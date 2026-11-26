@@ -34,8 +34,11 @@ async def prepare_generation(state: AgentState, db=None) -> dict:
     from app.core.config import settings
 
     trace = state.get("trace", [])
-    # 拒答分支
-    if not state.get("relevance_passed", True):
+    chunks = state.get("reranked_chunks") or []
+    has_degraded = any(c.get("degraded") for c in chunks)
+
+    # 拒答分支（但 degraded 模糊降级结果不走拒答）
+    if not state.get("relevance_passed", True) and not has_degraded:
         trace.append({"node": "generate", "detail": {"rejected": True, "reason": "相关性低于阈值"}})
         return {"answer": REJECT_ANSWER, "citations": [], "trace": trace}
 
@@ -47,6 +50,7 @@ async def prepare_generation(state: AgentState, db=None) -> dict:
                 "intent": state.get("intent"),
                 "intent_confidence": state.get("intent_confidence"),
                 "template_key": template_key,
+                "degraded_fallback": has_degraded,
             },
         }
     )
@@ -95,7 +99,14 @@ async def prepare_generation(state: AgentState, db=None) -> dict:
     if template_key == "transfer_handoff":
         citations = []
 
-    context = "\n\n".join(
+    degraded_prefix = ""
+    if has_degraded:
+        degraded_prefix = (
+            "【注意】以下检索片段为模糊匹配结果，可能不完全准确。"
+            "请在回答开头用一段话提示用户：以下为模糊检索结果，仅供参考。"
+            "如果片段内容不足以准确回答问题，建议建议用户提供更多细节或转人工。\n\n"
+        )
+    context = degraded_prefix + "\n\n".join(
         f"来源：{c.get('doc', '未知文档')} / {c.get('section', '')}\n{c.get('content', '')}"
         for c in chunks[:settings.RERANK_TOP_K]
     )[:settings.CONTEXT_MAX_CHARS]

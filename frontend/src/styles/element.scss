@@ -1,131 +1,116 @@
-// ===== Element Plus 主题 =====
-// 主色（青绿）在两种模式下通用
+// ===== Element Plus 主题（深蓝色系）=====
 :root {
-  --el-color-primary: #00c48c;
-  --el-color-primary-light-3: #36d399;
-  --el-color-primary-light-5: #5fe0ad;
-  --el-color-primary-light-7: #8eebc4;
-  --el-color-primary-light-8: #b4f1d8;
-  --el-color-primary-light-9: #d9f7e9;
-  --el-color-primary-dark-2: #00a374;
+  --el-color-primary: #1e40af;
+  --el-color-primary-light-3: #3b82f6;
+  --el-color-primary-light-5: #60a5fa;
+  --el-color-primary-light-7: #93c5fd;
+  --el-color-primary-light-8: #bfdbfe;
+  --el-color-primary-light-9: #dbeafe;
+  --el-color-primary-dark-2: #1e3a8a;
 }
 
 // ============= 深色模式（html.dark） =============
 html.dark {
-  // 背景
   --el-bg-color: #121b2e;
-  --el-bg-color-page: #0b1220;
+  --el-bg-color-page: #0a0f1f;
   --el-bg-color-overlay: #18243c;
 
-  // 文字
   --el-text-color-primary: #e6f1ff;
   --el-text-color-regular: #a9b8d4;
   --el-text-color-secondary: #6b7a99;
   --el-text-color-placeholder: #4a5878;
   --el-text-color-disabled: #3a4560;
 
-  // 边框 / 填充
-  --el-border-color: rgba(0, 196, 140, 0.18);
-  --el-border-color-light: rgba(0, 196, 140, 0.12);
-  --el-border-color-lighter: rgba(0, 196, 140, 0.08);
-  --el-border-color-extra-light: rgba(0, 196, 140, 0.05);
-  --el-fill-color: rgba(0, 196, 140, 0.08);
-  --el-fill-color-light: rgba(0, 196, 140, 0.05);
-  --el-fill-color-lighter: rgba(0, 196, 140, 0.03);
+  --el-border-color: rgba(37, 99, 235, 0.22);
+  --el-border-color-light: rgba(37, 99, 235, 0.15);
+  --el-border-color-lighter: rgba(37, 99, 235, 0.1);
+  --el-border-color-extra-light: rgba(37, 99, 235, 0.06);
+  --el-fill-color: rgba(37, 99, 235, 0.1);
+  --el-fill-color-light: rgba(37, 99, 235, 0.06);
+  --el-fill-color-lighter: rgba(37, 99, 235, 0.04);
   --el-fill-color-blank: transparent;
 
-  // 遮罩
-  --el-mask-color: rgba(7, 11, 22, 0.75);
-  --el-overlay-color: rgba(7, 11, 22, 0.75);
+  --el-mask-color: rgba(6, 10, 22, 0.78);
+  --el-overlay-color: rgba(6, 10, 22, 0.78);
 }
 
-// 输入框 / 选择器（深色下才有发光效果）
+// 输入框 / 选择器
 html.dark {
   .el-input__wrapper,
   .el-textarea__inner,
   .el-select__wrapper {
     background-color: rgba(18, 27, 46, 0.8) !important;
-    box-shadow: 0 0 0 1px rgba(0, 196, 140, 0.18) inset !important;
+    box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.22) inset !important;
     transition: box-shadow 0.25s ease;
 
     &:hover,
     &.is-focus {
       box-shadow: 0 0 0 1px var(--el-color-primary) inset,
-        0 0 12px rgba(0, 196, 140, 0.35) !important;
+        0 0 14px rgba(37, 99, 235, 0.4) !important;
     }
   }
 
-  // 按钮主色发光
   .el-button--primary {
-    box-shadow: 0 4px 14px rgba(0, 196, 140, 0.35);
+    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4);
     transition: all 0.25s ease;
 
     &:hover {
-      box-shadow: 0 6px 20px rgba(0, 196, 140, 0.55);
+      box-shadow: 0 6px 20px rgba(37, 99, 235, 0.6);
       transform: translateY(-1px);
     }
   }
 
-  // 表格暗色
   .el-table {
     background-color: transparent !important;
     color: var(--el-text-color-regular) !important;
 
     th.el-table__cell {
-      background-color: rgba(0, 196, 140, 0.08) !important;
+      background-color: rgba(37, 99, 235, 0.1) !important;
       color: var(--el-text-color-primary) !important;
     }
 
-    tr {
-      background-color: transparent !important;
-    }
+    tr { background-color: transparent !important; }
 
     td.el-table__cell,
     th.el-table__cell.is-leaf {
-      border-bottom: 1px solid rgba(0, 196, 140, 0.1) !important;
+      border-bottom: 1px solid rgba(37, 99, 235, 0.12) !important;
     }
 
     .el-table__row:hover > td {
-      background-color: rgba(0, 196, 140, 0.06) !important;
+      background-color: rgba(37, 99, 235, 0.07) !important;
     }
   }
 
-  // 菜单暗色
   .el-menu {
     background-color: transparent !important;
     border-right: none !important;
   }
 
-  // 卡片
   .el-card {
     background-color: var(--bg-card) !important;
-    border: 1px solid rgba(0, 196, 140, 0.15) !important;
+    border: 1px solid rgba(37, 99, 235, 0.18) !important;
     color: var(--el-text-color-regular);
   }
 
-  // 对话框 / 抽屉
   .el-dialog,
   .el-drawer {
     background-color: #121b2e !important;
-    border: 1px solid rgba(0, 196, 140, 0.2);
+    border: 1px solid rgba(37, 99, 235, 0.25);
   }
 }
 
-// ============= 浅色模式（html:not(.dark)） =============
-// Element Plus 亮色默认值已经够用，只覆盖少数与青绿主色冲突的点
+// ============= 浅色模式 =============
 html:not(.dark) {
-  // 按钮主色发光（柔和版）
   .el-button--primary {
-    box-shadow: 0 2px 8px rgba(0, 196, 140, 0.25);
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25);
     transition: all 0.25s ease;
 
     &:hover {
-      box-shadow: 0 4px 14px rgba(0, 196, 140, 0.4);
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4);
       transform: translateY(-1px);
     }
   }
 
-  // 表格 —— 亮色清晰的行分隔
   .el-table {
     border-radius: 8px;
     overflow: hidden;
@@ -142,7 +127,7 @@ html:not(.dark) {
     }
 
     .el-table__row:hover > td {
-      background-color: #f0fdf4 !important;
+      background-color: #eff6ff !important;
     }
 
     &.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
@@ -150,7 +135,6 @@ html:not(.dark) {
     }
   }
 
-  // 输入框聚焦
   .el-input__wrapper,
   .el-textarea__inner,
   .el-select__wrapper {
@@ -160,17 +144,15 @@ html:not(.dark) {
   .el-input__wrapper.is-focus,
   .el-select__wrapper.is-focused {
     box-shadow: 0 0 0 1px var(--el-color-primary) inset,
-      0 0 0 3px rgba(0, 196, 140, 0.12) !important;
+      0 0 0 3px rgba(37, 99, 235, 0.12) !important;
   }
 
-  // 卡片 —— 亮色边框柔和
   .el-card {
     border: 1px solid #e5e7eb !important;
     border-radius: 10px !important;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
   }
 
-  // 对话框 / 抽屉
   .el-dialog,
   .el-drawer {
     background-color: #ffffff !important;
@@ -178,13 +160,11 @@ html:not(.dark) {
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.1);
   }
 
-  // 菜单 —— 透明即可
   .el-menu {
     background-color: transparent !important;
     border-right: none !important;
   }
 
-  // Tag 发光效果减弱
   .el-tag {
     box-shadow: none !important;
   }

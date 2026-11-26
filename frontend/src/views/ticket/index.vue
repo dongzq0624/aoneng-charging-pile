@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="ticket-page">
     <div class="toolbar glass-card">
       <div class="title">
@@ -48,8 +48,8 @@ const tickets = ref<Ticket[]>([])
 // 4 列看板配置：status_code → 展示名 / 颜色
 const boardColumns = [
   { status_code: 'pending', status: '待处理', color: '#faad14' },
-  { status_code: 'processing', status: '处理中', color: '#1677ff' },
-  { status_code: 'resolved', status: '已完成', color: '#00c48c' },
+  { status_code: 'processing', status: '处理中', color: '#2563eb' },
+  { status_code: 'resolved', status: '已完成', color: '#1e40af' },
   { status_code: 'closed', status: '已取消', color: '#8c8c8c' }
 ]
 
@@ -124,7 +124,7 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   padding: 14px 16px;
-  border-bottom: 1px solid rgba(0, 196, 140, 0.15);
+  border-bottom: 1px solid rgba(37, 99, 235, 0.15);
   .col-dot {
     width: 9px;
     height: 9px;
@@ -144,7 +144,7 @@ onMounted(() => {
   }
 }
 html.dark .col-head {
-  border-bottom-color: rgba(0, 196, 140, 0.15);
+  border-bottom-color: rgba(37, 99, 235, 0.15);
   .col-title { color: #e6f1ff; }
   .col-count { color: #a9b8d4; background: rgba(255, 255, 255, 0.06); }
 }
@@ -193,7 +193,7 @@ html:not(.dark) .col-head {
     gap: 6px;
     font-size: 11px;
     .mini-avatar {
-      background: linear-gradient(135deg, #00c48c, #1677ff);
+      background: linear-gradient(135deg, #1e40af, #2563eb);
       color: #fff;
       font-size: 11px;
     }
@@ -205,9 +205,9 @@ html:not(.dark) .col-head {
 // --- 深色工单卡 ---
 html.dark .ticket-card {
   background: rgba(18, 27, 46, 0.6);
-  border: 1px solid rgba(0, 196, 140, 0.15);
+  border: 1px solid rgba(37, 99, 235, 0.15);
   &:hover {
-    border-color: #00c48c;
+    border-color: #1e40af;
     box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
   }
   .ticket-id { color: #6b7a99; }
@@ -220,8 +220,8 @@ html:not(.dark) .ticket-card {
   background: #ffffff;
   border: 1px solid #e5e7eb;
   &:hover {
-    border-color: #00c48c;
-    box-shadow: 0 4px 14px rgba(0, 196, 140, 0.15);
+    border-color: #1e40af;
+    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.15);
   }
   .ticket-id { color: #94a3b8; }
   .ticket-title { color: #1f2937; }

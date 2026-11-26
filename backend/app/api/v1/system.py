@@ -179,6 +179,18 @@ async def list_users(
     )
 
 
+def _format_api_log_time(dt: datetime) -> str:
+    """东八区 naive datetime → 字符串（MySQL DATETIME 格式）。"""
+    if dt is None:
+        return ""
+    # 确保 naive datetime 按东八区解释并输出
+    tz = ZoneInfo("Asia/Shanghai")
+    if dt.tzinfo is None:
+        # naive 直接按东八区格式化
+        return dt.strftime("%Y-%m-%d %H:%M:%S")
+    return dt.astimezone(tz).strftime("%Y-%m-%d %H:%M:%S")
+
+
 def _api_log_out(log: ApiLog, include_detail: bool = True) -> dict:
     data = {
         "id": log.id,

@@ -1,16 +1,17 @@
-// ===== SCSS 变量（供组件内使用）=====
-$primary: #00c48c;
-$primary-light: #36d399;
-$primary-dark: #00a374;
-$accent: #1677ff;
-$accent-light: #4096ff;
+// ===== SCSS 变量（深蓝色系）=====
+// 主色深蓝 (blue-800)，强调色靛蓝 (indigo-500)
+$primary: #1e40af;
+$primary-light: #3b82f6;
+$primary-dark: #1e3a8a;
+$accent: #6366f1;
+$accent-light: #818cf8;
 
-$bg-deep: #070b16;
-$bg-page: #0b1220;
+$bg-deep: #060a16;
+$bg-page: #0a0f1f;
 $bg-card: rgba(18, 27, 46, 0.72);
 $bg-elevated: rgba(24, 36, 60, 0.85);
-$border-color: rgba(0, 196, 140, 0.18);
-$border-glow: rgba(0, 196, 140, 0.45);
+$border-color: rgba(37, 99, 235, 0.22);
+$border-glow: rgba(37, 99, 235, 0.5);
 
 $text-primary: #e6f1ff;
 $text-regular: #a9b8d4;

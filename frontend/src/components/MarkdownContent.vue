@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="markdown-content">
     <div v-for="(block, index) in renderedBlocks" :key="index" class="markdown-block" v-html="block.html" />
   </div>
@@ -64,7 +64,7 @@ const renderedBlocks = computed(() => render(props.content || ''))
   :deep(blockquote) {
     margin: 0.75em 0;
     padding: 0.15em 0 0.15em 0.85em;
-    border-left: 3px solid rgba(0, 196, 140, 0.65);
+    border-left: 3px solid rgba(37, 99, 235, 0.65);
     color: var(--el-text-color-secondary, #a3adbd);
   }
 

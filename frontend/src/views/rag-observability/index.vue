@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="rag-observability">
     <!-- 科技感页头 -->
     <div class="page-header glass-card">
@@ -34,7 +34,7 @@
     <!-- 顶部统计卡片 -->
     <div class="stat-row">
       <div class="stat-card glass-card">
-        <div class="stat-icon" style="background: linear-gradient(135deg, #00c48c, #00e5a0)">
+        <div class="stat-icon" style="background: linear-gradient(135deg, #1e40af, #3b82f6)">
           <el-icon :size="22"><Connection /></el-icon>
         </div>
         <div class="stat-body">
@@ -76,7 +76,7 @@
       </div>
 
       <div class="stat-card glass-card">
-        <div class="stat-icon" style="background: linear-gradient(135deg, #722ed1, #9254de)">
+        <div class="stat-icon" style="background: linear-gradient(135deg, #6366f1, #9254de)">
           <el-icon :size="22"><DocumentChecked /></el-icon>
         </div>
         <div class="stat-body">
@@ -108,7 +108,7 @@
     <div class="quality-row">
       <div class="quality-card glass-card">
         <div class="q-title">
-          <el-icon :size="16" style="color:#1677ff"><DataAnalysis /></el-icon>
+          <el-icon :size="16" style="color:#2563eb"><DataAnalysis /></el-icon>
           Rerank Top-1 Score 分布
         </div>
         <div class="q-buckets">
@@ -138,7 +138,7 @@
 
       <div class="quality-card gauge-card glass-card">
         <div class="q-title">
-          <el-icon :size="16" style="color:#00c48c"><CircleCheck /></el-icon>
+          <el-icon :size="16" style="color:#1e40af"><CircleCheck /></el-icon>
           Groundedness 自证
         </div>
         <div class="q-metric">
@@ -148,7 +148,7 @@
               :percentage="groundednessPct"
               :width="90"
               :stroke-width="8"
-              :color="groundednessPct >= 80 ? '#00c48c' : groundednessPct >= 60 ? '#fa8c16' : '#f5222d'"
+              :color="groundednessPct >= 80 ? '#1e40af' : groundednessPct >= 60 ? '#fa8c16' : '#f5222d'"
             />
           </div>
           <div class="q-ring-label">
@@ -168,7 +168,7 @@
 
       <div class="quality-card gauge-card glass-card">
         <div class="q-title">
-          <el-icon :size="16" style="color:#722ed1"><Document /></el-icon>
+          <el-icon :size="16" style="color:#6366f1"><Document /></el-icon>
           引用覆盖率
         </div>
         <div class="q-metric">
@@ -178,7 +178,7 @@
               :percentage="citationPct"
               :width="90"
               :stroke-width="8"
-              :color="citationPct >= 80 ? '#722ed1' : '#fa8c16'"
+              :color="citationPct >= 80 ? '#6366f1' : '#fa8c16'"
             />
           </div>
           <div class="q-ring-label">
@@ -582,8 +582,8 @@ function renderCharts() {
           itemStyle: {
             borderRadius: [6, 6, 0, 0],
             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: '#00e5a0' },
-              { offset: 0.5, color: '#00c48c' },
+              { offset: 0, color: '#3b82f6' },
+              { offset: 0.5, color: '#1e40af' },
               { offset: 1, color: 'rgba(0,196,140,0.08)' },
             ]),
             shadowColor: 'rgba(0,196,140,0.5)',
@@ -598,12 +598,12 @@ function renderCharts() {
           smooth: true,
           symbol: 'circle',
           symbolSize: 8,
-          itemStyle: { color: '#1677ff', borderColor: '#fff', borderWidth: 2 },
-          lineStyle: { width: 3, color: '#1677ff', shadowColor: 'rgba(22,119,255,0.6)', shadowBlur: 10 },
+          itemStyle: { color: '#2563eb', borderColor: '#fff', borderWidth: 2 },
+          lineStyle: { width: 3, color: '#2563eb', shadowColor: 'rgba(37, 99, 235,0.6)', shadowBlur: 10 },
           areaStyle: {
             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: 'rgba(22,119,255,0.35)' },
-              { offset: 1, color: 'rgba(22,119,255,0.02)' },
+              { offset: 0, color: 'rgba(37, 99, 235,0.35)' },
+              { offset: 1, color: 'rgba(37, 99, 235,0.02)' },
             ]),
           },
         },
@@ -647,8 +647,8 @@ function renderCharts() {
           itemStyle: {
             borderRadius: [4, 0, 0, 4],
             color: new echarts.graphic.LinearGradient(0, 0, 1, 0, [
-              { offset: 0, color: '#00c48c' },
-              { offset: 1, color: '#13c2c2' },
+              { offset: 0, color: '#1e40af' },
+              { offset: 1, color: '#0ea5e9' },
             ]),
             shadowColor: 'rgba(0,196,140,0.4)',
             shadowBlur: 8,
@@ -719,16 +719,16 @@ onBeforeUnmount(() => {
   // 深色：深空网格 + 光晕
   html.dark & {
     background:
-      radial-gradient(ellipse 80% 50% at 15% 0%, rgba(0, 196, 140, 0.10), transparent 60%),
-      radial-gradient(ellipse 60% 40% at 90% 10%, rgba(22, 119, 255, 0.10), transparent 60%),
+      radial-gradient(ellipse 80% 50% at 15% 0%, rgba(37, 99, 235, 0.10), transparent 60%),
+      radial-gradient(ellipse 60% 40% at 90% 10%, rgba(99, 102, 241, 0.10), transparent 60%),
       linear-gradient(180deg, #070d1c 0%, #0a1124 100%);
     background-attachment: fixed;
     &::before {
       content: '';
       position: fixed; inset: 0; pointer-events: none; z-index: 0;
       background-image:
-        linear-gradient(rgba(0, 196, 140, 0.04) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(0, 196, 140, 0.04) 1px, transparent 1px);
+        linear-gradient(rgba(37, 99, 235, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(37, 99, 235, 0.04) 1px, transparent 1px);
       background-size: 40px 40px;
       mask-image: radial-gradient(ellipse 80% 60% at 50% 30%, #000 30%, transparent 100%);
     }
@@ -748,7 +748,7 @@ onBeforeUnmount(() => {
   // 左侧装饰光带
   &::before {
     content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
-    background: linear-gradient(180deg, #00e5a0, #1677ff, #722ed1);
+    background: linear-gradient(180deg, #3b82f6, #2563eb, #6366f1);
     box-shadow: 0 0 12px rgba(0, 229, 160, 0.6);
   }
 }
@@ -757,13 +757,13 @@ onBeforeUnmount(() => {
   width: 46px; height: 46px; border-radius: 12px;
   display: flex; align-items: center; justify-content: center;
   color: #fff;
-  background: linear-gradient(135deg, #00c48c, #1677ff);
-  box-shadow: 0 0 18px rgba(0, 196, 140, 0.5), inset 0 1px 0 rgba(255,255,255,0.2);
+  background: linear-gradient(135deg, #1e40af, #2563eb);
+  box-shadow: 0 0 18px rgba(37, 99, 235, 0.5), inset 0 1px 0 rgba(255,255,255,0.2);
   animation: iconPulse 3s ease-in-out infinite;
 }
 @keyframes iconPulse {
-  0%, 100% { box-shadow: 0 0 14px rgba(0, 196, 140, 0.4), inset 0 1px 0 rgba(255,255,255,0.2); }
-  50% { box-shadow: 0 0 24px rgba(0, 196, 140, 0.7), inset 0 1px 0 rgba(255,255,255,0.2); }
+  0%, 100% { box-shadow: 0 0 14px rgba(37, 99, 235, 0.4), inset 0 1px 0 rgba(255,255,255,0.2); }
+  50% { box-shadow: 0 0 24px rgba(37, 99, 235, 0.7), inset 0 1px 0 rgba(255,255,255,0.2); }
 }
 .ph-title {
   font-size: 20px; font-weight: 800; letter-spacing: 1px; line-height: 1.2;
@@ -771,10 +771,10 @@ onBeforeUnmount(() => {
   html:not(.dark) & { color: #1f2937; }
 }
 .gradient-text {
-  background: linear-gradient(90deg, #00e5a0 0%, #1677ff 50%, #722ed1 100%);
+  background: linear-gradient(90deg, #3b82f6 0%, #2563eb 50%, #6366f1 100%);
   -webkit-background-clip: text; background-clip: text;
   -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 0 8px rgba(22, 119, 255, 0.35));
+  filter: drop-shadow(0 0 8px rgba(99, 102, 241, 0.35));
 }
 .ph-sub {
   font-size: 12px; margin-top: 3px; display: flex; align-items: center; gap: 6px;
@@ -783,13 +783,13 @@ onBeforeUnmount(() => {
 }
 .live-dot {
   display: inline-block; width: 7px; height: 7px; border-radius: 50%;
-  background: #00e5a0;
-  box-shadow: 0 0 8px #00e5a0;
+  background: #3b82f6;
+  box-shadow: 0 0 8px #3b82f6;
   animation: liveBlink 1.6s ease-in-out infinite;
 }
 @keyframes liveBlink {
-  0%, 100% { opacity: 1; box-shadow: 0 0 6px #00e5a0; }
-  50% { opacity: 0.35; box-shadow: 0 0 12px #00e5a0; }
+  0%, 100% { opacity: 1; box-shadow: 0 0 6px #3b82f6; }
+  50% { opacity: 0.35; box-shadow: 0 0 12px #3b82f6; }
 }
 .ph-right { display: flex; align-items: center; gap: 18px; }
 .ph-metric { text-align: center; }
@@ -797,16 +797,16 @@ onBeforeUnmount(() => {
 .ph-metric-val {
   font-size: 20px; font-weight: 800; font-family: 'DIN Alternate', 'Segoe UI', sans-serif;
   span { font-size: 11px; font-weight: 500; margin-left: 2px; opacity: 0.8; }
-  html.dark & { color: #00e5a0; text-shadow: 0 0 10px rgba(0, 229, 160, 0.4); }
+  html.dark & { color: #3b82f6; text-shadow: 0 0 10px rgba(0, 229, 160, 0.4); }
   html:not(.dark) & { color: #00a870; }
-  &.ok { html.dark & { color: #00e5a0; } html:not(.dark) & { color: #00a870; } }
+  &.ok { html.dark & { color: #3b82f6; } html:not(.dark) & { color: #00a870; } }
 }
 .ph-divider { width: 1px; height: 34px; background: linear-gradient(180deg, transparent, rgba(128,128,128,0.3), transparent); }
 .ph-clock {
   font-family: ui-monospace, Consolas, monospace; font-size: 13px; letter-spacing: 0.5px;
   padding: 6px 12px; border-radius: 6px;
-  html.dark & { color: #1677ff; background: rgba(22,119,255,0.1); border: 1px solid rgba(22,119,255,0.25); text-shadow: 0 0 8px rgba(22,119,255,0.4); }
-  html:not(.dark) & { color: #1677ff; background: #eef4ff; border: 1px solid #d6e4ff; }
+  html.dark & { color: #2563eb; background: rgba(37, 99, 235,0.1); border: 1px solid rgba(37, 99, 235,0.25); text-shadow: 0 0 8px rgba(37, 99, 235,0.4); }
+  html:not(.dark) & { color: #2563eb; background: #eef4ff; border: 1px solid #d6e4ff; }
 }
 
 // ============ 顶部统计卡片 ============
@@ -824,7 +824,7 @@ onBeforeUnmount(() => {
   // 装饰角
   &::before {
     content: ''; position: absolute; top: 0; right: 0; width: 56px; height: 56px;
-    background: radial-gradient(circle at top right, rgba(0, 196, 140, 0.18), transparent 70%);
+    background: radial-gradient(circle at top right, rgba(37, 99, 235, 0.18), transparent 70%);
     pointer-events: none;
   }
   &:hover { transform: translateY(-4px); }
@@ -856,18 +856,18 @@ onBeforeUnmount(() => {
 .stat-trend {
   position: absolute; top: 14px; right: 18px;
   font-size: 11px; display: flex; align-items: center; gap: 2px;
-  &.up { color: #00c48c; } &.down { color: #ff7875; }
+  &.up { color: #1e40af; } &.down { color: #ff7875; }
 }
 
 html.dark {
   .stat-card {
     background: linear-gradient(145deg, rgba(16,24,44,0.85), rgba(10,16,34,0.85));
-    border: 1px solid rgba(0, 196, 140, 0.12);
-    .stat-value { color: #fff; text-shadow: 0 0 18px rgba(0, 196, 140, 0.25); }
+    border: 1px solid rgba(37, 99, 235, 0.12);
+    .stat-value { color: #fff; text-shadow: 0 0 18px rgba(37, 99, 235, 0.25); }
     .unit, .stat-label, .stat-trend { color: #8b95a7; }
     &:hover {
-      border-color: rgba(0, 196, 140, 0.4);
-      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4), 0 0 20px rgba(0, 196, 140, 0.15);
+      border-color: rgba(37, 99, 235, 0.4);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4), 0 0 20px rgba(37, 99, 235, 0.15);
     }
   }
 }
@@ -879,7 +879,7 @@ html:not(.dark) {
     .unit, .stat-label, .stat-trend { color: #64748b; }
     &:hover {
       border-color: #b7ebd9;
-      box-shadow: 0 8px 24px rgba(0, 196, 140, 0.15);
+      box-shadow: 0 8px 24px rgba(37, 99, 235, 0.15);
     }
   }
 }
@@ -901,7 +901,7 @@ html:not(.dark) {
   display: flex; align-items: center; gap: 8px;
   &::before {
     content: ''; width: 3px; height: 14px; border-radius: 2px;
-    background: linear-gradient(180deg, #00e5a0, #1677ff);
+    background: linear-gradient(180deg, #3b82f6, #2563eb);
     box-shadow: 0 0 6px rgba(0, 229, 160, 0.6);
   }
 }
@@ -909,7 +909,7 @@ html:not(.dark) {
 .chart-legend {
   display: flex; gap: 16px; font-size: 12px;
   .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; box-shadow: 0 0 6px currentColor; }
-  .dot.primary { background: #00c48c; color: #00c48c; } .dot.accent { background: #1677ff; color: #1677ff; }
+  .dot.primary { background: #1e40af; color: #1e40af; } .dot.accent { background: #2563eb; color: #2563eb; }
 }
 html.dark {
   .chart-title { color: #e4e7ed; }
@@ -935,19 +935,19 @@ html:not(.dark) {
 html.dark .config-item {
   background: rgba(12, 20, 38, 0.6);
   border: 1px solid rgba(255,255,255,0.05);
-  &.ok { border-color: rgba(0, 196, 140, 0.3); box-shadow: 0 0 12px rgba(0, 196, 140, 0.1) inset; }
-  .label { color: #b8c0cc; } .value { color: #00e5a0; font-weight: 600; font-family: 'DIN Alternate', sans-serif; text-shadow: 0 0 8px rgba(0,229,160,0.3); }
+  &.ok { border-color: rgba(37, 99, 235, 0.3); box-shadow: 0 0 12px rgba(37, 99, 235, 0.1) inset; }
+  .label { color: #b8c0cc; } .value { color: #3b82f6; font-weight: 600; font-family: 'DIN Alternate', sans-serif; text-shadow: 0 0 8px rgba(0,229,160,0.3); }
 }
 html:not(.dark) .config-item {
   background: #f8fafc; border: 1px solid #e5e7eb;
-  &.ok { border-color: rgba(0, 196, 140, 0.4); background: #f0fdf4; }
+  &.ok { border-color: rgba(37, 99, 235, 0.4); background: #f0fdf4; }
   .label { color: #475569; } .value { color: #00a870; font-weight: 600; }
 }
 .config-hint {
   display: flex; align-items: center; gap: 6px;
   font-size: 12px; padding: 9px 12px; border-radius: 8px;
 }
-html.dark .config-hint { color: #8b95a7; background: rgba(0, 196, 140, 0.07); border: 1px solid rgba(0,196,140,0.15); }
+html.dark .config-hint { color: #8b95a7; background: rgba(37, 99, 235, 0.07); border: 1px solid rgba(0,196,140,0.15); }
 html:not(.dark) .config-hint { color: #64748b; background: #f0fdf4; border: 1px solid #bbf7d0; }
 
 // ============ 质量指标卡片 ============
@@ -969,7 +969,7 @@ html:not(.dark) .config-hint { color: #64748b; background: #f0fdf4; border: 1px 
   font-size: 14px; font-weight: 700; margin-bottom: 14px;
   &::before {
     content: ''; width: 3px; height: 14px; border-radius: 2px;
-    background: linear-gradient(180deg, #00e5a0, #1677ff);
+    background: linear-gradient(180deg, #3b82f6, #2563eb);
     box-shadow: 0 0 6px rgba(0, 229, 160, 0.6);
   }
 }
@@ -996,7 +996,7 @@ html:not(.dark) .q-title { color: #1f2937; }
 @keyframes shimmer {
   100% { transform: translateX(100%); }
 }
-.q-bucket-bar.ok { background: linear-gradient(90deg, #00c48c, #13c2c2); box-shadow: 0 0 10px rgba(0,196,140,0.5); }
+.q-bucket-bar.ok { background: linear-gradient(90deg, #1e40af, #0ea5e9); box-shadow: 0 0 10px rgba(0,196,140,0.5); }
 .q-bucket-bar.warn { background: linear-gradient(90deg, #fa8c16, #ffa940); box-shadow: 0 0 10px rgba(250,140,22,0.5); }
 .q-bucket-bar.bad { background: linear-gradient(90deg, #f5222d, #ff7875); box-shadow: 0 0 10px rgba(245,34,45,0.5); }
 .q-bucket-label {
@@ -1020,7 +1020,7 @@ html:not(.dark) .q-sub { color: #94a3b8; }
 }
 .q-ring-label .small { font-size: 12px; }
 html.dark {
-  .q-ring-label .big { color: #00e5a0; text-shadow: 0 0 12px rgba(0,229,160,0.35); }
+  .q-ring-label .big { color: #3b82f6; text-shadow: 0 0 12px rgba(0,229,160,0.35); }
   .q-ring-label .small { color: #8b95a7; }
 }
 html:not(.dark) {
@@ -1040,7 +1040,7 @@ html:not(.dark) {
     &:hover { transform: scale(1.05); }
   }
   html.dark & {
-    .trace-id { color: #7eb6ff; background: rgba(22, 119, 255, 0.15); border-color: rgba(22,119,255,0.3); }
+    .trace-id { color: #7eb6ff; background: rgba(99, 102, 241, 0.15); border-color: rgba(37, 99, 235,0.3); }
     --el-table-bg-color: transparent;
     --el-table-tr-bg-color: transparent;
     --el-table-header-bg-color: rgba(0,196,140,0.06);
@@ -1072,7 +1072,7 @@ html:not(.dark) {
   }
   .bad { color: #ff4d4f; font-weight: 700; text-shadow: 0 0 6px rgba(255,77,79,0.3); }
   .warn { color: #fa8c16; font-weight: 700; text-shadow: 0 0 6px rgba(250,140,22,0.3); }
-  .ok { color: #00c48c; font-weight: 700; }
+  .ok { color: #1e40af; font-weight: 700; }
 }
 
 // ============ Langfuse 入口 ============
@@ -1084,7 +1084,7 @@ html:not(.dark) {
   position: relative; overflow: hidden;
   &::before {
     content: ''; position: absolute; left: -100%; top: 0; bottom: 0; width: 40%;
-    background: linear-gradient(90deg, transparent, rgba(22,119,255,0.15), transparent);
+    background: linear-gradient(90deg, transparent, rgba(37, 99, 235,0.15), transparent);
     transition: left 0.6s;
   }
   &:hover { transform: translateX(4px); &::before { left: 120%; } }
@@ -1092,7 +1092,7 @@ html:not(.dark) {
 html.dark .langfuse-entry {
   color: #c0c4cc;
   background: linear-gradient(145deg, rgba(16,24,44,0.85), rgba(10,16,34,0.85));
-  border: 1px solid rgba(22,119,255,0.2);
+  border: 1px solid rgba(37, 99, 235,0.2);
 }
 html:not(.dark) .langfuse-entry { color: #475569; background: #fff; border: 1px solid #e5e7eb; }
 </style>

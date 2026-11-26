@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="quote-page">
     <div class="toolbar glass-card">
       <div class="title">
@@ -128,7 +128,7 @@ html:not(.dark) .quote-customer { color: #1f2937; }
     align-items: center;
     gap: 6px;
     font-size: 13px;
-    .el-icon { color: #00c48c; }
+    .el-icon { color: #1e40af; }
   }
 }
 html.dark .quote-config .config-item { color: #a9b8d4; }
@@ -149,7 +149,7 @@ html:not(.dark) .quote-config .config-item { color: #475569; }
   .amount-label { font-size: 12px; }
 }
 html.dark .quote-amount {
-  border-top-color: rgba(0, 196, 140, 0.18);
+  border-top-color: rgba(37, 99, 235, 0.18);
   .amount-label { color: #6b7a99; }
 }
 html:not(.dark) .quote-amount {

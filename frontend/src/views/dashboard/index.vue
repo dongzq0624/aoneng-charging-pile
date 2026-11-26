@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="dashboard">
     <!-- 顶部统计卡片 -->
     <div class="stat-row">
@@ -86,15 +86,15 @@ const ticketData = ref<{ name: string; value: number }[]>([])
 
 // 后端不下发卡片背景色，前端按 key 补齐以保留原 UI
 const bgMap: Record<string, string> = {
-  session: 'linear-gradient(135deg,#00c48c,#00a374)',
-  resolve: 'linear-gradient(135deg,#1677ff,#4096ff)',
-  hit: 'linear-gradient(135deg,#722ed1,#9254de)',
+  session: 'linear-gradient(135deg,#1e40af,#1e3a8a)',
+  resolve: 'linear-gradient(135deg,#2563eb,#3b82f6)',
+  hit: 'linear-gradient(135deg,#6366f1,#9254de)',
   agents: 'linear-gradient(135deg,#fa8c16,#ffa940)'
 }
-const defaultBg = 'linear-gradient(135deg,#13c2c2,#36cfc9)'
-const palette = ['#00c48c', '#1677ff', '#722ed1', '#fa8c16', '#eb2f96', '#13c2c2']
+const defaultBg = 'linear-gradient(135deg,#0ea5e9,#36cfc9)'
+const palette = ['#1e40af', '#2563eb', '#6366f1', '#fa8c16', '#eb2f96', '#0ea5e9']
 const ticketColorMap: Record<string, string> = {
-  待处理: '#faad14', 处理中: '#1677ff', 已完成: '#00c48c', 已取消: '#8c8c8c'
+  待处理: '#faad14', 处理中: '#2563eb', 已完成: '#1e40af', 已取消: '#8c8c8c'
 }
 
 function countUp(card: StatCard) {
@@ -130,8 +130,8 @@ function initTrend(el: HTMLElement) {
         symbol: 'circle',
         symbolSize: 8,
         data: trendData.value.sessions,
-        lineStyle: { width: 3, color: '#00c48c' },
-        itemStyle: { color: '#00c48c' },
+        lineStyle: { width: 3, color: '#1e40af' },
+        itemStyle: { color: '#1e40af' },
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
             { offset: 0, color: 'rgba(0,196,140,0.45)' },
@@ -145,8 +145,8 @@ function initTrend(el: HTMLElement) {
         smooth: true,
         symbol: 'circle',
         data: trendData.value.transfers,
-        lineStyle: { width: 2, color: '#1677ff' },
-        itemStyle: { color: '#1677ff' }
+        lineStyle: { width: 2, color: '#2563eb' },
+        itemStyle: { color: '#2563eb' }
       }
     ]
   })
@@ -191,7 +191,7 @@ function initHit(el: HTMLElement) {
         itemStyle: {
           borderRadius: [6, 6, 0, 0],
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: '#00c48c' },
+            { offset: 0, color: '#1e40af' },
             { offset: 1, color: 'rgba(0,196,140,0.2)' }
           ])
         }
@@ -324,7 +324,7 @@ onBeforeUnmount(() => {
     display: flex;
     align-items: center;
     gap: 2px;
-    &.up { color: #00c48c; }
+    &.up { color: #1e40af; }
     &.down { color: #ff6b6b; }
   }
 }
@@ -363,7 +363,7 @@ html:not(.dark) .stat-card {
   font-weight: 600;
   margin-bottom: 10px;
   padding-left: 10px;
-  border-left: 3px solid #00c48c;
+  border-left: 3px solid #1e40af;
 }
 html.dark .chart-title { color: #e6f1ff; }
 html:not(.dark) .chart-title { color: #1f2937; }

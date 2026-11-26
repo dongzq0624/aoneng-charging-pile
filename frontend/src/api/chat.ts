@@ -14,6 +14,7 @@ export interface ChatMessage {
   content: string
   citations: string[]
   trace: string[]
+  created_at?: string
 }
 
 export type ChatMode = 'knowledge_qa' | 'install_eval' | 'order_query' | 'quote' | 'transfer'

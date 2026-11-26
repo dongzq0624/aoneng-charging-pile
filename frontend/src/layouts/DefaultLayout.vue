@@ -1,16 +1,15 @@
-<template>
+﻿<template>
   <div class="layout">
     <!-- 侧边栏 -->
     <aside class="sidebar" :class="{ collapsed: appStore.sidebarCollapsed }">
       <div class="logo">
         <div class="logo-icon">
-          <el-icon :size="22"><Lightning /></el-icon>
+          <img src="@/assets/logo.png" alt="logo" />
         </div>
         <transition name="fade">
           <div v-show="!appStore.sidebarCollapsed" class="logo-text">
-            <span class="gradient-text">智充客服</span>
-            <span class="logo-sub">RAG + Agent</span>
-          </div>
+            <span class="gradient-text">奥能智能客服</span>
+           </div>
         </transition>
       </div>
       <el-menu
@@ -50,9 +49,13 @@
             <Expand v-else />
           </el-icon>
           <el-breadcrumb separator="/" class="crumb">
-            <el-breadcrumb-item :to="{ path: '/dashboard' }">首页</el-breadcrumb-item>
-            <el-breadcrumb-item v-if="route.path.startsWith('/system/')">系统管理</el-breadcrumb-item>
-            <el-breadcrumb-item>{{ route.meta?.title }}</el-breadcrumb-item>
+            <template v-if="isHomePage">
+              <el-breadcrumb-item>首页</el-breadcrumb-item>
+            </template>
+            <template v-else>
+              <el-breadcrumb-item v-if="route.path.startsWith('/system/')">系统管理</el-breadcrumb-item>
+              <el-breadcrumb-item>{{ route.meta?.title }}</el-breadcrumb-item>
+            </template>
           </el-breadcrumb>
         </div>
         <div class="header-right">
@@ -113,8 +116,8 @@
         </el-scrollbar>
       </div>
 
-      <!-- 内容区 -->
-      <main class="content">
+      <!-- 内容区：/chat 路由 → content--full 无 padding -->
+      <main class="content" :class="{ 'content--full': isChatPage }">
         <router-view v-slot="{ Component }">
           <transition name="page" mode="out-in">
             <component :is="Component" />
@@ -125,6 +128,9 @@
 
     <!-- 全局 RAG 模型配置弹层（header 设置图标触发） -->
     <RagConfigDialog ref="ragConfigDialogRef" />
+
+    <!-- 右下角 AI 助手悬浮入口（替代原一级菜单） -->
+    <FloatChat />
   </div>
 </template>
 
@@ -137,6 +143,7 @@ import { useUserStore } from '@/stores/user'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useTheme } from '@/composables/useTheme'
 import RagConfigDialog from '@/components/RagConfigDialog.vue'
+import FloatChat from '@/components/FloatChat.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -144,6 +151,12 @@ const appStore = useAppStore()
 const userStore = useUserStore()
 const { theme, toggle: toggleTheme } = useTheme()
 const ragConfigDialogRef = ref<InstanceType<typeof RagConfigDialog>>()
+
+/** 是否为首页（面包屑只显示"首页"，其他页面不显示首页前缀） */
+const isHomePage = computed(() => route.path === '/dashboard' || route.path === '/')
+
+/** 是否为 AI 助手路由（content 去掉 padding） */
+const isChatPage = computed(() => route.path.startsWith('/chat'))
 
 /** 有权限看 /system/rag 的角色才能看到设置图标（admin 短路 + 菜单路径匹配） */
 const showRagConfigEntry = computed(() => {
@@ -172,16 +185,22 @@ const menuList = computed(() => {
       if (userStore.menuPaths.size > 0) return userStore.canAccess(c.path)
       return false
     })
-  const systemChildren = items.filter((item) => item.meta?.menuGroup === '系统管理')
-  const standalone = items.filter((item) => !item.meta?.menuGroup)
+  // 按 meta.sort 排序（数值越小越靠前，未设置则排在最后）
+  const _sort = (a: any, b: any) => {
+    const sa = a.meta?.sort ?? 9999
+    const sb = b.meta?.sort ?? 9999
+    return sa - sb
+  }
+  const systemChildren = items.filter((item) => item.meta?.menuGroup === '系统管理').sort(_sort)
+  const standalone = items.filter((item) => !item.meta?.menuGroup).sort(_sort)
   if (systemChildren.length) {
     standalone.push({
       path: '/system',
-      meta: { title: '系统管理', icon: 'Setting' },
+      meta: { title: '系统管理', icon: 'Setting', sort: 100 },
       children: systemChildren
     } as (typeof standalone)[number])
   }
-  return standalone
+  return standalone.sort(_sort)
 })
 
 const activeMenu = computed(() => route.path)
@@ -243,7 +262,7 @@ async function onUserCommand(cmd: string) {
 // --- 深色侧边栏 ---
 html.dark .sidebar {
   background: linear-gradient(180deg, rgba(12, 20, 38, 0.95) 0%, rgba(8, 13, 26, 0.95) 100%);
-  border-right: 1px solid rgba(0, 196, 140, 0.18);
+  border-right: 1px solid rgba(37, 99, 235, 0.18);
   backdrop-filter: blur(10px);
 
   &::after {
@@ -251,7 +270,7 @@ html.dark .sidebar {
     position: absolute;
     top: 0; right: 0; bottom: 0;
     width: 1px;
-    background: linear-gradient(180deg, transparent, rgba(0, 196, 140, 0.4), transparent);
+    background: linear-gradient(180deg, transparent, rgba(37, 99, 235, 0.4), transparent);
   }
 }
 
@@ -274,14 +293,19 @@ html:not(.dark) .sidebar {
   .logo-icon {
     width: 36px;
     height: 36px;
-    border-radius: 10px;
+    border-radius: 8px;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: linear-gradient(135deg, #00c48c, #1677ff);
-    color: #fff;
-    animation: pulseGlow 3s ease-in-out infinite;
+    overflow: hidden;
     flex-shrink: 0;
+
+    img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
   }
 
   .logo-text {
@@ -303,12 +327,12 @@ html:not(.dark) .sidebar {
 }
 
 html.dark .logo {
-  border-bottom: 1px solid rgba(0, 196, 140, 0.15);
-  .logo-icon { box-shadow: 0 0 16px rgba(0, 196, 140, 0.5); }
+  border-bottom: 1px solid rgba(37, 99, 235, 0.15);
+  .logo-icon { box-shadow: 0 0 16px rgba(37, 99, 235, 0.5); }
 }
 html:not(.dark) .logo {
   border-bottom: 1px solid #e5e7eb;
-  .logo-icon { box-shadow: 0 2px 8px rgba(0, 196, 140, 0.25); }
+  .logo-icon { box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25); }
   .logo-sub { color: #94a3b8; }
 }
 
@@ -336,14 +360,14 @@ html.dark .side-menu {
     color: #a9b8d4;
 
     &:hover, &:focus-visible {
-      background: rgba(0, 196, 140, 0.08) !important;
-      color: #36d399;
+      background: rgba(37, 99, 235, 0.08) !important;
+      color: #3b82f6;
     }
 
     &.is-active {
-      background: linear-gradient(90deg, rgba(0, 196, 140, 0.22), rgba(0, 196, 140, 0.02)) !important;
-      color: #36d399 !important;
-      box-shadow: inset 3px 0 0 #00c48c, 0 0 14px rgba(0, 196, 140, 0.25);
+      background: linear-gradient(90deg, rgba(37, 99, 235, 0.22), rgba(37, 99, 235, 0.02)) !important;
+      color: #3b82f6 !important;
+      box-shadow: inset 3px 0 0 #1e40af, 0 0 14px rgba(37, 99, 235, 0.25);
     }
   }
 }
@@ -355,13 +379,13 @@ html:not(.dark) .side-menu {
     color: #475569;
 
     &:hover, &:focus-visible {
-      background: rgba(0, 196, 140, 0.08) !important;
-      color: #00a374;
+      background: rgba(37, 99, 235, 0.08) !important;
+      color: #1e3a8a;
     }
 
     &.is-active {
-      background: rgba(0, 196, 140, 0.12) !important;
-      color: #00a374 !important;
+      background: rgba(37, 99, 235, 0.12) !important;
+      color: #1e3a8a !important;
       font-weight: 600;
     }
   }
@@ -390,7 +414,7 @@ html:not(.dark) .side-menu {
 
 html.dark .header {
   background: rgba(18, 27, 46, 0.72);
-  border: 1px solid rgba(0, 196, 140, 0.15);
+  border: 1px solid rgba(37, 99, 235, 0.15);
   backdrop-filter: blur(14px);
 }
 html:not(.dark) .header {
@@ -412,14 +436,14 @@ html:not(.dark) .header {
   .crumb :deep(.el-breadcrumb__inner) { transition: color 0.2s; }
 }
 html.dark .header-left {
-  .collapse-btn { color: #a9b8d4; &:hover { color: #36d399; } }
+  .collapse-btn { color: #a9b8d4; &:hover { color: #3b82f6; } }
   .crumb :deep(.el-breadcrumb__inner) { color: #6b7a99; }
-  .crumb :deep(.el-breadcrumb__item:last-child .el-breadcrumb__inner) { color: #36d399; }
+  .crumb :deep(.el-breadcrumb__item:last-child .el-breadcrumb__inner) { color: #3b82f6; }
 }
 html:not(.dark) .header-left {
-  .collapse-btn { color: #64748b; &:hover { color: #00a374; } }
+  .collapse-btn { color: #64748b; &:hover { color: #1e3a8a; } }
   .crumb :deep(.el-breadcrumb__inner) { color: #64748b; }
-  .crumb :deep(.el-breadcrumb__item:last-child .el-breadcrumb__inner) { color: #00a374; font-weight: 500; }
+  .crumb :deep(.el-breadcrumb__item:last-child .el-breadcrumb__inner) { color: #1e3a8a; font-weight: 500; }
 }
 
 .header-right {
@@ -443,7 +467,7 @@ html:not(.dark) .header-left {
     transition: background 0.2s;
 
     .avatar {
-      background: linear-gradient(135deg, #00c48c, #1677ff);
+      background: linear-gradient(135deg, #1e40af, #2563eb);
       color: #fff;
       font-weight: 600;
     }
@@ -451,16 +475,16 @@ html:not(.dark) .header-left {
   }
 }
 html.dark .header-right {
-  .header-icon { color: #a9b8d4; &:hover { color: #36d399; } }
+  .header-icon { color: #a9b8d4; &:hover { color: #3b82f6; } }
   .user-info {
-    &:hover { background: rgba(0, 196, 140, 0.1); }
+    &:hover { background: rgba(37, 99, 235, 0.1); }
     .user-name { color: #e6f1ff; }
   }
 }
 html:not(.dark) .header-right {
-  .header-icon { color: #64748b; &:hover { color: #00a374; } }
+  .header-icon { color: #64748b; &:hover { color: #1e3a8a; } }
   .user-info {
-    &:hover { background: rgba(0, 196, 140, 0.08); }
+    &:hover { background: rgba(37, 99, 235, 0.08); }
     .user-name { color: #1f2937; font-weight: 500; }
   }
 }
@@ -504,18 +528,18 @@ html:not(.dark) .header-right {
 html.dark .tab-item {
   color: #6b7a99;
   background: rgba(18, 27, 46, 0.6);
-  border: 1px solid rgba(0, 196, 140, 0.15);
+  border: 1px solid rgba(37, 99, 235, 0.15);
 
   &:hover {
-    color: #36d399;
-    border-color: rgba(0, 196, 140, 0.4);
+    color: #3b82f6;
+    border-color: rgba(37, 99, 235, 0.4);
   }
 
   &.active {
     color: #fff;
-    background: linear-gradient(135deg, rgba(0, 196, 140, 0.25), rgba(22, 119, 255, 0.18));
-    border-color: #00c48c;
-    box-shadow: 0 0 14px rgba(0, 196, 140, 0.3);
+    background: linear-gradient(135deg, rgba(37, 99, 235, 0.25), rgba(99, 102, 241, 0.18));
+    border-color: #1e40af;
+    box-shadow: 0 0 14px rgba(37, 99, 235, 0.3);
   }
 }
 
@@ -526,17 +550,17 @@ html:not(.dark) .tab-item {
   border: 1px solid #e5e7eb;
 
   &:hover {
-    color: #00a374;
-    border-color: rgba(0, 196, 140, 0.4);
-    background: rgba(0, 196, 140, 0.04);
+    color: #1e3a8a;
+    border-color: rgba(37, 99, 235, 0.4);
+    background: rgba(37, 99, 235, 0.04);
   }
 
   &.active {
-    color: #00a374;
-    background: rgba(0, 196, 140, 0.1);
-    border-color: #00c48c;
+    color: #1e3a8a;
+    background: rgba(37, 99, 235, 0.1);
+    border-color: #1e40af;
     font-weight: 500;
-    box-shadow: 0 1px 4px rgba(0, 196, 140, 0.15);
+    box-shadow: 0 1px 4px rgba(37, 99, 235, 0.15);
   }
 }
 
@@ -546,6 +570,12 @@ html:not(.dark) .tab-item {
   padding: 16px;
   overflow: auto;
   min-height: 0;
+  min-width: 0;
+
+  &.content--full {
+    padding: 0;
+    overflow: hidden;
+  }
 }
 
 .fade-enter-active, .fade-leave-active { transition: opacity 0.2s; }

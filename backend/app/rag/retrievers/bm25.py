@@ -22,7 +22,7 @@ logger = get_logger(__name__)
 # 统一入口：ES 优先，降级内存 BM25
 # --------------------------------------------------------------------------- #
 
-async def bm25_search(query: str, top_k: int = 20) -> list[dict]:
+async def bm25_search(query: str, top_k: int = 20, doc_ids: list[int] | None = None) -> list[dict]:
     """关键词检索入口：ES → 内存 BM25 → 空结果。"""
     query = (query or "").strip()
     if not query or top_k <= 0:
@@ -33,7 +33,7 @@ async def bm25_search(query: str, top_k: int = 20) -> list[dict]:
         from app.core.es import bm25_search as _es_search, is_available
 
         if is_available():
-            results = await _es_search(query, top_k=top_k)
+            results = await _es_search(query, top_k=top_k, doc_ids=doc_ids)
             if results:
                 return results
             logger.debug("ES BM25 无结果，降级到内存 BM25")
@@ -41,7 +41,7 @@ async def bm25_search(query: str, top_k: int = 20) -> list[dict]:
         logger.warning("ES BM25 不可用，降级内存 BM25: {}", e)
 
     # 2) 降级：MySQL 取候选 + 内存 BM25 打分
-    return await _memory_bm25_fallback(query, top_k)
+    return await _memory_bm25_fallback(query, top_k, doc_ids=doc_ids)
 
 
 # --------------------------------------------------------------------------- #
@@ -67,7 +67,7 @@ def _tokens(text: str) -> list[str]:
     return output
 
 
-async def _memory_bm25_fallback(query: str, top_k: int) -> list[dict]:
+async def _memory_bm25_fallback(query: str, top_k: int, doc_ids: list[int] | None = None) -> list[dict]:
     from sqlalchemy import or_, select
 
     from app.core.database import AsyncSessionLocal
@@ -89,19 +89,19 @@ async def _memory_bm25_fallback(query: str, top_k: int) -> list[dict]:
     ]
 
     async with AsyncSessionLocal() as db:
-        rows = (
-            await db.execute(
-                select(KnowledgeChunk, KnowledgeDoc)
-                .join(KnowledgeDoc, KnowledgeDoc.id == KnowledgeChunk.doc_id)
-                .where(
-                    KnowledgeDoc.status == "ready",
-                    KnowledgeDoc.enabled.is_(True),
-                    or_(*predicates),
-                )
-                .order_by(KnowledgeChunk.id)
-                .limit(_CANDIDATE_LIMIT)
+        stmt = (
+            select(KnowledgeChunk, KnowledgeDoc)
+            .join(KnowledgeDoc, KnowledgeDoc.id == KnowledgeChunk.doc_id)
+            .where(
+                KnowledgeDoc.status == "ready",
+                KnowledgeDoc.enabled.is_(True),
+                or_(*predicates),
             )
-        ).all()
+        )
+        if doc_ids:
+            stmt = stmt.where(KnowledgeDoc.id.in_(doc_ids))
+        stmt = stmt.order_by(KnowledgeChunk.id).limit(_CANDIDATE_LIMIT)
+        rows = (await db.execute(stmt)).all()
 
     return await asyncio.to_thread(_score_candidates, rows, scoring_terms, top_k)
 

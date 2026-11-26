@@ -41,80 +41,86 @@ export const routes: RouteRecordRaw[] = [
         path: 'dashboard',
         name: 'Dashboard',
         component: () => import('@/views/dashboard/index.vue'),
-        meta: { title: '首页', icon: 'Odometer' }
+        meta: { title: '首页', icon: 'Odometer', sort: 1 }
       },
       {
         path: 'chat',
         name: 'Chat',
         component: () => import('@/views/chat/index.vue'),
-        meta: { title: '会话中心', icon: 'ChatDotRound' }
+        meta: { title: 'AI 助手', icon: 'ChatDotRound', sort: 2 }
       },
       {
         path: 'knowledge',
         name: 'Knowledge',
         component: () => import('@/views/knowledge/index.vue'),
-        meta: { title: '知识库管理', icon: 'FolderOpened' }
+        meta: { title: '知识库管理', icon: 'FolderOpened', sort: 3 }
       },
       {
         path: 'quote',
         name: 'Quote',
         component: () => import('@/views/quote/index.vue'),
-        meta: { title: '报价中心', icon: 'Document' }
+        meta: { title: '报价中心', icon: 'Document', sort: 4 }
       },
       {
         path: 'ticket',
         name: 'Ticket',
         component: () => import('@/views/ticket/index.vue'),
-        meta: { title: '工单中心', icon: 'Tickets' }
+        meta: { title: '工单中心', icon: 'Tickets', sort: 5 }
       },
       {
         path: 'rag-observability',
         name: 'RagObservability',
         component: () => import('@/views/rag-observability/index.vue'),
-        meta: { title: 'RAG观测看板', icon: 'DataAnalysis' }
+        meta: { title: 'RAG观测看板', icon: 'DataAnalysis', sort: 90 }
+      },
+      {
+        path: 'rag-eval',
+        name: 'RagEval',
+        component: () => import('@/views/rag-eval/index.vue'),
+        meta: { title: 'RAG评测中心', icon: 'Histogram', sort: 91 }
       },
       {
         path: 'system/rag',
         name: 'SystemRag',
         component: () => import('@/views/system/index.vue'),
-        meta: { title: 'RAG模型配置', icon: 'SetUp', menuGroup: '系统管理', hidden: true }
+        meta: { title: 'RAG模型配置', icon: 'SetUp', menuGroup: '系统管理', sort: 92, hidden: true }
       },
       {
         path: 'system',
         name: 'System',
         redirect: '/system/rag',
-        meta: { title: '系统管理', hidden: true }
+        meta: { title: '系统管理', sort: 100, hidden: true }
       },
       
       {
         path: 'system/user',
         name: 'SystemUser',
         component: () => import('@/views/system/user.vue'),
-        meta: { title: '用户管理', icon: 'User', menuGroup: '系统管理', permissions: ['rbac:user'] }
+        meta: { title: '用户管理', icon: 'User', menuGroup: '系统管理', sort: 101, permissions: ['rbac:user'] }
       },
       {
         path: 'system/role',
         name: 'SystemRole',
         component: () => import('@/views/system/role.vue'),
-        meta: { title: '角色管理', icon: 'UserFilled', menuGroup: '系统管理', permissions: ['rbac:role'] }
+        meta: { title: '角色管理', icon: 'UserFilled', menuGroup: '系统管理', sort: 102, permissions: ['rbac:role'] }
       },
       {
         path: 'system/menu',
         name: 'SystemMenu',
         component: () => import('@/views/system/menu.vue'),
-        meta: { title: '菜单管理', icon: 'Menu', menuGroup: '系统管理', permissions: ['rbac:menu'] }
+        meta: { title: '菜单管理', icon: 'Menu', menuGroup: '系统管理', sort: 103, permissions: ['rbac:menu'] }
       },
       {
         path: 'system/dept',
         name: 'SystemDept',
         component: () => import('@/views/system/dept.vue'),
-        meta: { title: '部门管理', icon: 'OfficeBuilding', menuGroup: '系统管理', permissions: ['rbac:dept'] }
+        meta: { title: '部门管理', icon: 'OfficeBuilding', menuGroup: '系统管理', sort: 104, permissions: ['rbac:dept'] }
       },
       {
         path: 'system/logs',
         name: 'SystemLogs',
         component: () => import('@/views/system/logs.vue'),
-        meta: { title: '接口日志', icon: 'Tickets', menuGroup: '系统管理' }
+        meta: { title: '接口日志', icon: 'Tickets', menuGroup: '系统管理', sort: 105 }
       },
     ]
   },

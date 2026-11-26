@@ -19,17 +19,15 @@ body {
     BlinkMacSystemFont, 'Segoe UI', sans-serif;
   color: $text-primary;
   background-color: $bg-deep;
-  // 深色渐变背景 + 网格纹理 + 光晕
   background-image:
-    radial-gradient(circle at 12% 18%, rgba(0, 196, 140, 0.12), transparent 45%),
-    radial-gradient(circle at 88% 82%, rgba(22, 119, 255, 0.12), transparent 45%),
-    linear-gradient(180deg, #070b16 0%, #0b1220 100%);
+    radial-gradient(circle at 12% 18%, rgba(37, 99, 235, 0.18), transparent 45%),
+    radial-gradient(circle at 88% 82%, rgba(99, 102, 241, 0.15), transparent 45%),
+    linear-gradient(180deg, #060a16 0%, #0a0f1f 100%);
   background-attachment: fixed;
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
 }
 
-// 网格纹理覆盖层（通过 body::before 实现科技感）
 body::before {
   content: '';
   position: fixed;
@@ -37,8 +35,8 @@ body::before {
   pointer-events: none;
   z-index: 0;
   background-image:
-    linear-gradient(rgba(0, 196, 140, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 196, 140, 0.04) 1px, transparent 1px);
+    linear-gradient(rgba(37, 99, 235, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(37, 99, 235, 0.05) 1px, transparent 1px);
   background-size: 48px 48px;
   mask-image: radial-gradient(circle at 50% 50%, black 30%, transparent 80%);
 }
@@ -58,9 +56,9 @@ html.dark {
     background: rgba(255, 255, 255, 0.02);
   }
   ::-webkit-scrollbar-thumb {
-    background: rgba(0, 196, 140, 0.3);
+    background: rgba(37, 99, 235, 0.35);
     border-radius: 4px;
-    &:hover { background: rgba(0, 196, 140, 0.55); }
+    &:hover { background: rgba(37, 99, 235, 0.6); }
   }
 }
 html:not(.dark) {
@@ -70,7 +68,7 @@ html:not(.dark) {
   ::-webkit-scrollbar-thumb {
     background: #cbd5e1;
     border-radius: 4px;
-    &:hover { background: #94a3b8; }
+    &:hover { background: #1e40af; }
   }
 }
 
@@ -92,18 +90,18 @@ html:not(.dark) {
     left: 0;
     right: 0;
     height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(0, 196, 140, 0.6), transparent);
+    background: linear-gradient(90deg, transparent, rgba(37, 99, 235, 0.7), transparent);
   }
 
   &:hover {
     border-color: $border-glow;
-    box-shadow: 0 0 24px rgba(0, 196, 140, 0.12);
+    box-shadow: 0 0 24px rgba(37, 99, 235, 0.15);
     transform: translateY(-2px);
   }
 }
 
 .gradient-text {
-  background: linear-gradient(120deg, #00c48c 0%, #36d399 40%, #4096ff 100%);
+  background: linear-gradient(120deg, #1e40af 0%, #3b82f6 40%, #6366f1 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -111,60 +109,35 @@ html:not(.dark) {
 }
 
 .glow-border {
-  box-shadow: 0 0 0 1px rgba(0, 196, 140, 0.3), 0 0 20px rgba(0, 196, 140, 0.15);
+  box-shadow: 0 0 0 1px rgba(37, 99, 235, 0.35), 0 0 20px rgba(37, 99, 235, 0.18);
 }
 
-// ===== 动画 =====
 @keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes pulseGlow {
-  0%, 100% {
-    box-shadow: 0 0 8px rgba(0, 196, 140, 0.4);
-  }
-  50% {
-    box-shadow: 0 0 22px rgba(0, 196, 140, 0.75);
-  }
+  0%, 100% { box-shadow: 0 0 8px rgba(37, 99, 235, 0.45); }
+  50% { box-shadow: 0 0 24px rgba(37, 99, 235, 0.8); }
 }
 
 @keyframes float {
-  0%, 100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-10px);
-  }
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
 }
 
 @keyframes shimmer {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
 }
 
 @keyframes spinSlow {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
-.fade-in-up {
-  animation: fadeInUp 0.5s ease both;
-}
+.fade-in-up { animation: fadeInUp 0.5s ease both; }
 
 .shimmer-text {
   background: linear-gradient(
@@ -180,32 +153,24 @@ html:not(.dark) {
   animation: shimmer 3s linear infinite;
 }
 
-// 页面进入动画
-.page-enter-active {
-  transition: all 0.35s ease;
-}
-.page-enter-from {
-  opacity: 0;
-  transform: translateY(12px);
-}
+.page-enter-active { transition: all 0.35s ease; }
+.page-enter-from { opacity: 0; transform: translateY(12px); }
 
 // ===== 主题覆盖：白天/黑夜 =====
-// 约定：html.dark → 当前默认深色科技风；html:not(.dark) → 浅色明亮风
-// Element Plus 自带 .dark 类适配，Element 组件色会自动切换
 html:not(.dark) {
   body {
     color: #1f2937;
     background-color: #f0f4f8;
     background-image:
-      radial-gradient(circle at 12% 18%, rgba(0, 196, 140, 0.06), transparent 45%),
-      radial-gradient(circle at 88% 82%, rgba(22, 119, 255, 0.06), transparent 45%),
+      radial-gradient(circle at 12% 18%, rgba(37, 99, 235, 0.08), transparent 45%),
+      radial-gradient(circle at 88% 82%, rgba(99, 102, 241, 0.07), transparent 45%),
       linear-gradient(180deg, #f8fafc 0%, #eef2f7 100%);
   }
 
   body::before {
     background-image:
-      linear-gradient(rgba(0, 196, 140, 0.03) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(0, 196, 140, 0.03) 1px, transparent 1px);
+      linear-gradient(rgba(37, 99, 235, 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(37, 99, 235, 0.035) 1px, transparent 1px);
     background-size: 48px 48px;
   }
 
@@ -215,20 +180,15 @@ html:not(.dark) {
     box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
 
     &::before {
-      background: linear-gradient(90deg, transparent, rgba(0, 196, 140, 0.35), transparent);
+      background: linear-gradient(90deg, transparent, rgba(37, 99, 235, 0.4), transparent);
     }
 
     &:hover {
-      border-color: rgba(0, 196, 140, 0.35);
-      box-shadow: 0 0 20px rgba(0, 196, 140, 0.08);
+      border-color: rgba(37, 99, 235, 0.4);
+      box-shadow: 0 0 20px rgba(37, 99, 235, 0.1);
     }
   }
 }
 
-// 默认 dark（html.dark）即当前风格，无需额外覆盖
-html.dark {
-  color-scheme: dark;
-}
-html:not(.dark) {
-  color-scheme: light;
-}
+html.dark { color-scheme: dark; }
+html:not(.dark) { color-scheme: light; }

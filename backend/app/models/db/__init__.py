@@ -14,6 +14,7 @@ from app.models.db.ticket import Ticket
 from app.models.db.prompt import Prompt
 from app.models.db.dashboard import DashboardStat
 from app.models.db.api_log import ApiLog
+from app.models.db.rag_eval import RagEvalResult
 from app.models.db.rbac import (
     Department,
     Menu,
