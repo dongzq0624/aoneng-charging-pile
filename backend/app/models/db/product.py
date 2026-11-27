@@ -1,0 +1,53 @@
+"""充电桩产品目录 ORM 模型（biz_product + biz_product_spec）。"""
+from __future__ import annotations
+
+from sqlalchemy import BIGINT, DECIMAL, INTEGER, SmallInteger, VARCHAR, TEXT, ForeignKey, UniqueConstraint, Index
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.models.db.base import Base, TimestampMixin
+
+
+class Product(Base, TimestampMixin):
+    """充电桩产品主表（极简，规格参数独立到 biz_product_spec）。"""
+    __tablename__ = "biz_product"
+
+    id: Mapped[int] = mapped_column(BIGINT, primary_key=True, autoincrement=True)
+    sku: Mapped[str] = mapped_column(VARCHAR(32), unique=True, index=True, nullable=False)
+    name: Mapped[str] = mapped_column(VARCHAR(128), nullable=False)
+    category: Mapped[str] = mapped_column(VARCHAR(32), nullable=False, index=True)
+
+    # 业务字段
+    price: Mapped[float] = mapped_column(DECIMAL(10, 2), nullable=False, default=0)  # 元
+    warranty_month: Mapped[int] = mapped_column(INTEGER, nullable=False, default=36)
+    status: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=1, index=True)  # 1在售/0停产/2预售
+
+    # 产品图片：相对路径（如 products/ac-h7k.png）或完整 URL，空则前端用占位图
+    image: Mapped[str] = mapped_column(VARCHAR(255), nullable=False, default="")
+
+    description: Mapped[str] = mapped_column(TEXT, nullable=False, default="")
+
+    # 关联：规格参数一对多
+    specs: Mapped[list["ProductSpec"]] = relationship(
+        back_populates="product", cascade="all, delete-orphan", lazy="selectin"
+    )
+
+
+class ProductSpec(Base, TimestampMixin):
+    """充电桩规格参数表（3NF 拆分，按类别分组）。"""
+    __tablename__ = "biz_product_spec"
+    __table_args__ = (
+        UniqueConstraint("product_id", "group_name", "label", name="uq_product_spec"),
+        Index("ix_ps_product", "product_id"),
+        Index("ix_ps_group", "group_name"),
+    )
+
+    id: Mapped[int] = mapped_column(BIGINT, primary_key=True, autoincrement=True)
+    product_id: Mapped[int] = mapped_column(BIGINT, ForeignKey("biz_product.id", ondelete="CASCADE"), nullable=False)
+
+    # 规格分组：电气系统 / 充电功能 / 安全认证 / 机械环境 / 线缆规格 / 其他
+    group_name: Mapped[str] = mapped_column(VARCHAR(32), nullable=False)
+    label: Mapped[str] = mapped_column(VARCHAR(64), nullable=False)
+    value: Mapped[str] = mapped_column(VARCHAR(255), nullable=False, default="")
+    sort_index: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=0)
+
+    product: Mapped[Product] = relationship(back_populates="specs")

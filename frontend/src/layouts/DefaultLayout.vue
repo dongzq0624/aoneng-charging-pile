@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="layout">
     <!-- 侧边栏 -->
     <aside class="sidebar" :class="{ collapsed: appStore.sidebarCollapsed }">
@@ -166,14 +166,30 @@ const showRagConfigEntry = computed(() => {
 })
 
 /** 所有人都能访问的核心路径 */
-const CORE_ALWAYS_PASS = ['/dashboard', '/chat']
+const CORE_ALWAYS_PASS = [
+  '/dashboard', '/chat',
+  '/quote', '/quote/product', '/quote/board', '/quote/order',
+]
 
 /** 从路由配置生成菜单（单一信息源，过滤 hidden + 权限不可见项） */
 const menuList = computed(() => {
   const layout = routes.find((r) => r.path === '/')
   const items = (layout?.children || [])
     .filter((c) => !c.meta?.hidden)
-    .map((c) => ({ ...c, path: '/' + c.path }))
+    .map((c) => {
+      const absPath = '/' + c.path
+      // 父菜单有 children → 递归拼绝对路径
+      if (c.children?.length) {
+        return {
+          ...c,
+          path: absPath,
+          children: c.children
+            .filter((cc) => !cc.meta?.hidden)
+            .map((cc) => ({ ...cc, path: absPath + '/' + cc.path })),
+        }
+      }
+      return { ...c, path: absPath }
+    })
     // 权限过滤：
     //   admin → 全看
     //   CORE_ALWAYS_PASS → 所有人可见（dashboard/chat）

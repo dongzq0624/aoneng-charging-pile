@@ -6,6 +6,7 @@ from app.api.v1 import (
     chat,
     dashboard,
     knowledge,
+    product,
     prompts,
     quote,
     rag_eval,
@@ -20,6 +21,7 @@ api_router.include_router(auth.router)
 api_router.include_router(chat.router)
 api_router.include_router(dashboard.router)
 api_router.include_router(knowledge.router)
+api_router.include_router(product.router)
 api_router.include_router(prompts.router)
 api_router.include_router(quote.router)
 api_router.include_router(ticket.router)

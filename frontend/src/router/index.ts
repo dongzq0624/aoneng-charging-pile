@@ -58,8 +58,29 @@ export const routes: RouteRecordRaw[] = [
       {
         path: 'quote',
         name: 'Quote',
-        component: () => import('@/views/quote/index.vue'),
-        meta: { title: '报价中心', icon: 'Document', sort: 4 }
+        component: () => import('@/layouts/BlankLayout.vue'),
+        redirect: '/quote/product',
+        meta: { title: '报价中心', icon: 'Document', sort: 4 },
+        children: [
+          {
+            path: 'product',
+            name: 'QuoteProduct',
+            component: () => import('@/views/quote/product.vue'),
+            meta: { title: '产品目录', icon: 'Goods' }
+          },
+          {
+            path: 'board',
+            name: 'QuoteBoard',
+            component: () => import('@/views/quote/index.vue'),
+            meta: { title: '报价看板', icon: 'EditPen' }
+          },
+          {
+            path: 'order',
+            name: 'QuoteOrder',
+            component: () => import('@/views/quote/order.vue'),
+            meta: { title: '报价订单', icon: 'List' }
+          }
+        ]
       },
       {
         path: 'ticket',

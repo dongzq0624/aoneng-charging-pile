@@ -169,3 +169,32 @@ html:not(.dark) {
     box-shadow: none !important;
   }
 }
+
+// ===== 全局 Dialog 水平垂直居中 + 固定 700px 高度 + min(50vw, 800px) 宽度 =====
+:root {
+  --el-dialog-margin-top: 0px !important;
+}
+// ⚠️ Element Plus 2.x 的真实 wrapper 是 .el-overlay-dialog（不是 .el-dialog__wrapper！）
+.el-overlay-dialog {
+  display: flex !important;
+  justify-content: center !important;
+  align-items: center !important;
+  height: 100vh !important;
+}
+.el-dialog {
+  display: flex !important;
+  flex-direction: column !important;
+  margin: 0 auto !important;
+  width: min(50vw, 800px) !important;
+  max-height: 700px !important;
+  top: 0 !important;
+  position: relative !important;
+}
+.el-dialog .el-dialog__body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  padding-right: 14px !important;
+}
+.el-dialog .el-dialog__header { flex-shrink: 0; text-align: center !important; }
+.el-dialog .el-dialog__footer { flex-shrink: 0; text-align: center !important; }
