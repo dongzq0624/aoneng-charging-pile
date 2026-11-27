@@ -45,7 +45,7 @@ QUOTE_STATUS_MAP = {
     "draft": "草稿",
     "pending_confirm": "待确认",
     "confirmed": "已确认",
-    "resolved": "已完成",
+    "completed": "已完成",
     "expired": "已失效",
     "closed": "已取消",
 }

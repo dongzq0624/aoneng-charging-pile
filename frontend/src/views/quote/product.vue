@@ -66,9 +66,9 @@
         </el-table-column>
         <el-table-column label="操作" min-width="200" fixed="right">
           <template #default="{ row }">
-            <el-button link size="small" type="primary" @click="openDetail(row as Product)">详情</el-button>
-            <el-button link size="small" @click="openEdit(row as Product)">编辑</el-button>
-            <el-button link size="small" type="danger" @click="doDelete(row as Product)">删除</el-button>
+            <el-button link size="small" type="primary" :icon="View" @click="openDetail(row as Product)">详情</el-button>
+            <el-button link size="small" type="primary" :icon="EditPen" @click="openEdit(row as Product)">编辑</el-button>
+            <el-button link size="small" type="danger" :icon="Delete" @click="doDelete(row as Product)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -323,7 +323,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Check, Cpu, Document, EditPen, List, Money, Monitor, Plus, Search, Delete, Lightning, Lock, Connection, More, Grid, Menu } from '@element-plus/icons-vue'
+import { Check, Cpu, Document, EditPen, List, Money, Monitor, Plus, Search, Delete, Lightning, Lock, Connection, More, Grid, Menu, View, Download } from '@element-plus/icons-vue'
 import request from '@/api/request'
 import { productApi, type Product } from '@/api/product'
 import { PRODUCT_SPEC_TEMPLATES, SUPPORTED_CATEGORIES, buildEmptySpecsFromTemplate, resolveGroupKeyByLabel } from '@/config/product-spec-templates'

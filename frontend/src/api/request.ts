@@ -26,6 +26,13 @@ service.interceptors.request.use(
 // 响应拦截：统一错误处理
 service.interceptors.response.use(
   (response) => {
+    // 文件流（blob / arraybuffer）直接透传完整 response，让调用方自己处理 headers 和 data
+    const ct = response.headers?.['content-type'] || ''
+    if (response.config.responseType === 'blob'
+        || response.config.responseType === 'arraybuffer'
+        || ct.includes('pdf') || ct.includes('octet-stream')) {
+      return response
+    }
     const res = response.data
     // 约定后端返回 { code, data, message }，code === 0 / 200 视为成功
     if (res && typeof res === 'object' && 'code' in res) {

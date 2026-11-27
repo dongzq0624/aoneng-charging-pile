@@ -31,7 +31,7 @@
         <el-table-column prop="operationType" label="操作类型" width="120" />
         <el-table-column label="操作" width="90" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="showDetail(row.id)">详情</el-button>
+            <el-button link type="primary" :icon="View" @click="showDetail(row.id)">详情</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -77,7 +77,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Refresh } from '@element-plus/icons-vue'
+import { Refresh, View } from '@element-plus/icons-vue'
 import { systemApi, type ApiLog } from '@/api/system'
 
 const logs = ref<ApiLog[]>([])

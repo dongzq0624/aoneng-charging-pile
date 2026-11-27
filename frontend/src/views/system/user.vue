@@ -19,7 +19,7 @@
         </el-table-column>
         <el-table-column label="操作" width="200">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openEdit(row)">分配角色</el-button>
+            <el-button link type="primary" :icon="User" @click="openEdit(row)">分配角色</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -44,6 +44,7 @@
 <script setup lang="ts">
 import { ref, onMounted, reactive } from 'vue'
 import { ElMessage } from 'element-plus'
+import { User, Refresh } from '@element-plus/icons-vue'
 import { listUsers, listRoles, updateUserRoles, type UserInfo, type RoleInfo } from '@/api/rbac'
 
 const loading = ref(false)

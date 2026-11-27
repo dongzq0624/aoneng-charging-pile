@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="knowledge-page">
     <!-- 左侧：知识库分类栏 -->
     <aside class="sidebar glass-card">
@@ -175,18 +175,19 @@
           <el-table-column prop="updatedAt" label="更新时间" width="220" />
           <el-table-column label="操作" width="260">
             <template #default="{ row }">
-              <el-button link type="primary" size="small" @click="openPreview(row as KnowledgeDoc)">预览</el-button>
-              <el-button link type="primary" size="small" @click="downloadFile(row as KnowledgeDoc)">下载</el-button>
+              <el-button link type="primary" size="small" :icon="View" @click="openPreview(row as KnowledgeDoc)">预览</el-button>
+              <el-button link type="success" size="small" :icon="Download" @click="downloadFile(row as KnowledgeDoc)">下载</el-button>
               <el-button
                 v-if="canRechunk(row.status_code)"
                 link
                 type="warning"
                 size="small"
+                :icon="Refresh"
                 :loading="chunkingDocIds.includes(row.id)"
                 :disabled="chunkingDocIds.includes(row.id)"
                 @click="triggerChunk(row as KnowledgeDoc)"
               >重新分块</el-button>
-              <el-button link type="danger" size="small" @click="singleDelete(row as KnowledgeDoc)">删除</el-button>
+              <el-button link type="danger" size="small" :icon="Delete" @click="singleDelete(row as KnowledgeDoc)">删除</el-button>
             </template>
           </el-table-column>
           <template #empty>
@@ -276,7 +277,9 @@ import {
   Document,
   Delete,
   Plus,
-  Folder
+  Folder,
+  View,
+  Download
 } from '@element-plus/icons-vue'
 import {
   knowledgeApi,

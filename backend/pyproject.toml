@@ -33,6 +33,7 @@ dependencies = [
     "openai>=3.57.0",
     "tiktoken>=0.14.0",
     "elasticsearch>=8.12,<9",
+    "reportlab>=5.1.2",
 ]
 
 [dependency-groups]
