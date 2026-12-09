@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user
 from app.core.database import get_db
 from app.core.response import error, success
-from app.models.db.product import Product, ProductSpec
+from app.models.db.product import Product, ProductSpec, extract_standard
 from app.models.db.install_item import InstallItem
 from app.models.db.user import User
 
@@ -52,22 +52,8 @@ def _first_match(specs: list[ProductSpec], *keywords: str) -> str:
     return ""
 
 def _extract_standard(specs: list[ProductSpec], name: str = "") -> str:
-    """提取充电标准（国标 / 欧标 / 美标），按产品名称推断。
-
-    规则：
-      1. 若显式维护了"充电标准"规格项，直接采用（优先级最高）。
-      2. 否则按产品名称判断：名称含"美标"→美标；含"欧标"→欧标。
-      3. 名称未明确标注标准的，默认国标。
-    """
-    explicit = _first_match(specs, "充电标准")
-    if explicit:
-        return explicit
-    if name:
-        if "美标" in name:
-            return "美标"
-        if "欧标" in name:
-            return "欧标"
-    return "国标"
+    """产品标准标识（国标/欧标/美标）— 委托数据层权威函数，保持向后兼容。"""
+    return extract_standard(specs, name)
 
 def _count_guns(specs: list[ProductSpec]) -> int:
     """从规格推断枪口数：扫描所有"枪口数量/充电接口"规格值，双枪/2×/两把=2，三枪/3×=3，否则默认 1。"""

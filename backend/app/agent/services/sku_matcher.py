@@ -17,7 +17,13 @@ from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
 from app.core.logging import get_logger
-from app.models.db.product import Product, ProductSpec
+from app.models.db.product import Product, ProductSpec, extract_standard
+
+# canonical 标准值（与 standard_detector / 数据层 extract_standard 对齐）
+_STANDARD_GB = "国标"
+_STANDARD_EU = "欧标"
+_STANDARD_US = "美标"
+_VALID_STANDARDS = frozenset({_STANDARD_GB, _STANDARD_EU, _STANDARD_US})
 
 logger = get_logger(__name__)
 
@@ -45,6 +51,45 @@ def _extract_rated_kw(spec_value: str | None, sku: str = "") -> float | None:
     if m:
         return float(m.group(1))
     return None
+
+
+# ---- 产品标准批量判定 + 统一简报构造（规则 1 / 5）----
+async def _standard_for_products(db, products) -> dict[int, str]:
+    """批量查产品 specs → {product_id: standard}，复用数据层权威 extract_standard。"""
+    pids = [p.id for p in products if p.id]
+    if not pids:
+        return {}
+    rows = (await db.scalars(
+        select(ProductSpec).where(ProductSpec.product_id.in_(pids))
+    )).all()
+    by_pid: dict[int, list] = {}
+    for s in rows:
+        by_pid.setdefault(s.product_id, []).append(s)
+    return {
+        p.id: extract_standard(by_pid.get(p.id, []), p.name or "")
+        for p in products if p.id
+    }
+
+
+def _normalize_standard(standard: str | None) -> str | None:
+    """归一化 standard 入参：合法值原样返回，None 表示不过滤，非法值回落国标。"""
+    if standard is None:
+        return None
+    if standard in _VALID_STANDARDS:
+        return standard
+    return _STANDARD_GB
+
+
+def _product_brief(p, price_cents: int, standard: str) -> dict:
+    """统一产品简报 dict（含 standard 标注，规则 5）。"""
+    return {
+        "sku": p.sku,
+        "name": p.name,
+        "category": p.category,
+        "price_cents": price_cents,
+        "image": p.image or "",
+        "standard": standard,
+    }
 
 # ---- category 同义词映射（必须与 biz_product.category 表中实际值完全一致）----
 # 当前 DB 5 类: 交流桩 / 直流桩 / 大功率柔性群充 / 移动充储机器人 / 智慧储充车
@@ -106,24 +151,26 @@ def _extract_kw(text: str) -> dict[str, Any]:
 
     return {"sku": sku, "kw": kw, "category": cat, "qty": qty}
 
-async def _load_catalog_by_skus(db, sku_list: list[str]) -> dict[str, dict]:
-    """批量查 SKU → {sku, name, category, price_cents, image}."""
+async def _load_catalog_by_skus(db, sku_list: list[str], standard: str | None = _STANDARD_GB) -> dict[str, dict]:
+    """批量查 SKU → {sku, name, category, price_cents, image, standard}。
+
+    standard: None=不过滤（显式 SKU 路径，尊重用户选型）；默认"国标"（规则 2/4）。
+    """
     if not sku_list:
         return {}
     rows = (await db.scalars(select(Product).where(Product.sku.in_(sku_list), Product.status == 1))).all()
+    target = _normalize_standard(standard)
+    std_map = await _standard_for_products(db, rows) if rows else {}
     result: dict[str, dict] = {}
     for p in rows:
+        std = std_map.get(p.id, _STANDARD_GB)
+        if target is not None and std != target:
+            continue
         price_cents = int(round(float(p.price or 0) * 100))
-        result[p.sku] = {
-            "sku": p.sku,
-            "name": p.name,
-            "category": p.category,
-            "price_cents": price_cents,
-            "image": p.image or "",
-        }
+        result[p.sku] = _product_brief(p, price_cents, std)
     return result
 
-async def _load_catalog_by_power(db, kw: int, category: str | None = None) -> dict[str, dict]:
+async def _load_catalog_by_power(db, kw: int, category: str | None = None, standard: str | None = _STANDARD_GB) -> dict[str, dict]:
     """按额定功率 + category **精确数值匹配**查产品目录。
 
     修复点（vs 旧 LIKE 实现）：
@@ -162,8 +209,10 @@ async def _load_catalog_by_power(db, kw: int, category: str | None = None) -> di
         ProductSpec.label.in_(_RATED_POWER_LABELS),
     )
     spec_map = {s.product_id: s.value for s in (await db.scalars(spec_stmt)).all()}
+    target_std = _normalize_standard(standard)
+    std_map = await _standard_for_products(db, products) if products else {}
 
- # 3) 逐个精确匹配额定功率数值
+ # 3) 逐个精确匹配额定功率数值，并按 standard 过滤（规则 2/4）
     result: dict[str, dict] = {}
     for p in products:
         rated = _extract_rated_kw(spec_map.get(p.id), p.sku)
@@ -172,17 +221,14 @@ async def _load_catalog_by_power(db, kw: int, category: str | None = None) -> di
  # 数值精确比较（容忍浮点误差），7 ≠ 720 ≠ 17 ≠ 27
         if abs(rated - target) >= 0.01:
             continue
+        std = std_map.get(p.id, _STANDARD_GB)
+        if target_std is not None and std != target_std:
+            continue
         price_cents = int(round(float(p.price or 0) * 100))
-        result[p.sku] = {
-            "sku": p.sku,
-            "name": p.name,
-            "category": p.category,
-            "price_cents": price_cents,
-            "image": p.image or "",
-        }
+        result[p.sku] = _product_brief(p, price_cents, std)
     return result
 
-async def match_product(item: str | dict) -> dict | None:
+async def match_product(item: str | dict, standard: str | None = _STANDARD_GB) -> dict | None:
     """单条匹配：输入字符串或 dict，返回标准产品 dict 或 None.
 
     输入样例:
@@ -217,14 +263,14 @@ async def match_product(item: str | dict) -> dict | None:
     async with AsyncSessionLocal() as db:
  # ---- 策略 1: SKU 精确匹配 ----
         if parsed["sku"]:
-            catalog = await _load_catalog_by_skus(db, [parsed["sku"]])
+            catalog = await _load_catalog_by_skus(db, [parsed["sku"]], standard=None)
             if parsed["sku"] in catalog:
                 p = catalog[parsed["sku"]]
                 return {**p, "qty": qty, "match_method": "sku_exact"}
 
  # ---- 策略 2: 功率 + category 组合 ----
         if parsed["kw"]:
-            catalog = await _load_catalog_by_power(db, parsed["kw"], parsed["category"])
+            catalog = await _load_catalog_by_power(db, parsed["kw"], parsed["category"], standard=standard)
             if catalog:
  # 精确 category 匹配优先
                 exact = [v for v in catalog.values() if v["category"] == parsed["category"]] if parsed["category"] else []
@@ -239,7 +285,7 @@ async def match_product(item: str | dict) -> dict | None:
     logger.info("sku_match miss input=%r parsed=%r", text, parsed)
     return None
 
-async def _load_recommendations(db, kw: int | None, category: str | None, text_hint: str = "") -> list[dict]:
+async def _load_recommendations(db, kw: int | None, category: str | None, text_hint: str = "", standard: str | None = _STANDARD_GB) -> list[dict]:
     """产品推荐：按功率 + 类型过滤 + 文本关键词兜底（最多返回 5 条）。
 
     优先级：
@@ -250,8 +296,9 @@ async def _load_recommendations(db, kw: int | None, category: str | None, text_h
     5. 文本关键词在 name 里 like 匹配
     """
     candidates: dict[str, dict] = {}
+    target_std = _normalize_standard(standard)
     if kw:
-        exact = await _load_catalog_by_power(db, kw, category)
+        exact = await _load_catalog_by_power(db, kw, category, standard=standard)
         for sku, v in exact.items():
             v["score"] = 100
             v["kw"] = kw
@@ -264,7 +311,7 @@ async def _load_recommendations(db, kw: int | None, category: str | None, text_h
             for dkw in (kw - delta, kw + delta):
                 if dkw <= 0 or dkw == kw:
                     continue
-                approx = await _load_catalog_by_power(db, dkw, category)
+                approx = await _load_catalog_by_power(db, dkw, category, standard=standard)
                 for sku, v in approx.items():
                     if sku not in candidates:
                         v["score"] = 60 - delta  # 偏离越大分越低
@@ -275,12 +322,15 @@ async def _load_recommendations(db, kw: int | None, category: str | None, text_h
         rows = (await db.scalars(
             select(Product).where(Product.category == category, Product.status == 1),
         )).all()
+        std_map = await _standard_for_products(db, rows) if rows else {}
         for p in rows:
+            std = std_map.get(p.id, _STANDARD_GB)
+            if target_std is not None and std != target_std:
+                continue
             if p.sku not in candidates:
                 candidates[p.sku] = {
-                    "sku": p.sku, "name": p.name, "category": p.category,
-                    "price_cents": int(round(float(p.price or 0) * 100)),
-                    "image": p.image or "", "score": 40, "kw": None,
+                    **_product_brief(p, int(round(float(p.price or 0) * 100)), std),
+                    "score": 40, "kw": None,
                 }
 
     if not candidates and text_hint:
@@ -288,11 +338,14 @@ async def _load_recommendations(db, kw: int | None, category: str | None, text_h
         rows = (await db.scalars(
             select(Product).where(Product.name.ilike(like), Product.status == 1).limit(10),
         )).all()
+        std_map = await _standard_for_products(db, rows) if rows else {}
         for p in rows:
+            std = std_map.get(p.id, _STANDARD_GB)
+            if target_std is not None and std != target_std:
+                continue
             candidates[p.sku] = {
-                "sku": p.sku, "name": p.name, "category": p.category,
-                "price_cents": int(round(float(p.price or 0) * 100)),
-                "image": p.image or "", "score": 20, "kw": None,
+                **_product_brief(p, int(round(float(p.price or 0) * 100)), std),
+                "score": 20, "kw": None,
             }
 
     result = sorted(candidates.values(), key=lambda x: -x["score"])[:5]
@@ -301,7 +354,7 @@ async def _load_recommendations(db, kw: int | None, category: str | None, text_h
         r["kw_display"] = f"{r['kw']}kW" if r.get("kw") else ""
     return result
 
-async def match_products_with_recommend(items: list[str | dict]) -> tuple[list[dict], list[dict]]:
+async def match_products_with_recommend(items: list[str | dict], standard: str | None = _STANDARD_GB) -> tuple[list[dict], list[dict]]:
     """批量匹配 + 推荐：返回 (matched_list, recommend_list)。
 
     关键行为：
@@ -324,14 +377,14 @@ async def match_products_with_recommend(items: list[str | dict]) -> tuple[list[d
             exact_matches: list[dict] = []
  # 策略 1: SKU 精确匹配 → 如果 SKU 命中直接用（不存在多 SKU 冲突）
             if parsed["sku"]:
-                catalog = await _load_catalog_by_skus(db, [parsed["sku"]])
+                catalog = await _load_catalog_by_skus(db, [parsed["sku"]], standard=None)
                 if parsed["sku"] in catalog:
                     p = catalog[parsed["sku"]]
                     exact_matches = [{**p, "qty": qty, "match_method": "sku_exact"}]
 
  # 策略 2: 功率 + category 组合
             if not exact_matches and parsed["kw"]:
-                power_catalog = await _load_catalog_by_power(db, parsed["kw"], parsed["category"])
+                power_catalog = await _load_catalog_by_power(db, parsed["kw"], parsed["category"], standard=standard)
                 if power_catalog:
  # 精确 category 匹配优先
                     if parsed["category"]:
@@ -359,7 +412,7 @@ async def match_products_with_recommend(items: list[str | dict]) -> tuple[list[d
                     })
             else:
  # 0 精确匹配 → recommend 兜底（功率近似 ±20% / category 纯词 / 文本 like）
-                rec_list = await _load_recommendations(db, parsed.get("kw"), parsed.get("category"), text)
+                rec_list = await _load_recommendations(db, parsed.get("kw"), parsed.get("category"), text, standard=standard)
                 if rec_list:
                     recs.append({
                         "original": text,
@@ -369,13 +422,13 @@ async def match_products_with_recommend(items: list[str | dict]) -> tuple[list[d
  # 完全没找到也不报错，graph.py quote 分支会合并 recs 一起 emit artifact
     return matched, recs
 
-async def match_products(items: list[str | dict]) -> tuple[list[dict], list[str]]:
+async def match_products(items: list[str | dict], standard: str | None = _STANDARD_GB) -> tuple[list[dict], list[str]]:
     """批量匹配，返回 (成功匹配列表, 未匹配原文列表)."""
     matched: list[dict] = []
     unmatched: list[str] = []
     for item in items:
         text = str(item.get("sku") or item.get("name") or item) if isinstance(item, dict) else str(item)
-        result = await match_product(item)
+        result = await match_product(item, standard=standard)
         if result:
             matched.append(result)
         else:

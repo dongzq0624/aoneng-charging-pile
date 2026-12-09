@@ -15,6 +15,11 @@ from dataclasses import dataclass, asdict
 from typing import Any
 
 from app.services.install_rules import evaluate_capacity, KX_TABLE
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
+
+from app.core.database import AsyncSessionLocal
+from app.models.db.product import Product, ProductSpec, extract_standard
 
 # ── DB fallback：硬编码功率档位（仅当 DB 连接失败 / 无在售产品时用）──
 # ★ 必须严格对应 biz_product 产品目录中 status=1 在售产品的真实功率，禁止编造
@@ -57,52 +62,72 @@ _POWER_TIERS_FALLBACK = [
     {"power_kw": 2400.0, "speed": "fast", "label": "2400kW 柔性群充"},  # ANDCQ-2400K-MH
     {"power_kw": 3200.0, "speed": "fast", "label": "3200kW 柔性群充"},  # ANDCQ-3200K-MH
 ]
+# fallback 档位标准归属：仅 7.6kW / 9.6kW（US 系列）为美标，其余默认国标
+_US_FALLBACK_KWS = {7.6, 9.6}
+for _t in _POWER_TIERS_FALLBACK:
+    _t["standard"] = "美标" if _t["power_kw"] in _US_FALLBACK_KWS else "国标"
 
-# TTL 缓存
-_db_tiers_cache: list[dict[str, Any]] | None = None
-_db_tiers_cache_at: float = 0.0
+# TTL 缓存（按 standard 分桶，避免不同标准请求互相污染）
+_db_tiers_cache: dict[str, list[dict[str, Any]]] = {}
+_db_tiers_cache_at: dict[str, float] = {}
 _DB_TIERS_TTL = 300.0  # 5 分钟
 
-async def load_power_tiers_from_db() -> list[dict[str, Any]]:
-    """从 biz_product 表动态加载在售产品的**代表性功率档位**。
+async def load_power_tiers_from_db(standard: str | None = None) -> list[dict[str, Any]]:
+    """从 biz_product 表动态加载在售产品的**代表性功率档位**（按标准合规过滤）。
 
     策略：
-      1. 查 biz_product WHERE status=1（在售）
-      2. 从 SKU / name 里用正则提取功率数值（兼容 AEV-7K / ANDC1-120HP2 等格式）
-      3. 按 category 映射 speed：交流桩→slow；直流桩/超充桩→fast
-      4. 同 category 内功率取**去重 + 规整档位**（不超过 8 档）
-      5. DB 不可用时 → fallback 到 _POWER_TIERS_FALLBACK
+      1. 查 biz_product WHERE status=1（在售），ORM 加载 specs
+      2. 若传入 standard（国标/欧标/美标），用权威 extract_standard 过滤，只保留该标准产品
+      3. 从 SKU / name 里用正则提取功率数值（兼容 AEV-7K / ANDC1-120HP2 等格式）
+      4. 按 category 映射 speed：交流桩→slow；直流桩/超充桩→fast
+      5. 同 category 内功率去重，每类最多 30 档
+      6. DB 不可用 / 无匹配产品 → fallback 到 _POWER_TIERS_FALLBACK（按 standard 过滤）
 
-    返回格式同 _POWER_TIERS_FALLBACK：
-      [{"power_kw": 7.0, "speed": "slow", "label": "7kW 交流慢充"}, ...]
+    缓存按 standard 分桶（key=standard 或 "all"），TTL 5 分钟。
+    standard=None 表示不过滤（全量）；install 链路入口保证传入非空 canonical 值。
+
+    返回格式：
+      [{"power_kw": 7.0, "speed": "slow", "label": "7kW 交流慢充", "standard": "国标"}, ...]
     """
     global _db_tiers_cache, _db_tiers_cache_at
+    cache_key = standard or "all"
+    std_label = standard or "国标"
 
- # TTL 命中
-    if _db_tiers_cache and (time.monotonic() - _db_tiers_cache_at) < _DB_TIERS_TTL:
-        return _db_tiers_cache
+    def _fallback() -> list[dict[str, Any]]:
+        if standard:
+            return [t for t in _POWER_TIERS_FALLBACK if t.get("standard") == standard]
+        return list(_POWER_TIERS_FALLBACK)
+
+    cached = _db_tiers_cache.get(cache_key)
+    if cached and (time.monotonic() - _db_tiers_cache_at.get(cache_key, 0.0)) < _DB_TIERS_TTL:
+        return cached
 
     try:
-        from sqlalchemy import text
-        from app.core.database import AsyncSessionLocal
-
         async with AsyncSessionLocal() as s:
-            r = await s.execute(text("""
-                SELECT sku, name, category FROM biz_product WHERE status = 1
-            """))
-            products = r.fetchall()
+            products = (await s.scalars(
+                select(Product).where(Product.status == 1)
+            )).all()
+
+        # 按标准过滤（权威来源：product.extract_standard，与 sku_matcher 一致）
+        if standard:
+            products = [
+                p for p in products
+                if extract_standard(list(p.specs), p.name) == standard
+            ]
 
         if not products:
-            _db_tiers_cache = _POWER_TIERS_FALLBACK
-            _db_tiers_cache_at = time.monotonic()
-            return _db_tiers_cache
+            fb = _fallback()
+            _db_tiers_cache[cache_key] = fb
+            _db_tiers_cache_at[cache_key] = time.monotonic()
+            return fb
 
  # 按 category 分组提取功率
         slow_kws: set[float] = set()   # AC 交流桩 → slow
         fast_kws: set[float] = set()   # DC 直流桩 / 超充桩 → fast
 
-        for sku, name, cat in products:
-            text_full = f"{sku} {name}"
+        for p in products:
+            text_full = f"{p.sku} {p.name}"
+            cat = p.category or ""
  # ★ 修复 regex：原来 (?:\d|$) 要求 K 后是数字或 EOF，
  # 但真实 SKU 是 22K-W（K 后是 -），导致 11/22/3.5/9.6kW 全部漏掉
  # 改用 (?![A-Za-z]) — K 后面只要不是英文字母就算成功
@@ -164,39 +189,35 @@ async def load_power_tiers_from_db() -> list[dict[str, Any]]:
  # 严格使用产品目录中提取的真实功率值，禁止编造！
         slow_tiers = sorted(
             ({"power_kw": k, "speed": "slow",
-              "label": f"{k:g}kW 交流慢充"}
+              "label": f"{k:g}kW 交流慢充", "standard": std_label}
              for k in slow_kws),
             key=lambda d: d["power_kw"],
         )
         fast_tiers = sorted(
             ({"power_kw": k, "speed": "fast",
-              "label": f"{k:g}kW 直流快充"}
+              "label": f"{k:g}kW 直流快充", "standard": std_label}
              for k in fast_kws),
             key=lambda d: d["power_kw"],
         )
 
  # ★ 限制每类最多档位（工程上足够覆盖方案对比，但不能太少漏掉主流功率）
- # 之前 [:8] 导致 240kW 以上直流桩和全部超充桩被截掉 — 现在放宽到 30 档
- # 产品目录真实数量：慢充 5 档 + 直流桩 15 档 + 超充桩 12 档 = 32 档
         slow_tiers = slow_tiers[:30]
         fast_tiers = fast_tiers[:30]
 
-        if not slow_tiers and not fast_tiers:
-            _db_tiers_cache = _POWER_TIERS_FALLBACK
-        else:
-            _db_tiers_cache = fast_tiers + slow_tiers
-
-        _db_tiers_cache_at = time.monotonic()
-        return _db_tiers_cache
+        result = fast_tiers + slow_tiers if (slow_tiers or fast_tiers) else _fallback()
+        _db_tiers_cache[cache_key] = result
+        _db_tiers_cache_at[cache_key] = time.monotonic()
+        return result
 
     except Exception as _e:
- # DB 任何异常（连接 / 查询 / 表不存在）→ fallback
+ # DB 任何异常（连接 / 查询 / 表不存在）→ fallback（按 standard 过滤）
         import traceback as _tb
         print(f"[load_power_tiers_from_db] EXCEPTION: {type(_e).__name__}: {_e}")
         _tb.print_exc()
-        _db_tiers_cache = _POWER_TIERS_FALLBACK
-        _db_tiers_cache_at = time.monotonic()
-        return _db_tiers_cache
+        fb = _fallback()
+        _db_tiers_cache[cache_key] = fb
+        _db_tiers_cache_at[cache_key] = time.monotonic()
+        return fb
 
 # ── 向后兼容别名（generate_variant_plans 里原来用 _POWER_TIERS）──
 async def _get_power_tiers() -> list[dict[str, Any]]:
@@ -316,6 +337,7 @@ async def generate_variant_plans(
     preferred_speeds: list[str] | None = None,
     max_variants: int = 10,
     query: str | None = None,        # ★ 用户原始 query，用于意图检测
+    standard: str | None = None,     # ★ 执行标准（国标/欧标/美标），None→不过滤；install 入口保证非空
 ) -> dict[str, Any]:
     """生成多套小区充电桩配置对比方案。
       - query 参数：检测用户意图（是否要同时装交流+直流）
@@ -331,11 +353,22 @@ async def generate_variant_plans(
 
  # ★ 提取用户 query 里显式指定的桩功率 —— **最高优先级，必须严格使用**
     user_powers = extract_user_specified_powers(query or "") if query else []
- # ★ 从 DB 动态加载在售产品的代表性功率档位（缓存 5min）
-    db_tiers = await load_power_tiers_from_db()
+ # ★ 从 DB 动态加载在售产品的代表性功率档位（按 standard 合规过滤，缓存 5min）
+    db_tiers = await load_power_tiers_from_db(standard)
  # 优先级链：用户显式指定 > DB 在售产品池 > fallback 硬编码
     active_tiers = user_powers if user_powers else db_tiers
     _user_powers_flag = bool(user_powers)  # 标记：用户已指定 → 输出里加"按用户指定功率"提示
+
+ # ★ 合规校验：用户显式指定的功率若在指定标准下无在售产品 → 记录冲突（不编造、不静默忽略）
+    compliance_conflicts: list[str] = []
+    _std_label = standard or "国标"
+    if standard and user_powers:
+        _std_power_set = {round(t["power_kw"], 1) for t in db_tiers}
+        for up in user_powers:
+            if round(up["power_kw"], 1) not in _std_power_set:
+                compliance_conflicts.append(
+                    f"用户指定 {up['power_kw']:g}kW 在【{_std_label}】下无在售产品，方案已按标准档位池生成，请确认选型"
+                )
 
  # 2) 先算一次容量（用户指定了就用用户的，否则用 120kW 做基准）
     _sample_kw = (user_powers[0]["power_kw"] if user_powers else 120)
@@ -736,6 +769,13 @@ async def generate_variant_plans(
  # ★ 标记是否严格按用户指定功率生成
             "user_specified_powers": user_powers,
             "strict_user_powers": _user_powers_flag,
+ # ★ 本方案执行标准 + 合规校验结果
+            "standard": _std_label,
+            "compliance": {
+                "standard": _std_label,
+                "verified": True,
+                "conflicts": compliance_conflicts,
+            },
         },
         "variants": [asdict(v) for v in valid],
         "recommended": recommended_label,

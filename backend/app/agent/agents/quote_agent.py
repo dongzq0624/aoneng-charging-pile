@@ -38,6 +38,26 @@ class QuoteAgent(SubAgent):
         sku_list = state.get("sku_list") or []
         slots = dict(state.get("slots") or {})
 
+        # ── 0. 标准类型需求识别（规则 2/3/4/6）──
+        #    默认国标；仅当用户明确、直接提出欧标/美标需求时才切换；歧义/咨询/否定回落国标。
+        #    ★ 全链路一致：若上游 install 阶段已识别非国标标准（slots._standard），
+        #      而当前 query 未明确指定标准，则沿用上游标准，避免选方案报价时被重置回国标。
+        from app.agent.services.standard_detector import detect_standard_requirement
+        _detected_std = detect_standard_requirement(query)
+        _existing_std = slots.get("_standard")
+        if _detected_std in ("欧标", "美标"):
+            slots["_standard"] = _detected_std
+            slots["_standard_note"] = f"已按您指定的【{_detected_std}】匹配产品。"
+        elif _detected_std == "国标":
+            slots["_standard"] = "国标"
+            slots["_standard_note"] = "已按【国标】匹配产品。"
+        elif _existing_std in ("欧标", "美标"):
+            slots["_standard"] = _existing_std
+            slots["_standard_note"] = f"沿用方案阶段指定的【{_existing_std}】匹配产品。"
+        else:
+            slots["_standard"] = "国标"
+            slots["_standard_note"] = "未明确指定标准类型，已默认按【国标】匹配产品（如需欧标/美标请明确说明）。"
+
         # ── 1. 显式 SKU 快速路径（Round 2 用户直接给 SKU）──
         if not selected_skus:
             explicit = self._extract_explicit_skus(query)
@@ -211,7 +231,7 @@ class QuoteAgent(SubAgent):
             items = [{"sku": f"{kw_int}kW {cat_label}桩", "category_hint": cat, "qty": qty}]
             try:
                 matched, recs = await asyncio.wait_for(
-                    match_products_with_recommend(items), timeout=15,
+                    match_products_with_recommend(items, standard=slots.get("_standard", "国标")), timeout=15,
                 )
             except Exception as exc:
                 logger.warning("[quote] auto_quote kw={} 匹配失败: {}", kw_int, exc)
@@ -257,8 +277,9 @@ class QuoteAgent(SubAgent):
 
         # 若报价单生成成功，answer 里标注"自动匹配推荐款"
         if result.get("artifact", {}).get("type") == "quote_card":
+            _note = auto_slots.get("_standard_note", "")
             result["answer"] = (
-                f"已自动为您匹配到每类的推荐款产品：{auto_slots.get('_auto_quote_summary')}，"
+                f"{_note}已自动为您匹配到每类的推荐款产品：{auto_slots.get('_auto_quote_summary')}，"
                 f"报价单已生成。"
             )
             # 不单独推 trace，保持 clean
@@ -310,7 +331,7 @@ class QuoteAgent(SubAgent):
             }]
             try:
                 matched, recs = await asyncio.wait_for(
-                    match_products_with_recommend(items), timeout=15,
+                    match_products_with_recommend(items, standard=slots.get("_standard", "国标")), timeout=15,
                 )
             except Exception as exc:
                 logger.warning("[quote] 多组匹配 kw={} 失败: {}", kw_int, exc)
@@ -344,7 +365,7 @@ class QuoteAgent(SubAgent):
             detail_lines.append(
                 f"  • **{kw_int}kW {cat_zh} × {qty} 台**：\n"
                 + "\n".join(
-                    f"      `{s['sku']}` — {s.get('name','')}（¥{(s.get('price_cents',0)/100):,.0f}）"
+                    f"      `{s['sku']}` — {s.get('name','')}【{s.get('standard','国标')}】（¥{(s.get('price_cents',0)/100):,.0f}）"
                     for s in all_skus
                 )
             )
@@ -359,6 +380,7 @@ class QuoteAgent(SubAgent):
             "recommendations": all_groups,
             "preserved_slots": {"customer_name": slots.get("customer_name")},
             "detail_text": (
+                f"⚙️ {slots.get('_standard_note', '')}\n\n"
                 f"📋 **满足条件的产品清单**（{len(all_groups)} 组）：\n\n"
                 + "\n\n".join(detail_lines)
                 + "\n\n✅ 请在每组中勾选型号，然后点击「确认生成报价单」。"
@@ -405,12 +427,13 @@ class QuoteAgent(SubAgent):
                     "qty": n,
                 }]
                 matched, recs = await asyncio.wait_for(
-                    match_products_with_recommend(items), timeout=15,
+                    match_products_with_recommend(items, standard=slots.get("_standard", "国标")), timeout=15,
                 )
                 # ★ power_category 匹配全部进 recs，fallback 只在 recs 也为空时才触发
                 if not matched and not recs:
                     matched, recs = await match_products_with_recommend(
-                        [{"category_hint": cat, "sku": cat_label}]
+                        [{"category_hint": cat, "sku": cat_label}],
+                        standard=slots.get("_standard", "国标"),
                     )
 
                 # ★ sku_matcher recs 嵌套结构 → 展平
@@ -464,11 +487,12 @@ class QuoteAgent(SubAgent):
                 "recommendations": groups,
                 "preserved_slots": {"customer_name": slots.get("customer_name")},
                 "detail_text": (
+                    f"⚙️ {slots.get('_standard_note', '')}\n\n"
                     f"📋 **可匹配产品清单**（{len(groups)} 组）：\n\n"
                     + "\n\n".join(
                         f"**{g['parsed']['category']} · {g['parsed']['kw']}kW · 建议 {g['parsed']['qty']} 台**：\n"
                         + "\n".join(
-                            f"  • `{s['sku']}` — {s.get('name','')}（¥{(s.get('price_cents',0)/100):,.0f}）"
+                            f"  • `{s['sku']}` — {s.get('name','')}【{s.get('standard','国标')}】（¥{(s.get('price_cents',0)/100):,.0f}）"
                             for s in g["recommendations"]
                         )
                         for g in groups
@@ -516,10 +540,22 @@ class QuoteAgent(SubAgent):
 
         sku_codes = [s["sku"] for s in selected_skus if s.get("sku")]
         sku_price_map: dict[str, dict] = {}
+        sku_std_map: dict[str, str] = {}  # 显式 SKU 路径：标注每个型号的真实执行标准（规则 5）
         async with AsyncSessionLocal() as db:
             rows = (await db.scalars(
                 select(Product).where(Product.sku.in_(sku_codes), Product.status == 1),
             )).all()
+            if rows:
+                from app.models.db.product import ProductSpec, extract_standard
+                pids = [p.id for p in rows]
+                spec_rows = (await db.scalars(
+                    select(ProductSpec).where(ProductSpec.product_id.in_(pids))
+                )).all()
+                by_pid: dict[int, list] = {}
+                for sp in spec_rows:
+                    by_pid.setdefault(sp.product_id, []).append(sp)
+                for p in rows:
+                    sku_std_map[p.sku] = extract_standard(by_pid.get(p.id, []), p.name or "")
             for p in rows:
                 sku_price_map[p.sku] = {
                     "sku": p.sku,
@@ -612,8 +648,15 @@ class QuoteAgent(SubAgent):
             "",
             "📦 **产品明细**：",
         ]
+        _stds_in_quote: list[str] = []
         for d in skus_detail:
-            detail_lines.append(f"  • {d['sku']} × {d['qty']} 台")
+            _std = sku_std_map.get(d["sku"], "国标")
+            if _std not in _stds_in_quote:
+                _stds_in_quote.append(_std)
+            detail_lines.append(f"  • {d['sku']}【{_std}】 × {d['qty']} 台")
+        if _stds_in_quote:
+            detail_lines.insert(4, "")
+            detail_lines.insert(4, f"⚙️ 所选型号执行标准：{'、'.join(_stds_in_quote)}")
         if pdf_path:
             detail_lines.append("")
             detail_lines.append(f"📄 PDF 已生成")
@@ -663,6 +706,7 @@ class QuoteAgent(SubAgent):
                 **s,
                 "unit": "台",       # 充电桩业务单位固定"台"（图示格式）
                 "remark": "",       # 图示格式留空
+                "standard": sku_std_map.get(s.get("sku", ""), "国标"),
             })
 
         quote_view = {

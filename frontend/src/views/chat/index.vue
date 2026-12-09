@@ -203,6 +203,21 @@
                     </div>
                   </template>
                   <template v-else-if="art.type === 'capacity_report'">
+                    <!-- ★ 执行标准（合规约束）+ 冲突警示 -->
+                    <div class="cap-standard-bar">
+                      <span class="cap-standard-label">执行标准</span>
+                      <el-tag size="small" type="warning" effect="plain">{{ art.standard || '国标' }}</el-tag>
+                      <el-alert
+                        v-if="art.compliance?.conflicts?.length"
+                        type="warning"
+                        :closable="false"
+                        show-icon
+                        class="cap-compliance-alert"
+                        title="合规提示"
+                      >
+                        <div v-for="(c, ci) in art.compliance.conflicts" :key="ci">{{ c }}</div>
+                      </el-alert>
+                    </div>
                     <!-- ★ 用 MarkdownContent 正确渲染后端返回的 Markdown 计算过程 -->
                     <MarkdownContent v-if="art.detail_text" :content="art.detail_text" />
                     <pre v-else class="artifact-json">{{ JSON.stringify(art, null, 2) }}</pre>
@@ -384,7 +399,7 @@
             <thead>
               <tr>
                 <th class="col-idx">#</th>
-                <th class="col-name">设备名称</th>
+                <th class="col-name">产品名称</th>
                 <th class="col-sku">产品型号</th>
                 <th class="col-unit">单位</th>
                 <th class="col-qty">数量</th>
@@ -527,8 +542,8 @@ const quickQuestions: Array<{ text: string; icon: any; iconBg: string }> = [
   { text: '小区 40 个车位、1250kVA 独立变压器，生成多套配置方案对比', icon: DataLine, iconBg: '#dcfce7' },
   { text: '商场里 10000kVA 变压器，固定负荷 5000kW，可以装多少台120kW直流桩，给我报个价', icon: DataAnalysis, iconBg: '#dbeafe' },
   { text: '我们园区有 80 个车位，变压器 2000kVA，想同时装交流和直流桩，帮我规划方案、报价格', icon: Tickets, iconBg: '#e0e7ff' },
-  { text: '商场里 10000kVA 变压器，固定负荷 5000kW，可以同时装多少台120kW和360kW直流桩，给我报个价', icon: Promotion, iconBg: '#ffedd5' },
-  { text: '商场里 10000kVA 变压器，固定负荷 5000kW，车位总数为50个，可以同时装多少台120kW和360kW直流桩，给个规划方案', icon: EditPen, iconBg: '#fef3c7' },
+  { text: '商场里 10000kVA 变压器，固定负荷 5000kW，可以同时装多少台120kW和480kW直流桩，给我报个价', icon: Promotion, iconBg: '#ffedd5' },
+  { text: '商场里 10000kVA 变压器，固定负荷 5000kW，车位总数为50个，可以同时装多少台120kW和480kW直流桩，给个规划方案', icon: EditPen, iconBg: '#fef3c7' },
 ]
 
 const activeSession = computed(() => sessions.value.find((s) => s.id === activeId.value) || null)
@@ -1678,6 +1693,13 @@ html.dark .artifact-card { background: linear-gradient(135deg, #1e293b 0%, #0f17
   background: transparent;
   padding: 2px 0 0;
 }
+
+/* ===== 容量评估：执行标准栏 + 合规冲突警示（capacity_report）===== */
+.cap-standard-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; padding: 8px 10px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; }
+html.dark .cap-standard-bar { background: rgba(245,158,11,.12); border-color: #92400e; }
+.cap-standard-label { font-size: 12px; font-weight: 700; color: #92400e; }
+html.dark .cap-standard-label { color: #fcd34d; }
+.cap-compliance-alert { width: 100%; margin-top: 4px; }
 
 /* ===== 容量评估多方案选择卡片（capacity_report）===== */
 .variant-picker { margin-top: 14px; padding-top: 12px; border-top: 1px dashed #cbd5e1; }

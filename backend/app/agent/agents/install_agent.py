@@ -16,6 +16,7 @@ from typing import Any
 
 from app.agent.agents import SubAgent
 from app.agent.state import AgentState
+from app.agent.services.standard_detector import detect_standard_requirement
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -63,6 +64,10 @@ class InstallAgent(SubAgent):
         query = state.get("query", "")
         slots = dict(state.get("slots") or {})
 
+        # ★ 识别执行标准（默认国标，用户明确指定欧标/美标才切换）—— 贯穿方案生成全链路
+        standard = detect_standard_requirement(query) or "国标"
+        slots["_standard"] = standard
+
         # ── 0. Round 2 快速路径：已有容量报告 + 用户已选 SKU → 跳过 ──
         existing_report = state.get("capacity_report")
         existing_skus = state.get("selected_skus") or []
@@ -87,7 +92,7 @@ class InstallAgent(SubAgent):
             #   不再依赖 intent="variant_plans"（已合并进 install_then_quote）
             if slots.get("parking_spots", 0) > 1 and slots.get("transformer_kva"):
                 # 多方案
-                _out = await asyncio.wait_for(self._run_variant_planner(query, slots), timeout=20)
+                _out = await asyncio.wait_for(self._run_variant_planner(query, slots, standard), timeout=20)
                 report = _out if isinstance(_out, dict) else {"plans": _out}
                 calc_mode = "variant_planner"
             else:
@@ -142,6 +147,11 @@ class InstallAgent(SubAgent):
         else:
             n_max_by_category = {}
 
+        # ★ 提取标准合规信息（variant_planner 在 summary 里写了 standard/compliance）
+        report_standard = (summary or {}).get("standard") or slots.get("_standard") or "国标"
+        report_compliance = (summary or {}).get("compliance") or {
+            "standard": report_standard, "verified": True, "conflicts": [],
+        }
         capacity_report: dict[str, Any] = {
             "mode": calc_mode,
             "transformer_kva": slots.get("transformer_kva"),
@@ -150,6 +160,8 @@ class InstallAgent(SubAgent):
             "n_max": n_max,
             "n_max_by_category": n_max_by_category,
             "capacity_ok": capacity_ok,
+            "standard": report_standard,            # ★ 本方案执行标准
+            "compliance": report_compliance,        # ★ 合规校验结果
             "summary": summary if calc_mode == "variant_planner" else None,
             "variants": variants_list if calc_mode == "variant_planner" else None,
             "recommended": (report.get("recommended") or "") if calc_mode == "variant_planner" else None,
@@ -225,6 +237,8 @@ class InstallAgent(SubAgent):
             "n_max": n_max,
             "n_max_by_category": n_max_by_category,
             "capacity_ok": capacity_ok,
+            "standard": capacity_report.get("standard"),        # ★ 执行标准（前端展示）
+            "compliance": capacity_report.get("compliance"),    # ★ 合规校验（前端展示冲突）
             "plans": capacity_report.get("plans"),
             "detail_text": detail_text,  # ★ 人类可读 Markdown 计算过程
         }
@@ -298,6 +312,16 @@ class InstallAgent(SubAgent):
         tt_label = _DEVICE_TYPE_LABELS.get(transformer_type, "变压器")
 
         lines: list[str] = []
+        # ★ 执行标准（合规约束，默认国标）
+        _std = summary.get("standard") or "国标"
+        lines.append(f"## 执行标准：{_std}")
+        lines.append("")
+        _compliance = summary.get("compliance") or {}
+        if _compliance.get("conflicts"):
+            lines.append("> ⚠️ **合规提示**：以下用户指定项与【" + _std + "】在售产品不匹配，方案已按标准档位池生成：")
+            for c in _compliance["conflicts"]:
+                lines.append(f"> - {c}")
+            lines.append("")
         # ── 1. 配置前提 ──
         lines.append("## 📐 配置前提")
         lines.append("")
@@ -502,7 +526,7 @@ class InstallAgent(SubAgent):
         return await evaluate_capacity(params)
 
     # ── 多方案生成 ───────────────────────────────────────
-    async def _run_variant_planner(self, query: str, slots: dict) -> dict[str, Any]:
+    async def _run_variant_planner(self, query: str, slots: dict, standard: str | None = None) -> dict[str, Any]:
         from app.services.variant_planner import generate_variant_plans
         # ★ 修复：generate_variant_plans 的签名是 (parking_spots, transformer_kva, ...)，
         #   不能直接传 (query, slots)，需按命名参数展开 slots。
@@ -513,5 +537,6 @@ class InstallAgent(SubAgent):
             scenario=slots.get("scenario", "residential"),
             Pother=slots.get("Pother"),
             query=query,
+            standard=standard or slots.get("_standard"),   # ★ 透传执行标准（合规过滤档位池）
         )
         return result

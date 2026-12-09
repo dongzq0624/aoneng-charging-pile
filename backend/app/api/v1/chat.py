@@ -301,8 +301,13 @@ async def stream_chat(
                 return None
             persisted = True
             answer = "".join(answer_parts).strip()
-            if not answer:
+            # 只要有文字回复或结构化产物(artifacts)就持久化 assistant 消息。
+            # install_agent 的 variant_planner 等模式只产出 artifact、answer 为空，
+            # 若因 answer 为空而跳过持久化，用户已看到的方案卡片会在切会话/刷新后丢失。
+            if not answer and not artifacts:
                 return None
+            if not answer:
+                answer = "已为您生成配置方案，请查看下方卡片。"
             async with AsyncSessionLocal() as session_db:
                 async with session_db.begin():
                     owned = await session_db.scalar(
