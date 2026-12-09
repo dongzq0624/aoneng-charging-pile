@@ -294,42 +294,7 @@
           </div>
         </div>
       </el-scrollbar>
-      <div v-else class="chat-empty" v-loading="sessionsLoading">
-        <template v-if="!sessionsLoading">
-          <!-- 炫酷 AI 欢迎页 -->
-          <div class="welcome-hero">
-            <div class="welcome-blob blob-1" />
-            <div class="welcome-blob blob-2" />
-            <div class="welcome-blob blob-3" />
-            <div class="welcome-content">
-              <div class="welcome-mascot">
-                <div class="mascot-ring ring-1" />
-                <div class="mascot-ring ring-2" />
-                <div class="mascot-core">
-                  <el-icon :size="32"><Cpu /></el-icon>
-                </div>
-              </div>
-              <div class="welcome-title">
-                <span class="gradient-text">你好，我是奥能 AI 助手</span>
-              </div>
-              <div class="welcome-sub">我可以帮你做这些事 👇</div>
-              <div class="suggest-grid">
-                <div
-                  v-for="s in suggestions"
-                  :key="s.text"
-                  class="suggest-card"
-                  @click="fillInput(s.text)"
-                >
-                  <el-icon :size="18" class="suggest-icon" :style="{ color: s.color }">
-                    <component :is="s.icon" />
-                  </el-icon>
-                  <div class="suggest-text">{{ s.text }}</div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </template>
-      </div>
+       
 
       <div v-if="activeSession" class="input-area">
         <el-input
@@ -554,14 +519,6 @@ const filteredSessions = computed(() => {
 const messages = ref<Msg[]>([])
 const input = ref('')
 const inputPlaceholder = '请输入问题，AI 会自动识别意图并路由到对应能力'
-
-/** 欢迎页建议问题 — 点击自动填入输入框（无 activeSession 时会先自动新建会话） */
-const suggestions = [
-  { text: '交流桩常见故障有哪些？', icon: QuestionFilled, color: '#2563eb' },
-  { text: '帮我生成一份 60kW 直流桩报价方案', icon: ShoppingCart, color: '#1e40af' },
-  { text: '充电桩安装需要什么条件？', icon: Tickets, color: '#7c3aed' },
-  { text: '对比一下 60kW 和 120kW 直流桩的参数', icon: DataAnalysis, color: '#f59e0b' }
-]
 
 function fillInput(text: string) {
   // 无 activeSession 时先自动创建，再发送

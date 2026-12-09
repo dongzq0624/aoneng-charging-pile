@@ -88,9 +88,14 @@ class InstallAgent(SubAgent):
         calc_mode: str
 
         try:
-            # ★ variant_planner 触发条件：槽位有多个车位（parking_spots > 1）→ 多方案
-            #   不再依赖 intent="variant_plans"（已合并进 install_then_quote）
-            if slots.get("parking_spots", 0) > 1 and slots.get("transformer_kva"):
+            from app.agent.services.slot_parser import extract_install_devices
+            # ★ 识别用户是否显式要求同时装多种型号（如"同时装120kW和480kW"）
+            #   ≥2 个不同功率 → 必须走多型号混合规划，single_device 只能算单一型号，会丢失用户要求
+            multi_model_requested = len(extract_install_devices(query)) >= 2
+            # ★ variant_planner 触发条件：
+            #   1) 槽位有多个车位（parking_spots > 1）→ 多方案
+            #   2) 用户显式指定 ≥2 种型号 → 多型号混合方案（即使未提车位，也按容量分层）
+            if (slots.get("parking_spots", 0) > 1 or multi_model_requested) and slots.get("transformer_kva"):
                 # 多方案
                 _out = await asyncio.wait_for(self._run_variant_planner(query, slots, standard), timeout=20)
                 report = _out if isinstance(_out, dict) else {"plans": _out}
@@ -311,6 +316,11 @@ class InstallAgent(SubAgent):
         scenario_label = _SCENARIO_LABELS.get(scenario, scenario)
         tt_label = _DEVICE_TYPE_LABELS.get(transformer_type, "变压器")
 
+        # ★ 多型号 + 无车位场景：方案按容量利用率分层，车位覆盖率无意义，展示需降级
+        _usp = summary.get("user_specified_powers") or []
+        is_multi_model = bool(summary.get("strict_user_powers")) and len(_usp) >= 2
+        no_spots = not parking_spots
+
         lines: list[str] = []
         # ★ 执行标准（合规约束，默认国标）
         _std = summary.get("standard") or "国标"
@@ -326,7 +336,10 @@ class InstallAgent(SubAgent):
         lines.append("## 📐 配置前提")
         lines.append("")
         lines.append(f"- **变压器**：{transformer_kva} kVA（{tt_label}）")
-        lines.append(f"- **车位数量**：{parking_spots} 个")
+        if is_multi_model and no_spots:
+            lines.append("- **车位数量**：未指定（方案按变压器容量利用率分层，不受车位约束）")
+        else:
+            lines.append(f"- **车位数量**：{parking_spots} 个")
         lines.append(f"- **应用场景**：{scenario_label}")
         lines.append("")
 
@@ -364,9 +377,18 @@ class InstallAgent(SubAgent):
             cov = v.get("spots_coverage", 0)
             util = v.get("utilization_pct", 0)
             scene = v.get("suitable_scene", "")
+            # 混合方案展示完整型号组合（120kW×7 + 480kW×8），而非只显最大档位
+            if v.get("speed") == "mixed" and v.get("mixed_tiers"):
+                gear = " + ".join(
+                    f"{mt.get('power_kw', 0):g}kW×{mt.get('quantity', 0)}"
+                    for mt in v["mixed_tiers"]
+                )
+            else:
+                gear = f"{kw:g}kW {speed_tag}"
+            cov_cell = "—" if (is_multi_model and no_spots) else f"{cov:.0f}%"
             lines.append(
-                f"| {i+1} | **{label}** | {kw:g}kW {speed_tag} | {qty}台 | "
-                f"{cov:.0f}% | {util:.0f}% | {scene} |"
+                f"| {i+1} | **{label}** | {gear} | {qty}台 | "
+                f"{cov_cell} | {util:.0f}% | {scene} |"
             )
         lines.append("")
 
@@ -391,7 +413,10 @@ class InstallAgent(SubAgent):
 
             lines.append(f"- 类型：{speed_tag}")
             lines.append(f"- 数量：{qty} 台")
-            lines.append(f"- 车位覆盖率：**{cov:.0f}%**（{v.get('spots', 0)} 个车位中覆盖 {qty} 台）")
+            if is_multi_model and no_spots:
+                lines.append("- 车位覆盖率：—（未指定车位，按容量利用率分层）")
+            else:
+                lines.append(f"- 车位覆盖率：**{cov:.0f}%**（{v.get('spots', 0)} 个车位中覆盖 {qty} 台）")
             lines.append(f"- 容量利用率：**{util:.0f}%**")
             lines.append(f"- 容量状态：{v.get('fits_msg', '')}")
             lines.append("")

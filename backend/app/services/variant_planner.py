@@ -328,6 +328,160 @@ class PlanVariant:
     mixed_tiers: list[dict[str, Any]] | None = None
  # 每项: {"power_kw": 7, "speed": "slow", "quantity": 60, "label": "7kW 交流慢充"}
 
+
+def _generate_multi_model_mixed_plans(
+    user_powers: list[dict],
+    p_limit: float,
+    scenario: str,
+    parking_spots: int,
+    label_start: int,
+) -> tuple[list[PlanVariant], int]:
+    """用户显式指定 ≥2 种型号时，生成覆盖不同利用率段的混合方案。
+
+    严格遵循用户要求：每套方案都必须包含用户指定的**全部型号**（每型 ≥1 台），
+    不输出任何单型号方案。按容量利用率分成高/中/低三档，让用户在"激进用满
+    变压器"与"保守留裕量"之间选择。
+
+    容量约束：Σ(N_i × P_i × Kx_i) ≤ P_limit；车位约束（若给定）：Σ N_i ≤ parking_spots。
+    所有指标均由同一容量公式推导，可追溯（不编造、不硬编码）。
+
+    返回 (variants, next_label_idx)。无可行方案时返回 ([], label_start)。
+    """
+    # 按功率去重，保持用户指定顺序
+    seen: set[float] = set()
+    tiers: list[dict] = []
+    for t in user_powers:
+        key = round(float(t["power_kw"]), 1)
+        if key in seen:
+            continue
+        seen.add(key)
+        tiers.append(t)
+    if len(tiers) < 2 or p_limit <= 0:
+        return [], label_start
+
+    # 每档单位容量消耗 = P × Kx
+    tier_cost: list[tuple[dict, float, float]] = []  # (tier, cost_per_unit, kx)
+    for t in tiers:
+        spd = t.get("speed", "fast")
+        kx = KX_TABLE.get((scenario, spd), 0.40 if spd == "fast" else 0.33)
+        tier_cost.append((t, float(t["power_kw"]) * kx, kx))
+
+    n = len(tier_cost)
+    base_cost = sum(c for _, c, _ in tier_cost)
+    spots_budget = parking_spots if parking_spots and parking_spots > 0 else None
+    # 可行性：每档至少 1 台
+    if base_cost > p_limit + 1e-6:
+        return [], label_start
+    if spots_budget is not None and spots_budget < n:
+        return [], label_start
+
+    def _allocate(target_util: float, priority: str) -> list[int]:
+        """在 target_util 容量预算下分配台数，每档先给 1 台。
+
+        priority: high_power（贪心填高功率档，激进）/ low_power（贪心填低功率档，
+                  高覆盖）/ balanced（循环均分，均衡）。
+        """
+        alloc = [1] * n
+        target_cost = p_limit * target_util
+        rem_cost = target_cost - base_cost
+        if rem_cost <= 1e-6:
+            return alloc
+        rem_spots = (spots_budget - n) if spots_budget is not None else None
+        if priority == "high_power":
+            order = sorted(range(n), key=lambda i: tier_cost[i][1], reverse=True)
+            round_robin = False
+        elif priority == "low_power":
+            order = sorted(range(n), key=lambda i: tier_cost[i][1])
+            round_robin = False
+        else:  # balanced
+            order = list(range(n))
+            round_robin = True
+        guard = 0
+        while rem_cost > 1e-6 and guard < 100000:
+            guard += 1
+            progressed = False
+            for i in order:
+                cost = tier_cost[i][1]
+                if cost > rem_cost + 1e-6:
+                    continue
+                if rem_spots is not None and rem_spots <= 0:
+                    return alloc
+                alloc[i] += 1
+                rem_cost -= cost
+                if rem_spots is not None:
+                    rem_spots -= 1
+                progressed = True
+                if not round_robin:
+                    break  # 贪心：本轮只加 1 台，下轮重新评估
+            if not progressed:
+                break
+        return alloc
+
+    # 三档：利用率目标 × 分配策略 → 覆盖不同利用率段
+    plan_specs = [
+        (0.92, "high_power", "激进·高利用率", "用满变压器容量，快充体验优先，负载率高"),
+        (0.76, "balanced", "均衡·中利用率", "容量与台数均衡，预留一定裕量"),
+        (0.58, "low_power", "保守·高覆盖", "优先装更多台数，负载率低、扩容裕量大"),
+    ]
+
+    variants: list[PlanVariant] = []
+    label_idx = label_start
+    seen_allocs: set[tuple] = set()
+    for target_util, priority, tag, tradeoff_extra in plan_specs:
+        alloc = _allocate(target_util, priority)
+        alloc_key = tuple(alloc)
+        if alloc_key in seen_allocs:
+            continue
+        seen_allocs.add(alloc_key)
+        p_charge = sum(alloc[i] * tier_cost[i][1] for i in range(n))
+        if p_charge > p_limit + 1e-6:
+            continue  # 安全校验：绝不超容
+        total_qty = sum(alloc)
+        utilization = p_charge / p_limit if p_limit > 0 else 0
+        if utilization >= 0.90:
+            fits_msg = f"✅ 高利用率（{utilization:.0%}）"
+        elif utilization >= 0.70:
+            fits_msg = f"✅ 容量中等（{utilization:.0%}）"
+        else:
+            fits_msg = f"✅ 容量充裕（利用率 {utilization:.0%}）"
+        label_idx += 1
+        letter = chr(ord("A") + label_idx - 1)
+        mixed_tiers = []
+        name_parts = []
+        for i, (t, _, _kx) in enumerate(tier_cost):
+            lbl = t.get("label") or f"{t['power_kw']}kW"
+            mixed_tiers.append({
+                "power_kw": t["power_kw"], "speed": t.get("speed", "fast"),
+                "quantity": alloc[i], "label": lbl,
+            })
+            name_parts.append(f"{lbl} × {alloc[i]} 台")
+        max_pw = max(float(t["power_kw"]) for t, _, _ in tier_cost)
+        variants.append(PlanVariant(
+            label=f"方案 {letter}",
+            title=f"[{tag}] " + " + ".join(name_parts),
+            power_kw=max_pw,
+            speed="mixed", quantity=total_qty,
+            n_max=max(p_limit / tier_cost[i][1] for i in range(n)),
+            spots=parking_spots,
+            spots_coverage=round(total_qty / parking_spots * 100, 1) if parking_spots else 0,
+            p_charge_sum_kw=round(p_charge, 1),
+            p_limit_kw=p_limit,
+            utilization_pct=round(utilization * 100, 1),
+            kx=sum(kx for _, _, kx in tier_cost) / n,
+            fits=True,
+            fits_msg=fits_msg,
+            suitable_scene=f"用户指定多型号组合（{tag}）",
+            tradeoff=(
+                f"✅ 严格按用户要求同时装 "
+                f"{'/'.join(str(t['power_kw']) for t, _, _ in tier_cost)}kW 全部型号；"
+                f"{tradeoff_extra}"
+            ),
+            capacity_detail="",
+            mixed_tiers=mixed_tiers,
+        ))
+    return variants, label_idx
+
+
 async def generate_variant_plans(
     parking_spots: int,
     transformer_kva: int,
@@ -358,6 +512,10 @@ async def generate_variant_plans(
  # 优先级链：用户显式指定 > DB 在售产品池 > fallback 硬编码
     active_tiers = user_powers if user_powers else db_tiers
     _user_powers_flag = bool(user_powers)  # 标记：用户已指定 → 输出里加"按用户指定功率"提示
+    # ★ 用户是否要求"同时装多种型号"：显式指定 ≥2 个不同功率档位
+    #   命中后只生成覆盖不同利用率段的混合方案（每套含全部指定型号），不输出单型号方案
+    multi_model_requested = _user_powers_flag and len(user_powers) >= 2
+    parking_spots = int(parking_spots or 0)  # 归一化：None/0 → 0（多型号无车位场景按容量分层）
 
  # ★ 合规校验：用户显式指定的功率若在指定标准下无在售产品 → 记录冲突（不编造、不静默忽略）
     compliance_conflicts: list[str] = []
@@ -477,7 +635,8 @@ async def generate_variant_plans(
  # 4) ★ 混合方案（交流 + 直流同时装）
  # 条件：有明确偏好时（用户想混合）才生成混合方案；无偏好时也生成（覆盖完整维度）
  # 但如果用户明确"只要直流"或"只要交流"，混合方案在下面步骤会被过滤掉
-    if want_mixed or not has_explicit_preference:
+ # ★ multi_model_requested（用户指定了具体多型号）时跳过：用 4b 的严格多型号生成器
+    if (want_mixed or not has_explicit_preference) and not multi_model_requested:
  # ★ 档位选择优先级：
  # 1. 用户显式指定（user_powers 里同时有 fast + slow → 直接用）
  # 2. DB 动态加载（无用户指定 → 用主流档位）
@@ -595,83 +754,14 @@ async def generate_variant_plans(
                     mixed_tiers=mixed_tiers,
                 ))
 
- # 4b) ★ 用户显式指定多档位混合（如"同时装 120kW 和 360kW"）
- # 当 user_powers 里有 ≥2 个不同功率档位时，生成一个组合方案：所有档位都装 ≥1 台，
- # 剩余车位按容量利用率最大化贪心分配（优先装高功率档填满变压器容量）。
-    if _user_powers_flag and len(user_powers) >= 2:
-        up_tiers = list(user_powers)  # 用户指定的全部档位（去重保持顺序）
-        seen = set()
-        dedup = []
-        for t in up_tiers:
-            key = (t["power_kw"], t["speed"])
-            if key not in seen:
-                seen.add(key)
-                dedup.append(t)
-        up_tiers = dedup
-        if len(up_tiers) >= 2:
-            # 每档的容量系数：p_i × kx_i
-            tier_cost = []
-            for t in up_tiers:
-                spd = t["speed"]
-                kx = KX_TABLE.get((scenario, spd), 0.40 if spd == "fast" else 0.33)
-                tier_cost.append((t, t["power_kw"] * kx, kx))
-            # 先给每档 1 台（容量内才可行）
-            base_cost = sum(c for _, c, _ in tier_cost)
-            if base_cost <= p_limit * 1.00:
-                alloc = [1] * len(tier_cost)
-                rem_cap = p_limit - base_cost
-                rem_spots = parking_spots - len(tier_cost)
-                # 贪心：按单位容量消耗降序（高功率档优先）填满剩余车位/容量
-                order = sorted(range(len(tier_cost)), key=lambda i: tier_cost[i][1], reverse=True)
-                while rem_spots > 0:
-                    progressed = False
-                    for i in order:
-                        cost = tier_cost[i][1]
-                        if cost <= rem_cap + 1e-6:
-                            alloc[i] += 1
-                            rem_cap -= cost
-                            rem_spots -= 1
-                            progressed = True
-                            if rem_spots <= 0:
-                                break
-                    if not progressed:
-                        break
-                p_charge = sum(alloc[i] * tier_cost[i][1] for i in range(len(tier_cost)))
-                utilization = p_charge / p_limit if p_limit > 0 else 0
-                total_qty = sum(alloc)
-                # 仅当总装机场数 > 档位数量（即每档都≥1且至少有一档>1）才生成
-                if total_qty > len(tier_cost):
-                    label_idx += 1
-                    letter = chr(ord("A") + label_idx - 1)
-                    mixed_tiers = []
-                    name_parts = []
-                    for i, (t, _, kx) in enumerate(tier_cost):
-                        sub = "直流" if t["speed"] == "fast" else "交流"
-                        mixed_tiers.append({
-                            "power_kw": t["power_kw"], "speed": t["speed"],
-                            "quantity": alloc[i], "label": t["label"],
-                        })
-                        name_parts.append(f"{t['label']} × {alloc[i]} 台")
-                    max_pw = max(t["power_kw"] for t, _, _ in tier_cost)
-                    variants.append(PlanVariant(
-                        label=f"方案 {letter}",
-                        title=" + ".join(name_parts),
-                        power_kw=max_pw,
-                        speed="mixed", quantity=total_qty,
-                        n_max=max(p_limit / tier_cost[i][1] for i in range(len(tier_cost))),
-                        spots=parking_spots,
-                        spots_coverage=round(total_qty / parking_spots * 100, 1) if parking_spots else 0,
-                        p_charge_sum_kw=round(p_charge, 1),
-                        p_limit_kw=p_limit,
-                        utilization_pct=round(utilization * 100, 1),
-                        kx=sum(kx for _, _, kx in tier_cost) / len(tier_cost),
-                        fits=True,
-                        fits_msg="✅ 混合方案（按用户指定档位组合，容量内）",
-                        suitable_scene="用户指定多档位组合（同时装不同功率充电桩）",
-                        tradeoff="✅ 完全按用户要求的档位组合；❌ 档位越多运维越复杂",
-                        capacity_detail="",
-                        mixed_tiers=mixed_tiers,
-                    ))
+ # 4b) ★ 用户显式指定多种型号（如"同时装 120kW 和 480kW"）
+ # 当 user_powers 里有 ≥2 个不同功率档位时，只生成多型号混合方案，
+ # 覆盖高/中/低不同利用率段，每套都包含用户指定的全部型号（每型 ≥1 台）。
+    if multi_model_requested:
+        mm_variants, label_idx = _generate_multi_model_mixed_plans(
+            user_powers, p_limit, scenario, parking_spots, label_idx,
+        )
+        variants.extend(mm_variants)
 
 
  # 规则（无显式偏好时）：
@@ -697,6 +787,18 @@ async def generate_variant_plans(
 
     valid = [v for v in variants if v.fits]
 
+    # ★ 用户要求同时装多种型号 → 严格只保留含全部指定型号的混合方案，剔除单型号方案
+    if multi_model_requested:
+        user_power_set = {round(float(t["power_kw"]), 1) for t in user_powers}
+        valid = [
+            v for v in valid
+            if v.speed == "mixed"
+            and v.mixed_tiers
+            and user_power_set.issubset({round(float(mt["power_kw"]), 1) for mt in v.mixed_tiers})
+        ]
+        # 多型号方案按利用率降序（高利用率在前，直观对比不同利用率段）
+        valid.sort(key=lambda v: v.utilization_pct, reverse=True)
+
     if has_explicit_preference:  # noqa: F841 — 已在前面定义
         # 用户有明确偏好 → 严格过滤
         if user_intent.get("want_mixed") and user_intent.get("want_fast") and user_intent.get("want_slow"):
@@ -720,7 +822,9 @@ async def generate_variant_plans(
  # speed_priority: fast=0, mixed=1, slow=2
         sp = 0 if v.speed == "fast" else (1 if v.speed == "mixed" else 2)
         return (sp, v.power_kw)
-    valid.sort(key=_sort_key)
+ # 多型号场景已按利用率降序排好，这里不再重排（避免打乱高/中/低利用率段对比顺序）
+    if not multi_model_requested:
+        valid.sort(key=_sort_key)
 
  # ★ 分层截断：每类至少保留若干套，避免 fast 淹没 mixed/slow
  # 无显式偏好时 → fast 5 + mixed 2 + slow 1 ≈ 8 套
