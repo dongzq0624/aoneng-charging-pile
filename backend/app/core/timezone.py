@@ -13,14 +13,12 @@
 """
 from __future__ import annotations
 
-import datetime as _dt
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 
 # 东八区：Asia/Shanghai（Python 3.9+ zoneinfo，不依赖 pytz）
 SHANGHAI_TZ = ZoneInfo("Asia/Shanghai")
 CST_OFFSET = timezone(timedelta(hours=8))
-
 
 def now() -> datetime:
     """东八区 aware 的当前时间（替换所有 datetime.now()）。
@@ -29,7 +27,6 @@ def now() -> datetime:
     带 +08:00 的 ISO 8601 格式。
     """
     return datetime.now(SHANGHAI_TZ)
-
 
 def to_shanghai(dt: datetime | None) -> datetime | None:
     """把任意 datetime 安全转换为东八区 aware datetime。
@@ -42,10 +39,9 @@ def to_shanghai(dt: datetime | None) -> datetime | None:
     if dt is None:
         return None
     if dt.tzinfo is None:
-        # naive，默认当作东八区（MySQL +08:00 会话存的就是本地时间）
+ # naive，默认当作东八区（MySQL +08:00 会话存的就是本地时间）
         return dt.replace(tzinfo=SHANGHAI_TZ)
     return dt.astimezone(SHANGHAI_TZ)
-
 
 def format_iso(dt: datetime | None) -> str | None:
     """序列化为标准 ISO 8601 东八区字符串（给前端 JSON 用）。
@@ -56,7 +52,6 @@ def format_iso(dt: datetime | None) -> str | None:
     if converted is None:
         return None
     return converted.isoformat()
-
 
 def format_display(dt: datetime | None, fmt: str = "%Y-%m-%d %H:%M:%S") -> str:
     """人类可读格式（日志、错误消息等）。

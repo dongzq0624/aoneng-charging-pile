@@ -4,7 +4,7 @@ import { useAppStore } from '@/stores/app'
 
 /** 无需登录即可访问的白名单 */
 const WHITE_LIST = ['/login']
-const APP_TITLE = '充电桩 RAG+Agent 智能客服平台'
+const APP_TITLE = '智能客服平台'
 
 /**
  * 全局路由守卫：

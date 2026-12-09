@@ -17,14 +17,12 @@ import json
 import time
 from typing import Optional
 
-from app.core.config import settings
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
 
 CACHE_KEY_PREFIX = "rag:query_rewrite:"
 CACHE_TTL_SECONDS = 24 * 60 * 60  # 24h，改写结果稳定
-
 
 # --------------------------------------------------------------------------- #
 # 硬编码别名（LLM 不可用时降级）
@@ -39,7 +37,6 @@ _ALIAS_GROUPS = (
     ("三相电", "380V", "三相电标准", "工业用电"),
     ("单相电", "220V", "家庭用电", "民用电压"),
 )
-
 
 async def _alias_expansions(query: str) -> list[str]:
     """Deterministic alias expansion without LLM."""
@@ -64,7 +61,6 @@ async def _alias_expansions(query: str) -> list[str]:
                 return variants
     return variants
 
-
 # --------------------------------------------------------------------------- #
 # 缓存读写
 # --------------------------------------------------------------------------- #
@@ -73,7 +69,6 @@ def _cache_key(query: str) -> str:
     raw = (query or "").strip().lower().encode("utf-8")
     digest = hashlib.sha1(raw).hexdigest()[:12]
     return f"{CACHE_KEY_PREFIX}{digest}"
-
 
 async def _cache_get(query: str) -> Optional[list[str]]:
     try:
@@ -89,7 +84,6 @@ async def _cache_get(query: str) -> Optional[list[str]]:
         logger.debug("查询改写缓存读取失败: {}", e)
     return None
 
-
 async def _cache_set(query: str, variants: list[str]) -> None:
     try:
         from app.core.redis import get_redis
@@ -102,7 +96,6 @@ async def _cache_set(query: str, variants: list[str]) -> None:
         )
     except Exception as e:  # noqa: BLE001
         logger.debug("查询改写缓存写入失败: {}", e)
-
 
 # --------------------------------------------------------------------------- #
 # LLM 改写
@@ -119,23 +112,21 @@ _REWRITE_SYSTEM_PROMPT = (
     "但不要添加原始问题中完全没有提到的概念。"
 )
 
-
 async def _llm_rewrite(query: str) -> list[str]:
     """调用 DeepSeek 生成 2-3 个改写，失败抛异常由上层降级。"""
-    from app.llm.client import chat
+    from app.llm.langchain_llm import langchain_chat_with_fallback
 
     messages = [
         {"role": "system", "content": _REWRITE_SYSTEM_PROMPT},
         {"role": "user", "content": f"原始问题：{query}\n改写查询："},
     ]
-    result = await chat(messages)
+    result = await langchain_chat_with_fallback(messages, max_tokens=256)
     variants: list[str] = []
     for line in (result or "").splitlines():
         v = line.strip().strip(".-*·【】[]()（）#").strip()
         if v and v != query and v not in variants and len(v) <= 120:
             variants.append(v)
     return variants[:3]
-
 
 # --------------------------------------------------------------------------- #
 # 统一入口
@@ -147,7 +138,7 @@ async def rewrite(query: str) -> list[str]:
     if not original:
         return []
 
-    # 1) 缓存命中
+ # 1) 缓存命中
     cached = await _cache_get(original)
     if cached:
         if original not in cached:
@@ -157,7 +148,7 @@ async def rewrite(query: str) -> list[str]:
     started_at = time.perf_counter()
     variants = [original]
 
-    # 2) LLM 改写
+ # 2) LLM 改写
     llm_ok = False
     try:
         rewritten = await _llm_rewrite(original)
@@ -170,7 +161,7 @@ async def rewrite(query: str) -> list[str]:
     except Exception as e:  # noqa: BLE001
         logger.warning("LLM 查询改写失败，降级到别名扩展: {}", e)
 
-    # 3) LLM 无结果时，硬编码别名兜底
+ # 3) LLM 无结果时，硬编码别名兜底
     if not llm_ok:
         aliases = await _alias_expansions(original)
         for a in aliases:
@@ -181,7 +172,7 @@ async def rewrite(query: str) -> list[str]:
 
     variants = variants[:3]
 
-    # 4) 仅当有非原 query 的改写时才缓存（避免缓存单条原 query）
+ # 4) 仅当有非原 query 的改写时才缓存（避免缓存单条原 query）
     if len(variants) > 1:
         await _cache_set(original, variants)
 

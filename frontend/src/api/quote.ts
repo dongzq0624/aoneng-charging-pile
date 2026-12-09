@@ -109,7 +109,18 @@ export const quoteApi = {
   delete: (id: number | string) =>
     request.delete(`/quote/${id}`),
 
+  /** 编辑报价单（部分更新：客户名称 / 备注 / 产品 SKU 配置） */
+  update: (id: number | string, data: {
+    customer_name?: string
+    remark?: string
+    config?: QuoteGenerateRequest['config']
+  }) => request.put(`/quote/${id}`, data),
+
   /** 状态流转（pending_confirm → confirmed → completed） */
   updateStatus: (id: number | string, status: 'pending_confirm' | 'confirmed' | 'completed') =>
     request.patch(`/quote/${id}/status`, { status }),
+
+  /** Agent 报价单保存（用户主动点击「保存到报价订单」触发） */
+  agentSave: (artifact: any): Promise<{ quote_no: string; id: number; idempotent?: boolean }> =>
+    request.post('/quote/agent-save', artifact),
 }

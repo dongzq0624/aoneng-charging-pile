@@ -14,10 +14,11 @@ export interface ChatMessage {
   content: string
   citations: string[]
   trace: string[]
+  artifacts?: any[]   // Agent 结构化产物（报价单卡片等）
   created_at?: string
 }
 
-export type ChatMode = 'knowledge_qa' | 'install_eval' | 'order_query' | 'quote' | 'transfer'
+export type ChatMode = 'knowledge_qa' | 'install_eval' | 'order_query' | 'quote'
 
 /** 会话与消息接口 */
 export const chatApi = {

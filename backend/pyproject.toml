@@ -1,7 +1,7 @@
 [project]
 name = "aoneng-charging-pile-backend"
 version = "1.0.0"
-description = "充电桩 RAG+Agent 智能客服平台后端"
+description = "智能客服平台后端"
 requires-python = ">=3.11"
 dependencies = [
     # Web 框架

@@ -46,14 +46,13 @@ _PUNCT_ONLY = re.compile(r"^[\s\-—–_·・•。！？、，；：「」『�
 # 纯数字行（含空格分隔的多个数字）
 _NUM_ONLY = re.compile(r"^[\s\d\.,，。%]+$")
 
-
 def _is_noise_line(line: str, page_footer_candidates: set[str] | None = None) -> bool:
     """判断单行是否是噪声（页码、目录、纯标点、纯数字、过短、页眉页脚）。"""
     stripped = line.strip()
     if not stripped:
         return True
-    # Markdown 表格行（docx 转换生成）整体豁免：避免表头分隔行「| --- |」被纯标点
-    # 过滤误删，也避免纯数字数据行被 _NUM_ONLY 误删，保证表格结构完整。
+ # Markdown 表格行（docx 转换生成）整体豁免：避免表头分隔行「| --- |」被纯标点
+ # 过滤误删，也避免纯数字数据行被 _NUM_ONLY 误删，保证表格结构完整。
     if stripped.startswith("|") and stripped.count("|") >= 2:
         return False
     if len(stripped) < 3:
@@ -74,7 +73,6 @@ def _is_noise_line(line: str, page_footer_candidates: set[str] | None = None) ->
         return True
     return False
 
-
 def _detect_page_footers(lines: list[str], threshold: float = 0.3) -> set[str]:
     """检测 PDF 每页重复的页眉页脚行（高频出现且位置在头/尾的行）。"""
     if len(lines) < 20:
@@ -85,9 +83,8 @@ def _detect_page_footers(lines: list[str], threshold: float = 0.3) -> set[str]:
         if 5 <= len(s) <= 60:
             counter[s] += 1
     n_pages_est = max(20, len(lines) // 2)
-    # 出现在 >30% 页面的短行视为页眉页脚候选
+ # 出现在 >30% 页面的短行视为页眉页脚候选
     return {line for line, cnt in counter.items() if cnt >= n_pages_est * threshold}
-
 
 def clean_document_text(text: str) -> str:
     """清洗文档文本：过滤页码、目录、页眉页脚、空行、纯标点。"""
@@ -101,17 +98,16 @@ def clean_document_text(text: str) -> str:
         stripped = line.strip()
         if _is_noise_line(stripped, footer_candidates):
             continue
-        # 连续空行压缩
+ # 连续空行压缩
         is_blank = stripped == ""
         if is_blank and prev_blank:
             continue
         prev_blank = is_blank
         cleaned.append(stripped)
     result = "\n".join(cleaned).strip()
-    # 最终把 3+ 个连续换行缩成 2 个
+ # 最终把 3+ 个连续换行缩成 2 个
     result = re.sub(r"\n{3,}", "\n\n", result)
     return result
-
 
 def _validate_zip_document(path: Path, required_prefix: str) -> None:
     try:
@@ -121,11 +117,10 @@ def _validate_zip_document(path: Path, required_prefix: str) -> None:
                 raise ValueError("文件内部结构与扩展名不匹配")
             if sum(i.file_size for i in infos) > ZIP_MAX_UNCOMPRESSED_BYTES:
                 raise ValueError("压缩文件解压后内容过大")
-            # Do not decompress the entire archive on the upload request path.
-            # The background parser validates entries while extracting them.
+ # Do not decompress the entire archive on the upload request path.
+ # The background parser validates entries while extracting them.
     except (zipfile.BadZipFile, OSError) as exc:
         raise ValueError("文件内部结构已损坏") from exc
-
 
 def validate_uploaded_file(file_path: str, file_type: str) -> str | None:
     """校验扩展名对应的文件签名和可解析内容，文本类返回提取结果。"""
@@ -164,10 +159,9 @@ def validate_uploaded_file(file_path: str, file_type: str) -> str | None:
     elif ext == "webp" and not (header.startswith(b"RIFF") and header[8:12] == b"WEBP"):
         raise ValueError("文件内容不是有效的 WebP 图片")
 
-    # Full extraction belongs to the background ingest job. Parsing again here
-    # doubled CPU/memory costs before the durable job had even been enqueued.
+ # Full extraction belongs to the background ingest job. Parsing again here
+ # doubled CPU/memory costs before the durable job had even been enqueued.
     return None
-
 
 def _iter_docx_blocks(document):
     """按 docx body 原始顺序产出 Paragraph / Table。
@@ -186,7 +180,6 @@ def _iter_docx_blocks(document):
             yield Paragraph(child, document)
         elif tag == qn("w:tbl"):
             yield Table(child, document)
-
 
 def _table_to_markdown(table) -> str:
     """将 docx 表格转为 Markdown 表格文本，保留行列结构便于 LLM 理解。
@@ -221,7 +214,6 @@ def _table_to_markdown(table) -> str:
     lines = [_fmt(rows[0]), "| " + " | ".join(["---"] * ncols) + " |"]
     lines.extend(_fmt(r) for r in rows[1:])
     return "\n".join(lines)
-
 
 def extract_document_segments(
     file_path: str,
@@ -274,7 +266,7 @@ def extract_document_segments(
             heading = ""
             body: list[str] = []
             body_chars = 0
-            # 按 body 原始顺序遍历段落与表格，保证「标题 → 正文 → 表格」相对位置不丢失
+ # 按 body 原始顺序遍历段落与表格，保证「标题 → 正文 → 表格」相对位置不丢失
             for block in _iter_docx_blocks(document):
                 if isinstance(block, Paragraph):
                     text = block.text.strip()
@@ -330,13 +322,11 @@ def extract_document_segments(
         return []
     return []
 
-
 def extract_text(file_path: str, file_type: str) -> str:
     """Extract plain text for validation and preview callers."""
     return "\n".join(
         segment["text"] for segment in extract_document_segments(file_path, file_type)
     )
-
 
 def split_chunks(text: str, chunk_size: int = 500, overlap: int = 50) -> list[str]:
     """按字符窗口切分文本，尽量在换行/句号等语义边界断开，支持重叠。"""
@@ -351,7 +341,7 @@ def split_chunks(text: str, chunk_size: int = 500, overlap: int = 50) -> list[st
     n = len(text)
     while start < n:
         end = min(start + chunk_size, n)
-        # 未到末尾时，尝试在语义边界处提前切分
+ # 未到末尾时，尝试在语义边界处提前切分
         if end < n:
             cut = -1
             for sep in ("\n", "。", "！", "？", ". ", "! ", "? "):
@@ -366,7 +356,6 @@ def split_chunks(text: str, chunk_size: int = 500, overlap: int = 50) -> list[st
             break
         start = max(end - overlap, start + 1)
     return chunks
-
 
 def preview_kind(file_type: str) -> str:
     """根据扩展名返回前端预览类型：pdf / image / text / other。"""

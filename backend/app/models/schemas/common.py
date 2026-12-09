@@ -1,7 +1,7 @@
 """通用 schema：分页、统一响应包装。"""
 from __future__ import annotations
 
-from typing import Any, Generic, Optional, TypeVar
+from typing import Generic, Optional, TypeVar
 
 from pydantic import BaseModel, Field
 

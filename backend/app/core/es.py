@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import threading
 from typing import Any
 
@@ -20,7 +19,6 @@ _SEARCH_TIMEOUT_SECONDS = 5.0
 
 # ik 分词插件可用性缓存：None=未探测, True=可用, False=不可用
 _IK_AVAILABLE: bool | None = None
-
 
 async def _probe_ik_analyzer(client) -> bool:
     """探测 ik_smart analyzer 是否可用（ES 启动时装了 ik 插件）。"""
@@ -48,7 +46,6 @@ except Exception:  # pragma: no cover
 _client: AsyncElasticsearch | None = None
 _client_lock = threading.Lock()
 
-
 def get_client() -> AsyncElasticsearch | None:
     """获取 ES 异步客户端单例。"""
     global _client
@@ -73,7 +70,6 @@ def get_client() -> AsyncElasticsearch | None:
             _client = None
     return _client
 
-
 async def close_client() -> None:
     """应用关闭时释放连接池。"""
     global _client
@@ -83,7 +79,6 @@ async def close_client() -> None:
             await client.close()
         except Exception as e:  # noqa: BLE001
             logger.debug("关闭 ES 客户端失败: {}", e)
-
 
 # --------------------------------------------------------------------------- #
 # 索引管理
@@ -98,7 +93,7 @@ async def ensure_index() -> bool:
         exists = await client.indices.exists(index=_INDEX_NAME)
         if exists:
             return True
-        # 探测 ik 分词
+ # 探测 ik 分词
         ik_ok = await _probe_ik_analyzer(client)
         analyzer = "ik_smart" if ik_ok else "standard"
         mapping = {
@@ -138,7 +133,6 @@ async def ensure_index() -> bool:
         logger.warning("ES 索引创建失败: {}", e)
         return False
 
-
 # --------------------------------------------------------------------------- #
 # 文档写入 / 更新 / 删除
 # --------------------------------------------------------------------------- #
@@ -176,7 +170,7 @@ async def bulk_index_parent_chunks(chunks: list[dict]) -> int:
         result = await client.bulk(operations=actions, refresh=False)
         if result.get("errors"):
             logger.warning("ES bulk 写入存在错误: {}", result.get("errors"))
-        # 非阻塞 refresh，让后续搜索很快可见
+ # 非阻塞 refresh，让后续搜索很快可见
         try:
             await asyncio.create_task(client.indices.refresh(index=_INDEX_NAME))
         except Exception:  # noqa: BLE001
@@ -185,7 +179,6 @@ async def bulk_index_parent_chunks(chunks: list[dict]) -> int:
     except Exception as e:  # noqa: BLE001
         logger.warning("ES bulk 写入失败: {}", e)
         return 0
-
 
 async def delete_by_doc(doc_id: int) -> int:
     """按 doc_id 删除 ES 中的全部父块。"""
@@ -203,7 +196,6 @@ async def delete_by_doc(doc_id: int) -> int:
     except Exception as e:  # noqa: BLE001
         logger.warning("ES delete_by_doc 失败 doc_id={}: {}", doc_id, e)
         return 0
-
 
 async def delete_by_parent_ids(parent_ids: list[str]) -> int:
     """按 parent_id 列表删除 ES 中的父块。"""
@@ -223,7 +215,6 @@ async def delete_by_parent_ids(parent_ids: list[str]) -> int:
     except Exception as e:  # noqa: BLE001
         logger.warning("ES delete_by_parent_ids 失败: {}", e)
         return 0
-
 
 # --------------------------------------------------------------------------- #
 # BM25 搜索
@@ -312,7 +303,6 @@ async def bm25_search(
     except Exception as e:  # noqa: BLE001
         logger.warning("ES BM25 搜索失败: {}", e)
         return []
-
 
 def is_available() -> bool:
     """快速判断 ES 客户端是否可用（已初始化且 elasticsearch 包已安装）。"""

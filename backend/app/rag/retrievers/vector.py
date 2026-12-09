@@ -12,7 +12,6 @@ from app.core.logging import get_logger
 logger = get_logger(__name__)
 VECTOR_SEARCH_TIMEOUT_SECONDS = 10.0
 
-
 async def vector_search(query: str, top_k: int = 20, doc_ids: list[int] | None = None) -> list[dict]:
     from app.core.milvus import search_children
     from app.llm.embedding import embed
@@ -25,7 +24,7 @@ async def vector_search(query: str, top_k: int = 20, doc_ids: list[int] | None =
     if not hits:
         return []
 
-    # 聚父块：同一父块的多个子块命中只保留最高分
+ # 聚父块：同一父块的多个子块命中只保留最高分
     best: dict[str, dict] = {}
     for h in hits:
         pid = h.get("parent_id") or ""
@@ -38,7 +37,7 @@ async def vector_search(query: str, top_k: int = 20, doc_ids: list[int] | None =
     for pid, h in best.items():
         content = h.get("content") or ""
         if not content.strip():
-            # Milvus 也没 content → 跳过（schema 迁移期间不会出现）
+ # Milvus 也没 content → 跳过（schema 迁移期间不会出现）
             continue
         results.append(
             {

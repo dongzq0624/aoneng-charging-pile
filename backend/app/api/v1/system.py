@@ -10,7 +10,7 @@
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
@@ -33,18 +33,18 @@ router = APIRouter(prefix="/system", tags=["系统设置"])
 # RAG 可配置参数清单（与前端 RagConfigDialog 对齐）
 # 所有值从 settings 实时读取 / 回写（进程内 Pydantic BaseSettings 单例 setattr 即时生效）
 RAG_CONFIG_FIELDS: tuple[tuple[str, str, str], ...] = (
-    # (settings_attr, json_key, label)
-    # ---- 模型 / 摄入 ----
+ # (settings_attr, json_key, label)
+ # ---- 模型 / 摄入 ----
     ("DEEPSEEK_CHAT_MODEL",     "model",              "主模型"),
     ("PARENT_CHUNK_TOKENS",     "parentChunkTokens",  "父块 token"),
     ("CHILD_CHUNK_TOKENS",     "childChunkTokens",   "子块 token"),
     ("CHILD_CHUNK_OVERLAP",     "chunkOverlap",       "父子块重叠"),
     ("EMBEDDING_BATCH_SIZE",    "embeddingBatchSize", "Embedding batch"),
-    # ---- 检索 / 拒答 ----
+ # ---- 检索 / 拒答 ----
     ("RERANK_TOP_K",            "rerankTopK",         "Cross-encoder 最终 Top-K"),
     ("RAG_RELEVANCE_THRESHOLD", "relevanceThreshold", "拒答阈值"),
     ("RAG_MIN_QUERY_TERM_COVERAGE", "minTermCoverage", "最小关键词覆盖率"),
-    # ---- 生成 ----
+ # ---- 生成 ----
     ("CONTEXT_MAX_CHARS",       "contextMaxChars",    "Context 预算字符数"),
     ("HISTORY_MAX_TURNS",       "historyMaxTurns",    "历史注入轮数"),
     ("LLM_TEMPERATURE",         "temperature",        "LLM 温度 (0-1)"),
@@ -66,7 +66,6 @@ _FIXED_FIELDS: tuple[tuple[str, str], ...] = (
     ("SCORE_FLOOR_RATIO",   "scoreFloorRatio"),
 )
 
-
 def _read_rag_config() -> dict:
     """从 settings 实时读取：可编辑字段 + 只读架构字段。"""
     data = {json_key: getattr(settings, attr) for attr, json_key, _ in RAG_CONFIG_FIELDS}
@@ -74,11 +73,9 @@ def _read_rag_config() -> dict:
         data[json_key] = getattr(settings, attr)
     return data
 
-
 @router.get("/config")
 async def get_config(user: User = Depends(get_current_user)):
     return success(data=_read_rag_config())
-
 
 @router.post("/config")
 async def save_config(payload: dict, user: User = Depends(get_current_user)):
@@ -93,7 +90,6 @@ async def save_config(payload: dict, user: User = Depends(get_current_user)):
                 pass
     return success(data=_read_rag_config(), message=f"已更新 {len(updated)} 项 RAG 参数，下一次对话立即生效")
 
-
 @router.get("/prompts")
 async def list_prompts(
     user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
@@ -101,7 +97,7 @@ async def list_prompts(
     rows = (
         await db.scalars(select(Prompt).order_by(Prompt.key, Prompt.version.desc()))
     ).all()
-    # 每个 key 只返回最新（最高 version）的一条
+ # 每个 key 只返回最新（最高 version）的一条
     seen: set[str] = set()
     data = []
     for p in rows:
@@ -123,12 +119,11 @@ async def list_prompts(
         )
     return success(data=data)
 
-
 @router.post("/prompts")
 async def create_prompt(
     payload: dict, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
-    # 骨架：新增提示词（版本化应查询同 key 最大 version + 1）
+ # 骨架：新增提示词（版本化应查询同 key 最大 version + 1）
     key = payload.get("key", "custom")
     existing = await db.scalar(
         select(Prompt).where(Prompt.key == key).order_by(Prompt.version.desc())
@@ -148,7 +143,6 @@ async def create_prompt(
     await db.refresh(prompt)
     return success(data=PromptOut.model_validate(prompt).model_dump(mode="json"), message="提示词已新增")
 
-
 @router.put("/prompts/{prompt_id}")
 async def update_prompt(
     prompt_id: int,
@@ -165,7 +159,6 @@ async def update_prompt(
     await db.refresh(prompt)
     return success(data=PromptOut.model_validate(prompt).model_dump(mode="json"), message="提示词已更新")
 
-
 @router.get("/users")
 async def list_users(
     user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
@@ -178,18 +171,16 @@ async def list_users(
         ]
     )
 
-
 def _format_api_log_time(dt: datetime) -> str:
     """东八区 naive datetime → 字符串（MySQL DATETIME 格式）。"""
     if dt is None:
         return ""
-    # 确保 naive datetime 按东八区解释并输出
+ # 确保 naive datetime 按东八区解释并输出
     tz = ZoneInfo("Asia/Shanghai")
     if dt.tzinfo is None:
-        # naive 直接按东八区格式化
+ # naive 直接按东八区格式化
         return dt.strftime("%Y-%m-%d %H:%M:%S")
     return dt.astimezone(tz).strftime("%Y-%m-%d %H:%M:%S")
-
 
 def _api_log_out(log: ApiLog, include_detail: bool = True) -> dict:
     data = {
@@ -208,7 +199,6 @@ def _api_log_out(log: ApiLog, include_detail: bool = True) -> dict:
         data["detail"] = log.detail or {}
     return data
 
-
 @router.get("/logs")
 async def list_api_logs(
     page: int = Query(1, ge=1),
@@ -225,7 +215,6 @@ async def list_api_logs(
         .limit(page_size)
     )).all()
     return success(data={"items": [_api_log_out(row, include_detail=False) for row in rows], "total": total})
-
 
 @router.get("/logs/{log_id}")
 async def get_api_log(

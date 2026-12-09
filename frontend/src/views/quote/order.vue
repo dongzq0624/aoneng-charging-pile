@@ -33,9 +33,10 @@
             <el-tag :type="statusTag(row.status_code)" effect="dark">{{ row.status }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作"   fixed="right" width="280">
+        <el-table-column label="操作"   fixed="right" width="340">
           <template #default="{ row }">
             <el-button link size="small" type="primary" :icon="View" @click="viewDetail(row as QuoteListItem)">查看</el-button>
+            <el-button link size="small" type="primary" :icon="Edit" @click="openEdit(row as QuoteListItem)">编辑</el-button>
             <!-- 待确认 → 确认按钮 -->
             <el-button v-if="row.status_code === 'pending_confirm'" link size="small" type="success" :icon="Check" @click="confirmQuote(row as QuoteListItem)">确认</el-button>
             <!-- 已确认 → 完成按钮 -->
@@ -73,8 +74,8 @@
             <thead>
               <tr>
                 <th style="width:36px">#</th>
-                 <th style="width:250px">设备名称</th>
-                <th style="width:150px">规格型号</th>
+                 <th style="width:250px">产品名称</th>
+                <th style="width:150px">产品型号</th>
                 <th style="width:60px">单位</th>
                 <th style="width:60px">数量</th>
                 <th style="width:120px;text-align:right">单价（元）</th>
@@ -172,6 +173,27 @@
         </div>
       </template>
     </el-drawer>
+
+    <!-- 编辑抽屉 —— 客户名称 + 备注 -->
+    <el-drawer v-model="editVisible" title="编辑报价单" size="520px" destroy-on-close>
+      <template v-if="editForm">
+        <el-form label-width="90px" label-position="right">
+          <el-form-item label="报价单号">
+            <el-input :model-value="editForm.no" disabled />
+          </el-form-item>
+          <el-form-item label="客户名称">
+            <el-input v-model="editForm.customer_name" placeholder="可留空（可选）" maxlength="128" show-word-limit />
+          </el-form-item>
+          <el-form-item label="备注">
+            <el-input v-model="editForm.remark" type="textarea" :rows="4" placeholder="可选" maxlength="500" show-word-limit />
+          </el-form-item>
+        </el-form>
+      </template>
+      <template #footer>
+        <el-button @click="editVisible = false">取消</el-button>
+        <el-button type="primary" :loading="editSaving" @click="saveEdit">保存</el-button>
+      </template>
+    </el-drawer>
   </div>
 </template>
 
@@ -179,7 +201,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Refresh, Search, Delete, View, Download, Check } from '@element-plus/icons-vue'
+import { Refresh, Search, Delete, View, Download, Check, Edit } from '@element-plus/icons-vue'
 import { quoteApi, type QuoteDetail, type QuoteListItem } from '@/api/quote'
 
 const route = useRoute()
@@ -211,6 +233,11 @@ const filtered = computed(() => {
 
 const detailVisible = ref(false)
 const detail = ref<QuoteDetail | null>(null)
+
+// 编辑抽屉
+const editVisible = ref(false)
+const editSaving = ref(false)
+const editForm = ref<{ id: number; no: string; customer_name: string; remark: string } | null>(null)
 
 function statusTag(code: string) {
   return ({ draft: 'info', pending_confirm: 'warning', confirmed: 'success', expired: 'danger' } as any)[code] || 'info'
@@ -319,6 +346,51 @@ async function deleteQuote(row: QuoteListItem) {
     await load()
   } catch (e: any) {
     ElMessage.error('删除失败：' + (e?.response?.data?.message || e.message))
+  }
+}
+
+async function openEdit(row: QuoteListItem) {
+  try {
+    // 拉完整详情（含 remark）
+    const resp: any = await quoteApi.detail(row.id)
+    const d: QuoteDetail = resp?.data || resp
+    editForm.value = {
+      id: row.id,
+      no: d.no,
+      customer_name: d.customer || '',
+      remark: d.remark || '',
+    }
+    editVisible.value = true
+  } catch (e: any) {
+    ElMessage.error('加载报价单失败：' + (e?.response?.data?.message || e.message))
+  }
+}
+
+async function saveEdit() {
+  if (!editForm.value) return
+  const f = editForm.value
+  if (f.customer_name && f.customer_name.length > 128) {
+    ElMessage.warning('客户名称不能超过 128 字符')
+    return
+  }
+  editSaving.value = true
+  try {
+    await quoteApi.update(f.id, {
+      customer_name: f.customer_name,
+      remark: f.remark,
+    })
+    ElMessage.success('报价单已更新')
+    editVisible.value = false
+    await load()
+    // 如果详情抽屉开着，也刷新一下
+    if (detailVisible.value) {
+      const resp: any = await quoteApi.detail(f.id)
+      detail.value = resp?.data || resp
+    }
+  } catch (e: any) {
+    ElMessage.error('保存失败：' + (e?.response?.data?.message || e.message))
+  } finally {
+    editSaving.value = false
   }
 }
 

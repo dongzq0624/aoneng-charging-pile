@@ -6,7 +6,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.db.base import Base, TimestampMixin
 
-
 class Prompt(Base, TimestampMixin):
     __tablename__ = "sys_prompt"
 
@@ -15,7 +14,7 @@ class Prompt(Base, TimestampMixin):
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     name: Mapped[str] = mapped_column(String(128), nullable=False, default="")
     content: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    # 灰度比例 0~100，0=未启用，100=全量
+ # 灰度比例 0~100，0=未启用，100=全量
     gray_percent: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     description: Mapped[str] = mapped_column(String(512), nullable=False, default="")

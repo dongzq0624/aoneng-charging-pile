@@ -20,11 +20,9 @@ from app.models.db.user import User
 
 router = APIRouter(prefix="/product", tags=["产品目录"])
 
-
 def _specs_to_json(specs: list[ProductSpec]) -> list[dict[str, str]]:
     """ORM ProductSpec 列表 → 前端用的 [{label, value}, ...]。"""
     return [{"label": s.label, "value": s.value} for s in sorted(specs, key=lambda x: (x.group_name, x.sort_index))]
-
 
 def _extract_power_kw(specs: list[ProductSpec]) -> float:
     """从规格里找"额定功率"行，正则提取额定功率数值（kW 前那个数，不是 × 前的枪数）。
@@ -35,16 +33,15 @@ def _extract_power_kw(specs: list[ProductSpec]) -> float:
     import re
     for s in specs:
         if "额定功率" in s.label and s.value:
-            # 匹配 "×/x/*? 数字 kW" — kW 前面那个数
+ # 匹配 "×/x/*? 数字 kW" — kW 前面那个数
             m = re.search(r"[×x*]?\s*(\d+(?:\.\d+)?)\s*(?:kW|千瓦|kWh)", s.value, re.IGNORECASE)
             if m:
                 return float(m.group(1))
-            # 兜底：直接取最后一个数字（避免 "2×22" 只取到 2）
+ # 兜底：直接取最后一个数字（避免 "2×22" 只取到 2）
             all_nums = re.findall(r"\d+(?:\.\d+)?", s.value)
             if all_nums:
                 return float(all_nums[-1])
     return 0.0
-
 
 def _first_match(specs: list[ProductSpec], *keywords: str) -> str:
     """按关键词匹配返回第一个匹配的规格值（用于列表页的"核心参数"pill）。"""
@@ -54,18 +51,32 @@ def _first_match(specs: list[ProductSpec], *keywords: str) -> str:
                 return s.value
     return ""
 
+def _extract_standard(specs: list[ProductSpec], name: str = "") -> str:
+    """提取充电标准（国标 / 欧标 / 美标），按产品名称推断。
+
+    规则：
+      1. 若显式维护了"充电标准"规格项，直接采用（优先级最高）。
+      2. 否则按产品名称判断：名称含"美标"→美标；含"欧标"→欧标。
+      3. 名称未明确标注标准的，默认国标。
+    """
+    explicit = _first_match(specs, "充电标准")
+    if explicit:
+        return explicit
+    if name:
+        if "美标" in name:
+            return "美标"
+        if "欧标" in name:
+            return "欧标"
+    return "国标"
 
 def _count_guns(specs: list[ProductSpec]) -> int:
-    """从规格推断枪口数：双枪 / 2× / 两把 = 2，否则默认 1。"""
-    v = _first_match(specs, "枪口数量", "充电接口")
-    if not v:
-        return 1
-    if "双枪" in v or "2×" in v or "两把" in v or v.startswith("2"):
-        return 2
-    if "三枪" in v or "3×" in v:
+    """从规格推断枪口数：扫描所有"枪口数量/充电接口"规格值，双枪/2×/两把=2，三枪/3×=3，否则默认 1。"""
+    vals = [s.value for s in specs if s.value and ("枪口数量" in s.label or "充电接口" in s.label)]
+    if any("三枪" in v or "3×" in v for v in vals):
         return 3
+    if any("双枪" in v or "2×" in v or "两把" in v for v in vals):
+        return 2
     return 1
-
 
 def _product_list_view(p: Product) -> dict[str, Any]:
     """列表接口：主表字段 + 从 specs 提取的几个"核心参数"pill 字段。"""
@@ -75,6 +86,7 @@ def _product_list_view(p: Product) -> dict[str, Any]:
         "name": p.name,
         "category": p.category,
         "image": p.image or "",
+        "standard": _extract_standard(p.specs, p.name),
         "powerKw": _extract_power_kw(p.specs),
         "voltage": _first_match(p.specs, "额定电压", "电压"),
         "gunCount": _count_guns(p.specs),
@@ -84,7 +96,6 @@ def _product_list_view(p: Product) -> dict[str, Any]:
         "price": float(p.price or 0),
         "status": p.status,
     }
-
 
 def _product_view(p: Product) -> dict[str, Any]:
     """详情接口：主表字段 + specJson（完整规格）。"""
@@ -100,7 +111,7 @@ def _product_view(p: Product) -> dict[str, Any]:
         "currentA": 0.0,
         "coolant": _first_match(p.specs, "冷却方式"),
         "gunCount": 0,
-        "standard": _first_match(p.specs, "充电标准", "标准"),
+        "standard": _extract_standard(p.specs, p.name),
         "dimCm": "",
         "weightKg": 0.0,
         "protection": _first_match(p.specs, "防护等级"),
@@ -112,7 +123,6 @@ def _product_view(p: Product) -> dict[str, Any]:
         "kbDocId": None,
         "specJson": _specs_to_json(p.specs),
     }
-
 
 def _install_view(i: InstallItem) -> dict[str, Any]:
     return {
@@ -126,13 +136,13 @@ def _install_view(i: InstallItem) -> dict[str, Any]:
         "description": i.description or "",
     }
 
-
 @router.get("/list")
 async def list_products(
     category: str | None = Query(None),
     power_min: float | None = None,
     power_max: float | None = None,
     coolant: str | None = None,
+    standard: str | None = Query(None, description="按充电标准筛选：国标/欧标/美标"),
     status: int = Query(1, description="产品状态：1在售 / 2预售 / 0停产 / -1全部（默认1在售）"),
     keyword: str | None = Query(None, description="按 SKU 或 名称 模糊搜索"),
     pageNum: int = Query(1, ge=1, description="页码，从 1 开始"),
@@ -140,7 +150,7 @@ async def list_products(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    # 1) SQL 过滤：category / status / keyword
+ # 1) SQL 过滤：category / status / keyword
     stmt = select(Product).options(selectinload(Product.specs))
     if category:
         stmt = stmt.where(Product.category == category)
@@ -151,7 +161,7 @@ async def list_products(
         stmt = stmt.where((Product.sku.ilike(like)) | (Product.name.ilike(like)))
     rows = (await db.scalars(stmt)).all()
 
-    # 2) 内存过滤 power_min/max / coolant / 构造视图（specs 里的条件无法直接 SQL 化）
+ # 2) 内存过滤 power_min/max / coolant / 构造视图（specs 里的条件无法直接 SQL 化）
     filtered: list[dict[str, Any]] = []
     for p in rows:
         v = _product_list_view(p)
@@ -162,12 +172,14 @@ async def list_products(
             continue
         if coolant and coolant not in (v["coolant"] or ""):
             continue
+        if standard and v["standard"] != standard:
+            continue
         filtered.append(v)
 
-    # 3) 按额定功率升序
+ # 3) 按额定功率升序
     filtered.sort(key=lambda x: x["powerKw"])
 
-    # 4) 分页
+ # 4) 分页
     total = len(filtered)
     if pageSize <= 0:
         items = filtered
@@ -183,7 +195,6 @@ async def list_products(
         "pageSize": pageSize if pageSize > 0 else total,
     })
 
-
 @router.get("/{sku}")
 async def get_product(
     sku: str,
@@ -195,7 +206,6 @@ async def get_product(
     if not p:
         return success(data=None, message=f"SKU {sku} 不存在")
     return success(data=_product_view(p))
-
 
 @router.get("/install/list")
 async def list_install_items(
@@ -210,13 +220,11 @@ async def list_install_items(
     rows = (await db.scalars(stmt)).all()
     return success(data=[_install_view(i) for i in rows])
 
-
 class SpecUpsert(BaseModel):
     group_name: str = "电气系统"
     label: str
     value: str = ""
     sort_index: int = 0
-
 
 class ProductUpsert(BaseModel):
     sku: str
@@ -229,7 +237,6 @@ class ProductUpsert(BaseModel):
     description: str = ""
     specs: list[SpecUpsert] = []
 
-
 async def _assign_specs(db: AsyncSession, product: Product, specs_in: list[SpecUpsert]) -> list[ProductSpec]:
     """同步 specs：先 DELETE 旧行（flush 确保 DB 层生效），再注册新行到 session。
 
@@ -238,11 +245,11 @@ async def _assign_specs(db: AsyncSession, product: Product, specs_in: list[SpecU
     from sqlalchemy import delete
     assert product.id is not None, "_assign_specs 要求 product.id 已存在"
 
-    # 1) DELETE 旧 specs + flush（Core 级 delete，直接命中 DB；flush 确保 SQLAlchemy 不会重排 INSERT/DELETE 顺序）
+ # 1) DELETE 旧 specs + flush（Core 级 delete，直接命中 DB；flush 确保 SQLAlchemy 不会重排 INSERT/DELETE 顺序）
     await db.execute(delete(ProductSpec).where(ProductSpec.product_id == product.id))
     await db.flush()  # ← 关键：先 flush 让 DELETE 执行完，再 INSERT 新 specs
 
-    # 2) 注册新 specs 到 session
+ # 2) 注册新 specs 到 session
     new_specs = [
         ProductSpec(
             product_id=product.id,
@@ -256,14 +263,13 @@ async def _assign_specs(db: AsyncSession, product: Product, specs_in: list[SpecU
     db.add_all(new_specs)
     return new_specs
 
-
 @router.post("")
 async def create_product(
     body: ProductUpsert,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    # Step 1: 先创建并 flush product，拿到 id（create 场景必须在 _assign_specs 之前）
+ # Step 1: 先创建并 flush product，拿到 id（create 场景必须在 _assign_specs 之前）
     p = Product(
         sku=body.sku,
         name=body.name,
@@ -277,15 +283,14 @@ async def create_product(
     db.add(p)
     await db.flush()  # ← 关键：flush 后 p.id 有值
 
-    # Step 2: 同步 specs（此时 p.id 已存在！注意 _assign_specs 是 async，必须 await）
+ # Step 2: 同步 specs（此时 p.id 已存在！注意 _assign_specs 是 async，必须 await）
     await _assign_specs(db, p, body.specs)
 
-    # Step 3: commit + 强制刷新 specs relationship（expire_on_commit=False 必须手动刷新）
+ # Step 3: commit + 强制刷新 specs relationship（expire_on_commit=False 必须手动刷新）
     await db.commit()
     await db.refresh(p)
     await db.refresh(p, attribute_names=["specs"])
     return success(data=_product_view(p))
-
 
 @router.put("/{sku}")
 async def update_product(
@@ -306,15 +311,14 @@ async def update_product(
     p.image = body.image or ""
     p.description = body.description
 
-    # Step 1: 同步 specs（注意 _assign_specs 是 async，必须 await）
+ # Step 1: 同步 specs（注意 _assign_specs 是 async，必须 await）
     await _assign_specs(db, p, body.specs)
 
-    # Step 2: commit + 强制刷新 specs relationship
+ # Step 2: commit + 强制刷新 specs relationship
     await db.commit()
     await db.refresh(p)
     await db.refresh(p, attribute_names=["specs"])
     return success(data=_product_view(p))
-
 
 @router.delete("/{sku}")
 async def delete_product(
@@ -329,13 +333,11 @@ async def delete_product(
     await db.commit()
     return success(data=None, message="已删除")
 
-
 # ==================== Excel 导入导出 ====================
 
 EXCEL_HEADERS = [
     "SKU*", "产品名称*", "类型*", "单价(元)", "质保(月)", "状态(1在售/2预售/0停产)", "描述",
 ]
-
 
 @router.get("/export/all")
 async def export_products(
@@ -365,7 +367,6 @@ async def export_products(
         buf, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": "attachment; filename=产品目录.xlsx"},
     )
-
 
 @router.post("/import")
 async def import_products(
@@ -402,7 +403,7 @@ async def import_products(
             continue
         try:
             p = Product(sku=sku, name=name, category=category or "交流桩")
-            # 简单字段从 Excel 读
+ # 简单字段从 Excel 读
             if "单价(元)" in col_idx and row[col_idx["单价(元)"]] is not None:
                 p.price = float(row[col_idx["单价(元)"]])
             if "质保(月)" in col_idx and row[col_idx["质保(月)"]] is not None:

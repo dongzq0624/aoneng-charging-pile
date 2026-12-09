@@ -18,7 +18,6 @@ REDIS_KEY = "rag:health:last"
 INTERVAL_SECONDS = 3600  # 每小时一次
 PREHEAT_QUERIES = ["SOH 是什么？", "PCS 有哪些品牌？"]
 
-
 async def run_once() -> dict[str, Any]:
     """跑一次完整健康检查，返回结果 dict。"""
     started = time.time()
@@ -28,7 +27,7 @@ async def run_once() -> dict[str, Any]:
         "checks": {},
     }
 
-    # 1. Redis ping
+ # 1. Redis ping
     try:
         from app.core.redis import get_redis
         r = get_redis()
@@ -38,7 +37,7 @@ async def run_once() -> dict[str, Any]:
         result["checks"]["redis"] = {"ok": False, "error": str(e)}
         result["status"] = "degraded"
 
-    # 2. Milvus
+ # 2. Milvus
     try:
         from app.core.milvus import get_client
         from app.core.config import settings
@@ -55,7 +54,7 @@ async def run_once() -> dict[str, Any]:
         result["checks"]["milvus"] = {"ok": False, "error": str(e)}
         result["status"] = "degraded"
 
-    # 3. ES ping
+ # 3. ES ping
     try:
         from app.core.es import get_client
 
@@ -67,7 +66,7 @@ async def run_once() -> dict[str, Any]:
         result["checks"]["elasticsearch"] = {"ok": False, "error": str(e)}
         result["status"] = "degraded"
 
-    # 4. 预热 query → pipeline.retrieve
+ # 4. 预热 query → pipeline.retrieve
     try:
         from app.rag.pipeline import retrieve
 
@@ -87,7 +86,6 @@ async def run_once() -> dict[str, Any]:
 
     result["elapsed_s"] = round(time.time() - started, 2)
     return result
-
 
 async def run_and_cache() -> dict[str, Any]:
     """跑一次并缓存到 Redis。"""
@@ -114,7 +112,6 @@ async def run_and_cache() -> dict[str, Any]:
     )
     return data
 
-
 async def read_cached() -> dict[str, Any] | None:
     """读 Redis 缓存（可能为空）。"""
     try:
@@ -131,11 +128,10 @@ async def read_cached() -> dict[str, Any] | None:
         logger.debug("健康检查结果读取 Redis 失败: {}", e)
         return None
 
-
 async def loop() -> None:
     """后台循环：每隔 INTERVAL_SECONDS 秒跑一次。"""
     logger.info("RAG 健康检查后台循环启动 interval={}s", INTERVAL_SECONDS)
-    # 启动后先等 60s（等其他后台协程就绪）
+ # 启动后先等 60s（等其他后台协程就绪）
     await asyncio.sleep(60)
     while True:
         try:

@@ -16,7 +16,21 @@ export const listRoleMenus = (rid: number) => request.get<{ assigned_menu_ids: n
 export const setRoleMenus = (rid: number, menu_ids: number[]) => request.put(`/rbac/roles/${rid}/menus`, { menu_ids })
 export interface MenuInfo { id: number; parent_id: number | null; name: string; path: string; component?: string; icon?: string; menu_type: string; sort: number; children?: MenuInfo[] }
 export interface DeptInfo { id: number; parent_id: number | null; name: string; code?: string | null; leader?: string | null; phone?: string | null; email?: string | null; sort: number; is_active?: boolean; created_at?: string | null; children?: DeptInfo[] }
-export interface UserInfo { id: number; username: string; name: string; role: string; roles: { id: number; code: string; name: string }[]; is_active: boolean }
+export interface UserInfo {
+  id: number; username: string; name: string; role: string;
+  roles: { id: number; code: string; name: string }[];
+  depts?: { id: number; name: string; code: string }[];
+  is_active: boolean;
+}
+
+export interface UserCreate {
+  username: string; name?: string; password: string;
+  role?: 'admin' | 'operator' | 'engineer' | 'agent'; dept_ids?: number[]; is_active?: boolean;
+}
+export interface UserUpdate {
+  name?: string; role?: 'admin' | 'operator' | 'engineer' | 'agent'; password?: string;
+  dept_ids?: number[]; is_active?: boolean;
+}
 export interface KbPerm { category_id: number; name: string; parent_id: number | null; perms: { view: boolean; edit: boolean; delete: boolean; upload: boolean } }
 
 // 当前用户自身
@@ -26,6 +40,9 @@ export const getMyKbPerms = () => request.get<KbPerm[]>('/rbac/me/kb_perms')
 
 // 用户管理
 export const listUsers = () => request.get<UserInfo[]>('/rbac/users')
+export const createUser = (body: UserCreate) => request.post<{ id: number }>('/rbac/users', body)
+export const updateUser = (uid: number, body: UserUpdate) => request.put(`/rbac/users/${uid}`, body)
+export const deleteUser = (uid: number) => request.delete(`/rbac/users/${uid}`)
 export const updateUserRoles = (uid: number, role_ids: number[]) => request.post(`/rbac/users/${uid}/roles`, { role_ids })
 
 // 知识库目录（管理视角拿全量，admin 专用，带 parent_id）

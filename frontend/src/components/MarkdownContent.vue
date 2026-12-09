@@ -120,6 +120,7 @@ const renderedBlocks = computed(() => render(props.content || ''))
     border: 1px solid rgba(140, 150, 170, 0.28);
     text-align: left;
     vertical-align: top;
+    white-space: nowrap;
   }
 
   :deep(th) {

@@ -11,7 +11,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.db.base import Base, TimestampMixin
 
-
 class KnowledgeCategory(Base, TimestampMixin):
     """知识库目录（支持父子树结构 + 目录级权限隔离）。"""
 
@@ -24,7 +23,6 @@ class KnowledgeCategory(Base, TimestampMixin):
     sort: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     description: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
-
 class KnowledgeDoc(Base, TimestampMixin):
     __tablename__ = "kb_doc"
 
@@ -33,11 +31,10 @@ class KnowledgeDoc(Base, TimestampMixin):
     category: Mapped[str] = mapped_column(String(64), nullable=False, default="未分类")
     file_type: Mapped[str] = mapped_column(String(32), nullable=False, default="pdf")
     file_url: Mapped[str] = mapped_column(String(512), nullable=False, default="")
-    # 状态: pending / processing / ready / failed
+ # 状态: pending / processing / ready / failed
     status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
     chunk_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-
 
 class KnowledgeChunk(Base, TimestampMixin):
     """父块（上下文块）文本单一存储。子块元数据以 parent_id 关联。"""
@@ -52,7 +49,6 @@ class KnowledgeChunk(Base, TimestampMixin):
     page: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     token_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     metadata_: Mapped[dict | None] = mapped_column("metadata", JSON, nullable=True)
-
 
 class KnowledgeIngestJob(Base, TimestampMixin):
     """持久化文档索引任务，服务重启后可继续执行。"""
@@ -72,7 +68,6 @@ class KnowledgeIngestJob(Base, TimestampMixin):
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     locked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-
 
 class KnowledgeCleanupJob(Base, TimestampMixin):
     """Durable compensation for vectors/files removed outside the MySQL transaction."""

@@ -30,7 +30,6 @@ def _use_aliyun() -> bool:
         return False
     return bool(settings.DASHSCOPE_API_KEY)
 
-
 # ============================================================
 # 阿里云百炼 rerank HTTP API
 # ============================================================
@@ -38,7 +37,6 @@ def _use_aliyun() -> bool:
 _ALIYUN_RERANK_URL = "https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank"
 _aliyun_client: Optional[object] = None
 _aliyun_client_lock = threading.Lock()
-
 
 def _get_aliyun_client():
     global _aliyun_client
@@ -57,11 +55,8 @@ def _get_aliyun_client():
             logger.debug("阿里云 rerank httpx 客户端初始化失败: {}", e)
     return _aliyun_client
 
-
 async def _aliyun_rerank(query: str, documents: list[str]) -> list[float]:
     """调用阿里云百炼 qwen3.7-text-rerank。返回与 documents 同序的 relevance_score。"""
-    import httpx
-
     client = _get_aliyun_client()
     if client is None:
         raise RuntimeError("阿里云 rerank 客户端不可用")
@@ -91,16 +86,15 @@ async def _aliyun_rerank(query: str, documents: list[str]) -> list[float]:
     results = data.get("output", {}).get("results", [])
     if not results:
         raise RuntimeError(f"阿里云 rerank 无结果: {data}")
-    # results 按 relevance_score 从高到低排序，每个有 index
+ # results 按 relevance_score 从高到低排序，每个有 index
     score_map: dict[int, float] = {}
     for r in results:
         idx = int(r.get("index", -1))
         score = float(r.get("relevance_score", 0.0))
         if idx >= 0:
             score_map[idx] = score
-    # 回补缺失索引（给 0 分）
+ # 回补缺失索引（给 0 分）
     return [score_map.get(i, 0.0) for i in range(len(documents))]
-
 
 # ============================================================
 # 本地 FlagReranker（兜底）
@@ -110,7 +104,6 @@ _model = None
 _model_lock = threading.Lock()
 _model_load_task: asyncio.Task | None = None
 RERANKER_LOCAL_LOAD_TIMEOUT_SECONDS = 30.0
-
 
 def _get_local_model():
     global _model
@@ -127,7 +120,6 @@ def _get_local_model():
         except Exception as e:  # noqa: BLE001
             logger.debug("本地 reranker 模型未加载: {}", e)
             return None
-
 
 async def _local_rerank(query: str, documents: list[str]) -> list[float]:
     global _model_load_task
@@ -154,7 +146,6 @@ async def _local_rerank(query: str, documents: list[str]) -> list[float]:
         scores = [scores]
     return [float(s) for s in scores]
 
-
 # ============================================================
 # 统一入口
 # ============================================================
@@ -174,7 +165,7 @@ async def rerank(query: str, chunks: list[dict], top_k: int | None = None) -> li
     backend_used = "none"
     scores: list[float] | None = None
 
-    # 1) 优先走阿里云百炼
+ # 1) 优先走阿里云百炼
     if _use_aliyun():
         try:
             scores = await _aliyun_rerank(query, documents)
@@ -182,7 +173,7 @@ async def rerank(query: str, chunks: list[dict], top_k: int | None = None) -> li
         except Exception as e:  # noqa: BLE001
             logger.warning("阿里云 rerank 失败，尝试本地模型: {}", e)
 
-    # 2) 降级本地模型（仅当后端是 auto 或 local 时）
+ # 2) 降级本地模型（仅当后端是 auto 或 local 时）
     if scores is None and (not _use_aliyun() or backend_used == "aliyun"):
         try:
             scores = await _local_rerank(query, documents)
@@ -190,21 +181,21 @@ async def rerank(query: str, chunks: list[dict], top_k: int | None = None) -> li
         except Exception as e:  # noqa: BLE001
             logger.warning("本地 reranker 不可用，沿用原召回顺序: {}", e)
 
-    # 3) 双后端都不可用 → 原顺序降级
+ # 3) 双后端都不可用 → 原顺序降级
     if scores is None or len(scores) != len(chunks) or any(
         not math.isfinite(s) for s in scores
     ):
         logger.info("Reranker 双后端均不可用，使用原召回顺序 candidates={}", len(chunks))
         return chunks[:eff_top_k]
 
-    # 4) 分数归一化（防御性）：阿里云 sigmoid 已是 0-1，本地 bge 可能返回 logits（-10~20）。
-    #    如果分数超出 [0, 1] 范围，做 sigmoid 归一化，确保下游阈值语义统一。
+ # 4) 分数归一化（防御性）：阿里云 sigmoid 已是 0-1，本地 bge 可能返回 logits（-10~20）。
+ # 如果分数超出 [0, 1] 范围，做 sigmoid 归一化，确保下游阈值语义统一。
     if scores and (max(scores) > 1.5 or min(scores) < -0.05):
         import math as _math
         scores = [1.0 / (1.0 + _math.exp(-s)) for s in scores]
         logger.info("Reranker 分数 sigmoid 归一化（原范围超 [0,1]，疑似 logits）")
 
-    # 5) 写回分数、排序
+ # 5) 写回分数、排序
     logger.info(
         "Reranker 打分完成 backend={} elapsed_ms={} candidates={}",
         backend_used,
@@ -218,18 +209,16 @@ async def rerank(query: str, chunks: list[dict], top_k: int | None = None) -> li
     chunks.sort(key=lambda x: x["score"], reverse=True)
     return chunks[:eff_top_k]
 
-
 async def warmup() -> None:
     """预热：阿里云模式仅初始化 httpx 客户端；本地模式后台加载模型。"""
     if _use_aliyun():
         client = _get_aliyun_client()
         logger.info("Reranker 预热完成(阿里云) backend_ok={}", client is not None)
         return
-    # 本地后台加载（不阻塞启动）
+ # 本地后台加载（不阻塞启动）
     global _model_load_task
     if _model is None and (_model_load_task is None or _model_load_task.done()):
         _model_load_task = asyncio.create_task(asyncio.to_thread(_get_local_model))
-
 
 async def close_client() -> None:
     """关闭 httpx 客户端连接池。"""

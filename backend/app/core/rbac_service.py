@@ -30,7 +30,6 @@ DEFAULT_KB_PERMS: dict[str, dict[str, bool]] = {
 }
 DEFAULT_KB_PERMS["custom"] = {"view": True, "edit": False, "delete": False, "upload": False}
 
-
 async def get_user_roles(user_id: int, db: Any) -> list[Role]:
     """查用户的所有角色（优先 sys_user_role，回退 User.role 单字段兼容旧数据）。"""
     roles = (await db.scalars(
@@ -41,7 +40,7 @@ async def get_user_roles(user_id: int, db: Any) -> list[Role]:
     if roles:
         return list(roles)
 
-    # 回退：查 User.role 单字段对应的 sys_role
+ # 回退：查 User.role 单字段对应的 sys_role
     from app.models.db.user import User
 
     user = await db.get(User, user_id)
@@ -50,12 +49,11 @@ async def get_user_roles(user_id: int, db: Any) -> list[Role]:
             select(Role).where(Role.code == user.role, Role.is_active.is_(True))
         )).first()
         if fallback:
-            # 自动写入 sys_user_role 避免下次回退
+ # 自动写入 sys_user_role 避免下次回退
             db.add(UserRole(user_id=user.id, role_id=fallback.id))
             await db.commit()
             return [fallback]
     return []
-
 
 async def _collect_category_ancestors(category_id: int | None, db: Any) -> list[int]:
     """沿父链往上收集所有祖先 category_id（用于权限继承）。"""
@@ -68,7 +66,6 @@ async def _collect_category_ancestors(category_id: int | None, db: Any) -> list[
         chain.append(row.id)
         cur = row.parent_id
     return chain
-
 
 async def get_category_permissions(
     user_id: int,
@@ -86,20 +83,20 @@ async def get_category_permissions(
     if not roles:
         return DEFAULT_KB_PERMS["custom"].copy()
 
-    # admin 短路
+ # admin 短路
     if any(r.code == ROLE_ADMIN for r in roles):
         return {"view": True, "edit": True, "delete": True, "upload": True}
 
-    # 沿父目录链收集所有需检查的 category_id（自身在前，祖先在后）
+ # 沿父目录链收集所有需检查的 category_id（自身在前，祖先在后）
     category_chain = await _collect_category_ancestors(category_id, db) if category_id else []
 
-    # 合并所有角色的权限（OR 语义：任一角色允许即可）
+ # 合并所有角色的权限（OR 语义：任一角色允许即可）
     merged: dict[str, bool] = {"view": False, "edit": False, "delete": False, "upload": False}
 
     for role in roles:
         role_perm = None
 
-        # 1. 沿目录链从近到远找显式配置
+ # 1. 沿目录链从近到远找显式配置
         for cid in category_chain:
             perm = await db.scalar(
                 select(RoleCategoryPermission).where(
@@ -111,7 +108,7 @@ async def get_category_permissions(
                 role_perm = perm.perm
                 break
 
-        # 2. 没显式配置 → 走该角色的默认
+ # 2. 没显式配置 → 走该角色的默认
         if role_perm is None:
             role_perm = DEFAULT_KB_PERMS.get(role.code, DEFAULT_KB_PERMS["custom"])
 
@@ -119,7 +116,6 @@ async def get_category_permissions(
             merged[k] = merged[k] or bool(role_perm.get(k, False))
 
     return merged
-
 
 async def can_user_access_category(
     user_id: int,
@@ -131,7 +127,6 @@ async def can_user_access_category(
     perms = await get_category_permissions(user_id, category_id, db)
     return perms.get(action, False)
 
-
 async def filter_visible_categories(
     user_id: int,
     db: Any,
@@ -139,7 +134,7 @@ async def filter_visible_categories(
     """返回用户可见的所有 category_id 集合（前端目录树过滤 + 后端 list 过滤）。"""
     roles = await get_user_roles(user_id, db)
     if any(r.code == ROLE_ADMIN for r in roles):
-        # admin 能看全部
+ # admin 能看全部
         all_ids = (await db.scalars(select(KnowledgeCategory.id))).all()
         return set(all_ids)
 
@@ -150,7 +145,7 @@ async def filter_visible_categories(
         perms = await get_category_permissions(user_id, cat.id, db)
         if perms.get("view", False):
             visible.add(cat.id)
-            # 子目录自动继承可见（如果用户能看父目录，父目录树下所有子目录也应可见）
-            # —— 这里不自动扩，因为子目录权限可能被显式收紧；前端树展开时逐个查
+ # 子目录自动继承可见（如果用户能看父目录，父目录树下所有子目录也应可见）
+ # —— 这里不自动扩，因为子目录权限可能被显式收紧；前端树展开时逐个查
 
     return visible

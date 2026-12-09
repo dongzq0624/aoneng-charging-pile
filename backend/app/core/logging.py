@@ -10,7 +10,6 @@ from app.core.config import settings
 
 _configured = False
 
-
 def setup_logging() -> None:
     """初始化日志（应用启动时调用一次）。"""
     global _configured
@@ -32,10 +31,9 @@ def setup_logging() -> None:
             "<level>{message}</level>"
         ),
     )
-    # 默认上下文字段
+ # 默认上下文字段
     logger.configure(extra={"session_id": "-", "trace_id": "-"})
     _configured = True
-
 
 def get_logger(name: Optional[str] = None):
     """获取带模块名的 logger。"""
@@ -43,7 +41,6 @@ def get_logger(name: Optional[str] = None):
     if name:
         return logger.bind(module=name)
     return logger
-
 
 def bind_session(session_id: str):
     """为当前上下文绑定会话 ID，日志自动携带。"""

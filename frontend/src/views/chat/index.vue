@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="chat-page" :class="{ embedded: props.embedded }">
     <!-- 左侧会话列表（所有模式都显示，embedded 下自动切换紧凑样式） -->
     <div class="session-panel glass-card">
@@ -32,9 +32,6 @@
           </div>
           <div class="session-meta">
             <span>{{ s.time }}</span>
-            <el-tag size="small" :type="s.resolved ? 'success' : 'warning'" effect="dark">
-              {{ s.resolved ? '已解决' : '进行中' }}
-            </el-tag>
           </div>
         </div>
       </el-scrollbar>
@@ -60,7 +57,25 @@
         v-loading="messagesLoading"
         @scroll="handleMessageScroll"
       >
-        <el-empty v-if="!messagesLoading && !messages.length" description="发送消息，开始咨询" :image-size="96" />
+        <!-- 新会话欢迎区 + 快捷问题（只有加载完毕且消息为空才显示） -->
+        <div v-if="!messagesLoading && !messages.length" class="welcome-area">
+          <div class="welcome-avatar">
+            <el-icon :size="36"><Cpu /></el-icon>
+          </div>
+          <div class="welcome-title">你好，我是奥能 AI 助手</div>
+          <div class="welcome-sub">我可以帮你做这些事 👇</div>
+          <div class="quick-questions">
+            <div
+              v-for="q in quickQuestions"
+              :key="q.text"
+              class="qq-card"
+              @click="send(q.text)"
+            >
+              <div class="qq-icon" :style="{ background: q.iconBg }"><el-icon :size="16"><component :is="q.icon" /></el-icon></div>
+              <div class="qq-text">{{ q.text }}</div>
+            </div>
+          </div>
+        </div>
         <div v-for="m in messages" :key="m.renderKey" class="msg-row" :class="[m.role, m.loading ? 'loading-row' : '']">
           <div class="avatar" :class="m.role">
             <el-icon v-if="m.role === 'user'"><User /></el-icon>
@@ -99,6 +114,145 @@
                   {{ c }}
                 </el-tag>
               </div>
+              <!-- Agent 结构化产物（报价单卡片等） -->
+              <div v-if="m.role === 'assistant' && m.artifacts?.length" class="artifacts">
+                <div v-for="(art, i) in m.artifacts" :key="i" class="artifact-card">
+                  <template v-if="art.type === 'quote_card'">
+                    <div class="qc-header">
+                      <el-icon :size="16" color="#1e40af"><Document /></el-icon>
+                      <span class="qc-title">报价单已生成</span>
+                    </div>
+                    <div class="qc-body">
+                      <div class="qc-row"><span>报价单号</span><b class="qc-no">{{ art.no }}</b></div>
+                      <div class="qc-row" v-if="art.customer"><span>客户</span><b>{{ art.customer }}</b></div>
+                      <div class="qc-row qc-total"><span>合计</span><b>¥{{ (art.amount / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2 }) }}</b></div>
+                    </div>
+                    <div class="qc-actions">
+                      <!-- 保存按钮只在 Drawer 查看后提供 — 卡片上只有查看和下载 -->
+                      <el-button size="small" type="primary" :icon="View" @click="openQuoteDrawer(art)">查看报价单</el-button>
+                      <el-button size="small" :icon="Download" @click="downloadPdf(art.pdf_url, art.no)" :disabled="!art.pdf_url">下载 PDF</el-button>
+                    </div>
+                  </template>
+                  <template v-else-if="art.type === 'product_recommend'">
+                    <div class="rec-header">
+                      <el-icon :size="16" color="#1e40af"><Search /></el-icon>
+                      <span class="rec-title">找到 {{ art.recommendations?.length || 0 }} 组，共 {{ getDedupedRecs(art).length }} 款产品，请按组选择</span>
+                      <span v-if="art.preserved_slots?.customer_name" class="rec-customer-tag">
+                        📌 已保留客户：{{ art.preserved_slots.customer_name }}
+                      </span>
+                      <span v-else class="rec-customer-tag warn">⚠️ 客户名缺失，选中后请补充</span>
+                    </div>
+
+                    <!-- 按组展示，每组独立选择 -->
+                    <div class="rec-groups">
+                      <div
+                        v-for="(group, gIdx) in (art.recommendations || [])"
+                        :key="group.group_key || gIdx"
+                        class="rec-group"
+                      >
+                        <div class="rec-group-title">
+                          <span class="group-badge">组 {{ gIdx + 1 }}</span>
+                          <span v-if="group.parsed?.kw" class="group-kw">{{ group.parsed.kw }}kW</span>
+                          <span v-if="group.parsed?.category" class="group-cat">{{ group.parsed.category }}</span>
+                          <span v-if="group.parsed?.qty" class="group-qty">× {{ group.parsed.qty }}套/台</span>
+                          <span v-if="getGroupSelected(art, gIdx)" class="group-selected-badge">
+                            ✅ 已选 {{ getGroupSelected(art, gIdx).sku }}
+                          </span>
+                        </div>
+                        <div class="rec-list">
+                          <div
+                            v-for="rec in group.recommendations || []"
+                            :key="rec.sku"
+                            class="rec-item"
+                            :class="{ selected: getGroupSelected(art, gIdx)?.sku === rec.sku }"
+                            @click="toggleGroupSelect(art, gIdx, rec)"
+                          >
+                            <div class="rec-sku">{{ rec.sku }}</div>
+                            <div v-if="rec.name" class="rec-name">{{ rec.name }}</div>
+                            <div class="rec-meta">
+                              <span v-if="rec.kw_display" class="rec-kw">{{ rec.kw_display }}</span>
+                              <span class="rec-price">{{ rec.price_display || `¥${Math.round((rec.price_cents || 0) / 100)}` }}</span>
+                            </div>
+                            <el-button
+                              size="small"
+                              :type="getGroupSelected(art, gIdx)?.sku === rec.sku ? 'success' : 'primary'"
+                              link
+                              @click.stop="toggleGroupSelect(art, gIdx, rec)"
+                            >
+                              {{ getGroupSelected(art, gIdx)?.sku === rec.sku ? '✓ 已选' : '选择 →' }}
+                            </el-button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- 底部：全部选完才提交 -->
+                    <div class="rec-actions">
+                      <span class="rec-hint" v-if="!allGroupsSelected(art)">
+                        请先在每一组中选择一款产品型号
+                      </span>
+                      <span v-else></span>
+                      <el-button
+                        size="small"
+                        type="primary"
+                        :disabled="!allGroupsSelected(art)"
+                        @click="confirmAllSelections(art)"
+                      >
+                        确认生成报价单
+                      </el-button>
+                    </div>
+                  </template>
+                  <template v-else-if="art.type === 'capacity_report'">
+                    <!-- ★ 用 MarkdownContent 正确渲染后端返回的 Markdown 计算过程 -->
+                    <MarkdownContent v-if="art.detail_text" :content="art.detail_text" />
+                    <pre v-else class="artifact-json">{{ JSON.stringify(art, null, 2) }}</pre>
+
+                    <!-- ★ 多方案：用户选一套 → 触发产品匹配报价（Round 2）-->
+                    <div v-if="art.mode === 'variant_planner' && art.variants?.length" class="variant-picker">
+                      <div class="vp-title">👇 请选择一套方案进行产品匹配与报价</div>
+                      <div class="vp-grid">
+                        <div
+                          v-for="v in art.variants"
+                          :key="v.label"
+                          class="vp-card"
+                          :class="{ recommended: v.label === art.recommended }"
+                        >
+                          <div class="vp-card-head">
+                            <span class="vp-label">{{ v.label }}</span>
+                            <el-tag v-if="v.label === art.recommended" size="small" type="success" effect="dark">推荐</el-tag>
+                            <span v-if="v.fits === false" class="vp-nofit">⚠️ 超容</span>
+                          </div>
+                          <div class="vp-title-line">{{ v.title }}</div>
+                          <div class="vp-specs">
+                            <span v-if="v.speed === 'mixed'">
+                              <template v-for="(t, ti) in (v.mixed_tiers || [])" :key="ti">
+                                {{ t.power_kw || t.kw }}kW×{{ t.qty || t.quantity }}台<template v-if="ti < (v.mixed_tiers || []).length - 1"> + </template>
+                              </template>
+                            </span>
+                            <span v-else>{{ v.power_kw }}kW × {{ v.quantity }}台</span>
+                          </div>
+                          <div class="vp-meta">
+                            <span v-if="v.p_charge_sum_kw != null">{{ v.p_charge_sum_kw }}kW</span>
+                            <span v-if="v.utilization_pct != null">利用率 {{ v.utilization_pct }}%</span>
+                            <span v-if="v.spots_coverage != null">覆盖车位 {{ v.spots_coverage }}</span>
+                          </div>
+                          <div v-if="v.suitable_scene" class="vp-scene">{{ v.suitable_scene }}</div>
+                          <el-button
+                            size="small"
+                            type="primary"
+                            class="vp-btn"
+                            @click="selectVariantScheme(v)"
+                          >选择此方案 → 匹配产品</el-button>
+                        </div>
+                      </div>
+                    </div>
+                  </template>
+                  <template v-else>
+                    <MarkdownContent v-if="art.detail_text" :content="art.detail_text" />
+                    <pre v-else class="artifact-json">{{ JSON.stringify(art, null, 2) }}</pre>
+                  </template>
+                </div>
+              </div>
             </div>
             <!-- 底部 meta：时间 + 操作按钮，hover 时显操作，豆包同款 -->
             <div class="msg-meta" :class="m.role">
@@ -125,39 +279,41 @@
           </div>
         </div>
       </el-scrollbar>
-      <div v-else class="chat-empty">
-        <!-- 炫酷 AI 欢迎页 -->
-        <div class="welcome-hero">
-          <div class="welcome-blob blob-1" />
-          <div class="welcome-blob blob-2" />
-          <div class="welcome-blob blob-3" />
-          <div class="welcome-content">
-            <div class="welcome-mascot">
-              <div class="mascot-ring ring-1" />
-              <div class="mascot-ring ring-2" />
-              <div class="mascot-core">
-                <el-icon :size="32"><Cpu /></el-icon>
+      <div v-else class="chat-empty" v-loading="sessionsLoading">
+        <template v-if="!sessionsLoading">
+          <!-- 炫酷 AI 欢迎页 -->
+          <div class="welcome-hero">
+            <div class="welcome-blob blob-1" />
+            <div class="welcome-blob blob-2" />
+            <div class="welcome-blob blob-3" />
+            <div class="welcome-content">
+              <div class="welcome-mascot">
+                <div class="mascot-ring ring-1" />
+                <div class="mascot-ring ring-2" />
+                <div class="mascot-core">
+                  <el-icon :size="32"><Cpu /></el-icon>
+                </div>
               </div>
-            </div>
-            <div class="welcome-title">
-              <span class="gradient-text">你好，我是奥能 AI 助手</span>
-            </div>
-            <div class="welcome-sub">我可以帮你做这些事 👇</div>
-            <div class="suggest-grid">
-              <div
-                v-for="s in suggestions"
-                :key="s.text"
-                class="suggest-card"
-                @click="fillInput(s.text)"
-              >
-                <el-icon :size="18" class="suggest-icon" :style="{ color: s.color }">
-                  <component :is="s.icon" />
-                </el-icon>
-                <div class="suggest-text">{{ s.text }}</div>
+              <div class="welcome-title">
+                <span class="gradient-text">你好，我是奥能 AI 助手</span>
+              </div>
+              <div class="welcome-sub">我可以帮你做这些事 👇</div>
+              <div class="suggest-grid">
+                <div
+                  v-for="s in suggestions"
+                  :key="s.text"
+                  class="suggest-card"
+                  @click="fillInput(s.text)"
+                >
+                  <el-icon :size="18" class="suggest-icon" :style="{ color: s.color }">
+                    <component :is="s.icon" />
+                  </el-icon>
+                  <div class="suggest-text">{{ s.text }}</div>
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        </template>
       </div>
 
       <div v-if="activeSession" class="input-area">
@@ -184,7 +340,7 @@
           </el-button>
           <el-button
             v-else
-            type="primary"
+            type="primary"产品名称
             class="send-button"
             :icon="Promotion"
             :disabled="!input.trim() || activeSession.status === 'closed'"
@@ -197,19 +353,135 @@
       </div>
     </div>
   </div>
+
+  <!-- ===== Agent 报价单详情抽屉 ===== -->
+  <el-drawer v-model="quoteDrawerVisible" title="报价单详情" size="760px" destroy-on-close>
+    <template v-if="quoteDrawerArtifact">
+      <!-- ★ 对齐图示格式的报价单主体 → -->
+      <div class="qsheet">
+        <!-- 1. 大标题（居中蓝色加粗） -->
+        <h2 class="qsheet-title">奥能充电 产品报价单</h2>
+        <!-- 2. 元信息单行（左单号 / 中客户 / 右日期） -->
+        <div class="qsheet-meta">
+          <span class="meta-left">报价单号：<b class="mono">{{ quoteDrawerArtifact.no }}</b></span>
+          <span class="meta-center">客户：<b>{{ quoteDrawerArtifact.customer || '未填写' }}</b></span>
+          <span class="meta-right">日期：{{ quoteDrawerArtifact.created_at || (quoteDrawerDetail?.created_at) || new Date().toLocaleString('sv').replace('T',' ').slice(0,19) }}</span>
+        </div>
+        <!-- 3. 蓝色分隔线 -->
+        <hr class="qsheet-divider" />
+
+        <!-- 完整详情 -->
+        <div v-if="quoteDrawerLoading" class="qd-loading">
+          <el-skeleton :rows="3" animated />
+        </div>
+        <template v-else-if="quoteDrawerDetail">
+          <!-- 章节标题（表格上方） -->
+          <div class="qsheet-section-title">
+            <span class="qsheet-dot"></span><span class="qsheet-section-name">充电桩产品</span><span class="qsheet-section-count">（{{ quoteDrawerDetail.skus?.length || 0 }} 款）</span>
+          </div>
+          <!-- ★ 单一网格：SKU / 配件 / 服务 / 合计 共用一套列边界（图示格式） -->
+          <table class="qsheet-table">
+            <thead>
+              <tr>
+                <th class="col-idx">#</th>
+                <th class="col-name">设备名称</th>
+                <th class="col-sku">产品型号</th>
+                <th class="col-unit">单位</th>
+                <th class="col-qty">数量</th>
+                <th class="col-price">单价（元）</th>
+                <th class="col-subtotal">总价（元）</th>
+                <th class="col-remark">备注</th>
+              </tr>
+            </thead>
+            <tbody>
+              <!-- 充电桩产品 -->
+              <tr v-for="(s, i) in quoteDrawerDetail.skus" :key="'p'+i">
+                <td class="idx">{{ i + 1 }}</td>
+                <td class="strong">{{ s.name }}</td>
+                <td class="sku-link">{{ s.sku }}</td>
+                <td class="center">{{ s.unit || '台' }}</td>
+                <td class="center">{{ s.qty }}</td>
+                <td class="right">{{ (s.price / 100).toFixed(2) }}</td>
+                <td class="right">{{ (((s.subtotal ?? s.price * s.qty)) / 100).toFixed(2) }}</td>
+                <td></td>
+              </tr>
+              <!-- 配件 -->
+              <template v-if="quoteDrawerDetail.accessories?.length">
+                <tr class="qsheet-subhead"><td colspan="8">
+                  <span class="qsheet-dot"></span><span class="qsheet-section-name">配件 / 增值项</span><span class="qsheet-section-count">（{{ quoteDrawerDetail.accessories.length }} 项）</span>
+                </td></tr>
+                <tr v-for="(a, i) in quoteDrawerDetail.accessories" :key="'a'+i">
+                  <td class="idx">{{ i + 1 }}</td>
+                  <td class="strong" colspan="4">{{ a.name }}</td>
+                  <td></td>
+                  <td class="right">{{ (a.price / 100).toFixed(2) }}</td>
+                  <td></td>
+                </tr>
+              </template>
+              <!-- 服务 -->
+              <template v-if="quoteDrawerDetail.services?.length">
+                <tr class="qsheet-subhead"><td colspan="8">
+                  <span class="qsheet-dot"></span><span class="qsheet-section-name">服务</span><span class="qsheet-section-count">（{{ quoteDrawerDetail.services.length }} 项）</span>
+                </td></tr>
+                <tr v-for="(s, i) in quoteDrawerDetail.services" :key="'s'+i">
+                  <td class="idx">{{ i + 1 }}</td>
+                  <td class="strong" colspan="4">{{ s.name }}</td>
+                  <td></td>
+                  <td class="right">{{ (s.price / 100).toFixed(2) }}</td>
+                  <td></td>
+                </tr>
+              </template>
+            </tbody>
+            <!-- ★ 合计行：并入表格网格，边界与列对齐（图示格式） -->
+            <tfoot>
+              <tr>
+                <td colspan="5" class="total-label">
+                  合同含税总金额人民币（大写）：{{ quoteDrawerArtifact.total_amount_in_words || quoteDrawerArtifact.amount_yuan }}
+                </td>
+                <td colspan="3" class="total-amount">
+                  ¥{{ (quoteDrawerArtifact.amount / 100).toFixed(2) }}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </template>
+        <div v-else class="qd-fallback">
+          <el-alert type="info" :closable="false" title="完整详情加载中...">
+            PDF 已生成，您可以先下载查看。
+          </el-alert>
+        </div>
+      </div>
+
+      <!-- 底部操作 -->
+      <div class="qd-footer">
+        <el-button
+          v-if="(quoteDrawerArtifact.status || '').toLowerCase() === 'preview'"
+          type="primary"
+          :loading="quoteSaving"
+          @click="handleQuoteSave(quoteDrawerArtifact)"
+        >
+          💾 保存到报价订单
+        </el-button>
+        <el-button v-if="quoteDrawerArtifact.pdf_url" :icon="Download" @click="downloadPdf(quoteDrawerArtifact.pdf_url, quoteDrawerArtifact.no)">下载 PDF</el-button>
+      </div>
+    </template>
+  </el-drawer>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, nextTick, watch, onMounted, onBeforeUnmount } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Search, Plus, User, Cpu, Promotion, Delete, DocumentCopy, VideoPause, QuestionFilled, Tickets, DataAnalysis, ShoppingCart } from '@element-plus/icons-vue'
+import { Search, Plus, User, Cpu, Promotion, Delete, DocumentCopy, VideoPause, QuestionFilled, Tickets, DataAnalysis, ShoppingCart, Document, View, Download, EditPen, DataLine } from '@element-plus/icons-vue'
 import { chatApi, type ChatSession } from '@/api/chat'
+import { quoteApi, type QuoteDetail } from '@/api/quote'
 import { createSSE } from '@/api/sse'
 import MarkdownContent from '@/components/MarkdownContent.vue'
 import { getDisplayCitations, stripInlineCitationText } from '@/utils/chatCitations'
 
 /** embedded=true 时隐藏左侧会话列表，用于 FloatChat 悬浮入口 */
 const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false })
+const $router = useRouter()
 const emit = defineEmits<{
   (e: 'request-fullscreen'): void
   (e: 'close'): void
@@ -223,6 +495,7 @@ interface Msg {
   rawContent?: string
   citations: string[]
   trace: string[]
+  artifacts?: any[]  // Agent 结构化产物（如报价单卡片）
   loading?: boolean
   created_at?: string
 }
@@ -236,6 +509,28 @@ const sessionsLoading = ref(false)
 const messagesLoading = ref(false)
 const creating = ref(false)
 const sending = ref(false)
+
+// 新会话欢迎区 —— 快捷问题（8 条，覆盖全部 Agent 能力）
+// 能力矩阵：
+//   ① KnowledgeAgent（RAG 知识问答）
+//   ② QuoteAgent（单产品报价）
+//   ③ InstallAgent（纯安装评估 / 纯多方案对比）
+//   ④ InstallAgent → QuoteAgent（install_then_quote 先算后报协作）
+//   ⑤ InstallAgent → QuoteAgent（variant_plans_then_quote 先规划后报价协作）
+//   ⑥ 多设备混合容量评估 + 报价（7kW 交流 + 120kW 直流同时装）
+//   ⑦ 带车位约束的混合规划 + 报价（车位 + 容量双重约束）
+// 场景覆盖：小区 / 商场 / 园区 / 多方案 / 纯评估 / 纯报价 / 故障问答 / 混合容量 / 车位约束
+const quickQuestions: Array<{ text: string; icon: any; iconBg: string }> = [
+  { text: '交流桩常见故障有哪些？', icon: QuestionFilled, iconBg: '#f3e8ff' },
+  { text: '帮我生成一份10台 120kW 直流桩报价方案', icon: ShoppingCart, iconBg: '#fee2e2' },
+  { text: '小区变压器630kVA，固定负荷为300kW，可以装多少台 7kW 交流桩？', icon: Cpu, iconBg: '#fef9c3' },
+  { text: '小区 40 个车位、1250kVA 独立变压器，生成多套配置方案对比', icon: DataLine, iconBg: '#dcfce7' },
+  { text: '商场里 10000kVA 变压器，固定负荷 5000kW，可以装多少台120kW直流桩，给我报个价', icon: DataAnalysis, iconBg: '#dbeafe' },
+  { text: '我们园区有 80 个车位，变压器 2000kVA，想同时装交流和直流桩，帮我规划方案、报价格', icon: Tickets, iconBg: '#e0e7ff' },
+  { text: '商场里 10000kVA 变压器，固定负荷 5000kW，可以同时装多少台120kW和360kW直流桩，给我报个价', icon: Promotion, iconBg: '#ffedd5' },
+  { text: '商场里 10000kVA 变压器，固定负荷 5000kW，车位总数为50个，可以同时装多少台120kW和360kW直流桩，给个规划方案', icon: EditPen, iconBg: '#fef3c7' },
+]
+
 const activeSession = computed(() => sessions.value.find((s) => s.id === activeId.value) || null)
 const filteredSessions = computed(() => {
   const needle = search.value.trim().toLowerCase()
@@ -286,8 +581,7 @@ const modeLabel: Record<string, string> = {
   knowledge_qa: '知识问答',
   install_eval: '安装评估',
   order_query: '订单查询',
-  quote: '报价方案',
-  transfer: '转人工'
+  quote: '报价方案'
 }
 function traceText(node: string, detail: any): string {
   const label = nodeLabel[node] || node
@@ -329,6 +623,218 @@ async function copyMessage(m: Msg) {
     document.execCommand('copy')
     document.body.removeChild(ta)
     ElMessage.success('已复制')
+  }
+}
+
+/** 下载 Agent 生成的报价单 PDF */
+function downloadPdf(url: string, quoteNo: string) {
+  if (!url) return
+  const filename = `${quoteNo || 'quote'}.pdf`
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.target = '_blank'
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+}
+
+/** ===== 报价单详情抽屉（点击卡片里的"查看报价单"触发） ===== */
+const quoteDrawerVisible = ref(false)
+const quoteDrawerLoading = ref(false)
+const quoteDrawerArtifact = ref<any>(null)   // 卡片本身的数据（立即可用）
+const quoteDrawerDetail = ref<QuoteDetail | null>(null)  // 从后端拉的完整详情（含 SKU/配件/服务）
+const quoteSaving = ref(false)               // 保存按钮 loading 锁
+
+/** 前端校验 — agent-save 接口会做同样校验，这里给即时反馈 */
+function _validateQuoteSave(art: any): string[] {
+  const errs: string[] = []
+  // customer 改为可选（后端已同步取消必填校验）
+  if (!art?.config?.skus?.length) errs.push('报价项目不能为空（至少 1 款充电桩）')
+  if (Number(art?.amount) <= 0) errs.push('报价金额必须 > 0')
+  return errs
+}
+
+async function handleQuoteSave(art: any) {
+  if (quoteSaving.value) return
+  // 1. 前端即时校验
+  const errs = _validateQuoteSave(art)
+  if (errs.length) {
+    ElMessageBox.alert(
+      errs.map((e, i) => `${i + 1}. ${e}`).join('\n'),
+      '报价单校验不通过',
+      { type: 'error', confirmButtonText: '知道了' },
+    )
+    return
+  }
+  // 2. 二次确认（防误触）
+  try {
+    await ElMessageBox.confirm(
+      `报价单号：${art.no}\n客户：${art.customer}\n合计：¥${(art.amount / 100).toLocaleString('zh-CN')}\n\n保存后可在「报价中心 - 待确认」中查看和进一步操作。`,
+      '确认保存到报价订单？',
+      { type: 'warning', confirmButtonText: '确认保存', cancelButtonText: '再想想' },
+    )
+  } catch {
+    return
+  }
+
+  quoteSaving.value = true
+  try {
+    const result = await quoteApi.agentSave(art)
+    // 更新当前 artifact 的 status，让按钮隐藏
+    art.status = 'pending_confirm'
+    // 同时更新 Drawer 里的数据
+    if (quoteDrawerArtifact.value && quoteDrawerArtifact.value.no === art.no) {
+      quoteDrawerArtifact.value.status = 'pending_confirm'
+    }
+    ElMessage.success({
+      message: result.idempotent
+        ? `报价单已存在：${result.quote_no}`
+        : `✅ 保存成功！报价单号 ${result.quote_no}`,
+      duration: 2500,
+    })
+    // 关闭 Drawer（如果在里面保存的）
+    quoteDrawerVisible.value = false
+    // 跳转报价中心（带 highlight 参数让看板定位）
+    setTimeout(() => {
+      $router.push({
+        path: '/quote/order',
+        query: { tab: 'pending_confirm', highlight: result.quote_no },
+      })
+    }, 800)
+  } catch (err: any) {
+    const detail = err?.response?.data?.detail
+    let msg = '保存失败，请重试'
+    if (typeof detail === 'string') {
+      msg = detail
+    } else if (detail?.errors?.length) {
+      msg = `${detail.message}：${detail.errors.join('；')}`
+    }
+    ElMessage.error({ message: msg, duration: 4000 })
+  } finally {
+    quoteSaving.value = false
+  }
+}
+
+/** 把 preview artifact 里的 quote_view 转成 Drawer 能直接渲染的结构
+ *  quote_view 是 backend generate_quote_pdf() 吃的结构，skus/accessories/services 都在里面
+ */
+function _quoteViewToDetail(art: any): any {
+  const v = art?.quote_view
+  if (!v) return null
+  return {
+    id: null,                   // preview 还没入库
+    no: art.no,
+    status: art.status || 'preview',
+    customer: art.customer,
+    created_at: v.created_at || art.created_at || '',
+    remark: v.remark || art.remark || '',
+    amount: art.amount,
+    // 关键：preview 模式 skus / accessories 直接从 quote_view 拿
+    skus: (v.skus || []).map((s: any) => ({
+      sku: s.sku, name: s.name, category: s.category,
+      price: s.price, qty: s.qty, unit: s.unit || '套',
+      subtotal: s.subtotal ?? s.price * s.qty,
+    })),
+    accessories: (v.accessories || []).map((a: any) => ({
+      name: a.name, price: a.price,
+    })),
+    services: (v.services || []).map((s: any) => ({
+      name: s.name, price: s.price,
+    })),
+    amount_detail: v.amount_detail || art.detail || {},
+  }
+}
+
+/** 从 product_recommend artifact 提取去重后的推荐列表（防御性处理 DB 历史脏数据 / 未来 sku_matcher 重复） */
+function getDedupedRecs(art: any): any[] {
+  const all = (art?.recommendations || []).flatMap((x: any) => x.recommendations || [])
+  const seen = new Set<string>()
+  const result: any[] = []
+  for (const r of all) {
+    const sku = r?.sku || ''
+    if (!sku || seen.has(sku)) continue
+    seen.add(sku)
+    result.push(r)
+    if (result.length >= 8) break
+  }
+  return result
+}
+
+/** 每组独立选择状态（存在 art._selected 上，按 group_key 索引） */
+function getGroupSelected(art: any, gIdx: number): any | null {
+  const group = art?.recommendations?.[gIdx]
+  if (!group) return null
+  return art._selected?.[group.group_key] || null
+}
+
+function toggleGroupSelect(art: any, gIdx: number, rec: any) {
+  const group = art?.recommendations?.[gIdx]
+  if (!group) return
+  if (!art._selected) art._selected = {}
+  art._selected[group.group_key] = rec
+  // 触发 Vue 响应式（直接改嵌套属性不一定触发）
+  art._selected = { ...art._selected }
+}
+
+function allGroupsSelected(art: any): boolean {
+  const groups = art?.recommendations || []
+  if (!groups.length) return false
+  return groups.every((g: any) => !!art._selected?.[g.group_key])
+}
+
+function confirmAllSelections(art: any) {
+  const groups = art?.recommendations || []
+  const customer = art?.preserved_slots?.customer_name || ''
+  if (!allGroupsSelected(art)) return
+
+  // 合成文本：每组 "qty台 SKU"
+  const picks: string[] = []
+  for (const g of groups) {
+    const rec = art._selected[g.group_key]
+    const qty = g.parsed?.qty || 1
+    picks.push(`${qty}台 ${rec.sku}`)
+  }
+  const text = customer
+    ? `${picks.join(' + ')}，客户${customer}`
+    : `${picks.join(' + ')}`
+  send(text, 'quote')  // 显式锁定 quote intent，避免 SKU 消息走 KnowledgeAgent
+}
+
+function onSelectRecommend(rec: any, art: any) {
+  // 合成用户回复 → 自动发给后端
+  // 关键：qty 必须紧贴 SKU（如 "5台 ANDC1-120HP2"），后端模式 2 正则才能正确捕获
+  const qty = art?.preserved_slots?.requested_qty || 1
+  const customer = art?.preserved_slots?.customer_name || ''
+  const text = customer
+    ? `${qty}台 ${rec.sku}，客户${customer}`
+    : `${qty}台 ${rec.sku}。另外，客户名称是？`
+  send(text, 'quote')  // 显式锁定 quote intent
+}
+
+async function openQuoteDrawer(art: any) {
+  quoteDrawerArtifact.value = art
+  quoteDrawerDetail.value = null
+  quoteDrawerVisible.value = true
+
+  // preview 模式：artifact 自带完整 quote_view → 立即渲染，不查 DB
+  const isPreview = (art?.status || '').toLowerCase() === 'preview'
+  const inlineDetail = _quoteViewToDetail(art)
+  if (isPreview && inlineDetail) {
+    quoteDrawerDetail.value = inlineDetail
+    quoteDrawerLoading.value = false
+    return
+  }
+
+  // 已保存的报价单：优先用后端权威数据；拉不到再 fallback 到 quote_view
+  quoteDrawerLoading.value = true
+  try {
+    const detail = await quoteApi.detail(art.no || art.id)
+    quoteDrawerDetail.value = detail
+  } catch {
+    quoteDrawerDetail.value = inlineDetail  // fallback：DB 没有就用 artifact 里的
+  } finally {
+    quoteDrawerLoading.value = false
   }
 }
 
@@ -423,6 +929,7 @@ async function loadMessages(id: number) {
       content: stripInlineCitationText(m.content || ''),
       citations: getDisplayCitations(m.citations, m.content || ''),
       trace: (m.trace || []).map((t: any) => typeof t === 'string' ? t : traceText(t.node, t.detail)),
+      artifacts: (m as any).artifacts || [],   // 后端 ChatMessage 持久化的结构化产物（报价单卡片等）
       created_at: m.created_at
     }))
     followOutput.value = true
@@ -493,8 +1000,25 @@ function stopSending() {
   ElMessage.info('已停止，部分回复已保留')
 }
 
-async function send() {
-  const text = input.value.trim()
+// 多方案：用户点击某套方案 → 发送"按方案X匹配产品报价"触发 Round 2 产品匹配
+function selectVariantScheme(v: any) {
+  if (!v || sending.value) return
+  const label = v.label || ''
+  const letter = String(label).replace(/^方案\s*/, '')  // "方案 C" → "C"
+  ElMessage.success(`已选择 ${label}，正在匹配产品…`)
+  void send(`按方案 ${letter} 匹配产品报价`)
+}
+
+async function send(overrideText?: any, modeOverride?: string) {
+  // 防御：模板里 @keydown.enter="send" 会把 KeyboardEvent 当参数传入
+  // KeyboardEvent 不是有效文本 → 忽略，回退读 input.value
+  const isKeyboardEvent =
+    typeof overrideText === 'object' &&
+    overrideText !== null &&
+    (overrideText instanceof KeyboardEvent || 'key' in overrideText)
+  const textSource = isKeyboardEvent ? undefined : overrideText
+  const raw = textSource ?? input.value
+  const text = (typeof raw === 'string' ? raw : String(raw ?? '')).trim()
   if (!text || !activeSession.value || sending.value) return
   if (text.length > 8000) {
     ElMessage.warning('消息不能超过 8000 个字符')
@@ -521,6 +1045,7 @@ async function send() {
     content: '',
     citations: [],
     trace: [],
+    artifacts: [],
     loading: true
   }) - 1
   const assistant = messages.value[assistantIdx]
@@ -528,7 +1053,7 @@ async function send() {
   try {
     await createSSE({
       url: '/api/chat/stream',
-      body: { content: text, session_id: requestSessionId, stream: true },
+      body: { content: text, session_id: requestSessionId, stream: true, ...(modeOverride ? { mode: modeOverride } : {}) },
       signal: requestController.signal,
       onMessage({ event, data }) {
         if (requestController.signal.aborted) return
@@ -542,6 +1067,14 @@ async function send() {
           flushAssistantContent(assistant)
         } else if (event === 'citations') {
           assistant.citations = getDisplayCitations(d.citations, assistant.rawContent || '')
+        } else if (event === 'artifact') {
+          assistant.artifacts = assistant.artifacts || []
+          assistant.artifacts.push(d)
+          scrollBottom()
+          // 收到报价单卡片 → 自动打开 Drawer（从选择 SKU 到生成报价单的完整链路）
+          if (d?.type === 'quote_card') {
+            openQuoteDrawer(d)
+          }
         } else if (event === 'done') {
           if (typeof d.assistant_message_id === 'number') assistant.id = d.assistant_message_id
           flushAssistantContent(assistant, true)
@@ -596,6 +1129,101 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="scss" scoped>
+
+// ===== 新会话欢迎区 + 快捷问题 =====
+.welcome-area {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 24px 40px;
+  min-height: 100%;
+}
+.welcome-avatar {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #3b82f6, #1e40af);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 20px;
+  box-shadow: 0 4px 16px rgba(30, 64, 175, 0.25);
+}
+.welcome-title {
+  font-size: 22px;
+  font-weight: 700;
+  color: #1e3a8a;
+  margin-bottom: 6px;
+}
+.welcome-sub {
+  font-size: 14px;
+  color: #64748b;
+  margin-bottom: 32px;
+}
+.quick-questions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+  width: 100%;
+  max-width: 680px;
+}
+.qq-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+
+  &:hover {
+    border-color: #3b82f6;
+    box-shadow: 0 4px 16px rgba(59, 130, 246, 0.12);
+    transform: translateY(-2px);
+  }
+  &:active {
+    transform: translateY(0);
+  }
+}
+.qq-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1e40af;
+  flex-shrink: 0;
+}
+.qq-text {
+  font-size: 14px;
+  font-weight: 500;
+  color: #1e293b;
+  line-height: 1.5;
+}
+
+html.dark {
+  .welcome-avatar {
+    background: linear-gradient(135deg, #60a5fa, #3b82f6);
+  }
+  .welcome-title { color: #dbeafe; }
+  .welcome-sub { color: #94a3b8; }
+  .qq-card {
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(255, 255, 255, 0.08);
+    &:hover {
+      border-color: #60a5fa;
+      box-shadow: 0 4px 16px rgba(96, 165, 250, 0.2);
+    }
+  }
+  .qq-icon { color: #60a5fa; }
+  .qq-text { color: #e2e8f0; }
+}
+
 .chat-page {
   display: grid;
   grid-template-columns: 280px 1fr;
@@ -667,9 +1295,10 @@ html:not(.dark) .panel-head { border-bottom: 1px solid #e5e7eb; }
   margin-bottom: 6px;
   transition: all 0.2s;
   border: 1px solid transparent;
-  &:hover { background: rgba(37, 99, 235, 0.06); }
+  background: rgba(148, 163, 184, 0.06);
+  &:hover { background: rgba(37, 99, 235, 0.1); }
   &.active {
-    background: linear-gradient(90deg, rgba(37, 99, 235, 0.18), transparent);
+    background: linear-gradient(90deg, rgba(37, 99, 235, 0.2), transparent);
     border-color: rgba(37, 99, 235, 0.35);
   }
   .session-title {
@@ -677,7 +1306,7 @@ html:not(.dark) .panel-head { border-bottom: 1px solid #e5e7eb; }
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .session-meta {
-    display: flex; justify-content: space-between; align-items: center;
+    display: flex; align-items: center;
     font-size: 11px;
   }
 }
@@ -949,6 +1578,8 @@ html:not(.dark) .chat-head {
     &.assistant { background: linear-gradient(135deg, #1e40af, #1e3a8a); }
   }
   .msg-body { max-width: 72%; min-width: 0; }
+  /* 助手回复区域加宽，便于展示宽表格 / 多方案对比 */
+  &.assistant .msg-body { max-width: 92%; }
   .bubble {
     padding: 12px 16px; border-radius: 12px; line-height: 1.7; font-size: 14px;
     :deep(p) { margin-bottom: 6px; }
@@ -1021,6 +1652,119 @@ html:not(.dark) .agent-trace {
 }
 html.dark .citations .cite-label { color: #6b7a99; }
 html:not(.dark) .citations .cite-label { color: #94a3b8; }
+
+/* Agent artifact 卡片（报价单等） */
+.artifacts { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.artifact-card {
+  border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px;
+  background: linear-gradient(135deg, #f0f7ff 0%, #ffffff 100%);
+  max-width: 680px; box-shadow: 0 1px 3px rgba(30,58,138,0.06);
+}
+html.dark .artifact-card { background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%); border-color: #334155; }
+.qc-header { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.qc-title { font-size: 13px; font-weight: 700; color: #1e40af; }
+.qc-body { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+.qc-row { display: flex; justify-content: space-between; color: #475569; }
+.qc-row b { color: #0f172a; font-weight: 600; }
+.qc-row.qc-total { margin-top: 4px; padding-top: 4px; border-top: 1px dashed #cbd5e1; }
+.qc-row.qc-total b { font-size: 14px; color: #dc2626; font-weight: 800; font-family: 'JetBrains Mono', monospace; }
+.qc-no { font-family: 'JetBrains Mono', monospace; font-weight: 700; color: #1e40af !important; }
+.qc-actions { margin-top: 10px; display: flex; gap: 8px; }
+
+/* artifact 内的 MarkdownContent 容器（让组件样式生效） */
+.artifact-card .markdown-content {
+  font-size: 13px;
+  color: #334155;
+  background: transparent;
+  padding: 2px 0 0;
+}
+
+/* ===== 容量评估多方案选择卡片（capacity_report）===== */
+.variant-picker { margin-top: 14px; padding-top: 12px; border-top: 1px dashed #cbd5e1; }
+html.dark .variant-picker { border-top-color: #334155; }
+.vp-title { font-size: 13px; font-weight: 700; color: #1e40af; margin-bottom: 10px; }
+.vp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.vp-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; background: #fff;
+  display: flex; flex-direction: column; gap: 5px; transition: all .15s; cursor: default; }
+html.dark .vp-card { background: #0f172a; border-color: #334155; }
+.vp-card:hover { border-color: #3b82f6; box-shadow: 0 2px 8px rgba(59,130,246,.15); transform: translateY(-1px); }
+.vp-card.recommended { border-color: #10b981; background: linear-gradient(135deg, #ecfdf5 0%, #fff 100%); }
+html.dark .vp-card.recommended { background: linear-gradient(135deg, #064e3b 0%, #0f172a 100%); }
+.vp-card-head { display: flex; align-items: center; gap: 6px; }
+.vp-label { font-size: 14px; font-weight: 800; color: #0f172a; }
+html.dark .vp-label { color: #f1f5f9; }
+.vp-nofit { font-size: 11px; color: #dc2626; }
+.vp-title-line { font-size: 12.5px; font-weight: 600; color: #1e40af; }
+.vp-specs { font-size: 12px; color: #334155; font-weight: 600; }
+html.dark .vp-specs { color: #cbd5e1; }
+.vp-meta { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11px; color: #64748b; }
+.vp-scene { font-size: 11px; color: #64748b; line-height: 1.4; }
+.vp-btn { margin-top: 4px; }
+
+/* ===== 报价单详情抽屉样式 ===== */
+.qd-header { padding: 0 0 16px; border-bottom: 1px solid #e5e7eb; margin-bottom: 16px; }
+html.dark .qd-header { border-bottom-color: #334155; }
+.qd-title-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.qd-title { font-size: 15px; font-weight: 700; color: #1e293b; }
+.qd-meta { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: #64748b; }
+.qd-meta b { color: #1e293b; font-weight: 600; }
+.qd-total-row { margin-top: 12px; display: flex; justify-content: space-between; align-items: center; padding-top: 10px; border-top: 1px dashed #e2e8f0; }
+html.dark .qd-total-row { border-top-color: #334155; }
+.qd-total-row span { font-size: 13px; color: #64748b; }
+.qd-total { font-size: 20px; font-weight: 800; color: #dc2626; font-family: 'JetBrains Mono', monospace; }
+.qd-section { margin-bottom: 18px; }
+.qd-section-title { font-size: 13px; font-weight: 700; color: #475569; margin-bottom: 8px; }
+.qd-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.qd-table th, .qd-table td { padding: 8px 10px; border: 1px solid #e5e7eb; text-align: left; }
+.qd-table thead th { background: #f8fafc; font-weight: 600; color: #475569; }
+html.dark .qd-table th, html.dark .qd-table td { border-color: #334155; }
+html.dark .qd-table thead th { background: #1e293b; color: #94a3b8; }
+
+/* product_recommend artifact */
+.rec-header { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+.rec-title { font-size: 12.5px; font-weight: 700; color: #1e40af; }
+.rec-customer-tag { font-size: 11px; background: #e0f2fe; color: #0369a1; padding: 2px 8px; border-radius: 10px; }
+.rec-customer-tag.warn { background: #fef3c7; color: #b45309; }
+
+/* 多组布局 */
+.rec-groups { display: flex; flex-direction: column; gap: 14px; }
+.rec-group { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px; background: #fafbfc; }
+html.dark .rec-group { background: #0f172a; border-color: #334155; }
+.rec-group-title { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; font-size: 12px; }
+.group-badge { background: #1e40af; color: #fff; font-size: 10px; font-weight: 700; padding: 1px 8px; border-radius: 8px; }
+.group-kw { font-weight: 700; color: #0f172a; font-family: 'JetBrains Mono', monospace; }
+.group-cat { background: #e0f2fe; color: #0369a1; padding: 1px 8px; border-radius: 8px; font-size: 11px; }
+.group-qty { color: #64748b; font-weight: 600; }
+.group-selected-badge { color: #16a34a; font-weight: 600; margin-left: auto; }
+
+.rec-list { display: flex; flex-direction: column; gap: 6px; max-height: 300px; overflow-y: auto; }
+.rec-item {
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+  border: 1px solid #e2e8f0; border-radius: 8px; cursor: pointer;
+  transition: all .15s; background: #fff;
+}
+.rec-item:hover { border-color: #3b82f6; background: #eff6ff; transform: translateY(-1px); }
+.rec-item.selected { border-color: #16a34a; background: #f0fdf4; }
+html.dark .rec-item { background: #1e293b; border-color: #334155; }
+html.dark .rec-item:hover { border-color: #3b82f6; background: #1e3a5f; }
+html.dark .rec-item.selected { border-color: #16a34a; background: #14532d; }
+.rec-sku { font-size: 12.5px; font-weight: 700; font-family: 'JetBrains Mono', monospace; color: #1e293b; min-width: 100px; }
+.rec-name { font-size: 11.5px; color: #64748b; margin-top: 2px; line-height: 1.3; }
+.rec-meta { display: flex; gap: 8px; flex: 1; font-size: 12px; color: #64748b; }
+.rec-kw { background: #e2e8f0; color: #475569; padding: 1px 6px; border-radius: 4px; }
+.rec-price { font-weight: 600; color: #dc2626; }
+.rec-actions { margin-top: 10px; display: flex; justify-content: space-between; align-items: center; }
+.rec-hint { font-size: 12px; color: #94a3b8; }
+.qd-table .idx { width: 32px; text-align: center; color: #94a3b8; }
+.qd-table .right { text-align: right; font-family: 'JetBrains Mono', monospace; color: #1e293b; font-weight: 600; }
+.qd-table .mono { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; color: #1e40af; }
+.qd-remark { margin-top: 12px; padding: 10px 12px; background: #f8fafc; border-radius: 6px; font-size: 13px; color: #475569; }
+html.dark .qd-remark { background: #1e293b; color: #94a3b8; }
+.qd-fallback { margin-bottom: 16px; }
+.qd-loading { margin-bottom: 16px; }
+.qd-footer { margin-top: auto; padding-top: 16px; border-top: 1px solid #e5e7eb; display: flex; gap: 8px; justify-content: flex-end; }
+html.dark .qd-footer { border-top-color: #334155; }
+.qd-footer { position: sticky; bottom: 0; background: inherit; }
 
 .input-area {
   margin: 12px 16px 16px;
@@ -1095,5 +1839,132 @@ html:not(.dark) .mode-option {
   .composer-toolbar { align-items: flex-end; flex-wrap: wrap; }
   .mode-options { gap: 6px; }
   .mode-option { min-height: 44px; padding: 0 10px; font-size: 12px; }
+}
+
+/* ===== Agent 报价单 Drawer — 严格对齐图示格式 ===== */
+.qsheet {
+  font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+  padding: 0 4px;
+  color: #1f2937;
+  background: #ffffff;
+}
+/* 1. 大标题 */
+.qsheet-title {
+  text-align: center;
+  font-size: 26px;
+  font-weight: 800;
+  color: #1e3a8a;
+  margin: 6px 0 18px;
+  letter-spacing: 3px;
+}
+/* 2. 蓝色分隔线（位于元信息下方） */
+.qsheet-divider {
+  border: none;
+  border-top: 2px solid #1e40af;
+  margin: 10px 0 16px;
+}
+/* 3. 元信息三栏 */
+.qsheet-meta {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  font-size: 14px;
+  color: #334155;
+  padding: 0 0 4px;
+}
+.qsheet-meta b { font-weight: 700; color: #0f172a; }
+.qsheet-meta .meta-left   { justify-self: start; }
+.qsheet-meta .meta-center { justify-self: center; }
+.qsheet-meta .meta-right  { justify-self: end; }
+.qsheet-meta .mono { font-family: "JetBrains Mono", "Consolas", monospace; }
+
+/* 4. 章节标题（蓝方块 + 黑色粗体 + 灰色数量） */
+.qsheet-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.qsheet-dot {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  background: #1e40af;
+  flex: none;
+  vertical-align: middle;
+}
+.qsheet-section-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+}
+.qsheet-section-count {
+  font-size: 13px;
+  color: #94a3b8;
+}
+
+/* 5. 表格（单一网格，含合计行） */
+.qsheet-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  table-layout: fixed;
+}
+.qsheet-table th, .qsheet-table td {
+  border: 1px solid #334155;
+  padding: 11px 12px;
+  text-align: left;
+  vertical-align: middle;
+  word-break: break-word;
+}
+.qsheet-table thead th {
+  background: #ffffff;
+  font-weight: 700;
+  color: #0f172a;
+  font-size: 13.5px;
+  text-align: center;
+  white-space: nowrap;
+}
+/* 列宽比例（对齐图示） */
+.qsheet-table thead th.col-idx      { width: 44px; }
+.qsheet-table thead th.col-name     { width: 25%; }
+.qsheet-table thead th.col-sku      { width: 16%; }
+.qsheet-table thead th.col-unit     { width: 7%; }
+.qsheet-table thead th.col-qty      { width: 7%; }
+.qsheet-table thead th.col-price    { width: 13%; }
+.qsheet-table thead th.col-subtotal { width: 15%; }
+.qsheet-table thead th.col-remark   { width: 9%; }
+
+.qsheet-table td.idx    { text-align: center; color: #64748b; }
+.qsheet-table td.center { text-align: center; }
+.qsheet-table td.right  { text-align: right; }
+.qsheet-table td.strong { font-weight: 700; color: #0f172a; }
+.qsheet-table td.sku-link {
+  color: #1e40af;
+  font-weight: 700;
+  font-family: "JetBrains Mono", "Consolas", monospace;
+  font-size: 13px;
+}
+
+/* 子标题行（配件 / 服务） */
+.qsheet-table tr.qsheet-subhead td {
+  background: #f8fafc;
+  padding: 8px 12px;
+}
+
+/* 6. 合计行（tfoot，边界与表格列对齐） */
+.qsheet-table tfoot td {
+  background: #ffffff;
+  padding: 14px 12px;
+  font-weight: 700;
+  color: #0f172a;
+  font-size: 14px;
+}
+.qsheet-table tfoot td.total-label { text-align: left; }
+.qsheet-table tfoot td.total-amount {
+  text-align: right;
+  font-size: 18px;
+  font-family: "JetBrains Mono", "Consolas", monospace;
 }
 </style>

@@ -4,7 +4,7 @@
     <aside class="col col-left glass-card">
       <div class="col-head">
         <span class="col-title">充电桩产品目录</span>
-        <el-input v-model="keyword" placeholder="输入设备名称/规格型号" clearable :prefix-icon="Search" size="small" />
+        <el-input v-model="keyword" placeholder="输入产品名称/产品型号" clearable :prefix-icon="Search" size="small" />
       </div>
       <div class="filters">
         <el-select v-model="filterCategory" placeholder="全部类型" size="small" clearable>
@@ -107,7 +107,7 @@
         <!-- 充电桩产品表格 -->
         <table v-if="quoteSkus.length" class="qv-table">
           <thead>
-            <tr><th style="width:32px">#</th><th>设备名称</th><th style="width:80px">规格型号</th><th style="width:52px">单位</th><th style="width:52px">数量</th><th style="width:90px">单价</th><th style="width:90px">总价</th></tr>
+            <tr><th style="width:32px">#</th><th>产品名称</th><th style="width:80px">产品型号</th><th style="width:52px">单位</th><th style="width:52px">数量</th><th style="width:90px">单价</th><th style="width:90px">总价</th></tr>
           </thead>
           <tbody>
             <tr v-for="(s, i) in quoteSkus" :key="s.sku">
@@ -153,10 +153,7 @@
             </tfoot>
           </table>
         </template>
-
-        
       </div>
-
       <div class="quick-actions">
         <el-button size="large" type="primary" :disabled="!quoteSkus.length" @click="generate">生成并保存报价单</el-button>
         <el-button size="large" :disabled="!quoteSkus.length" @click="copyPreview">复制明细</el-button>

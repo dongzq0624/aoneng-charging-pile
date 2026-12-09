@@ -27,7 +27,14 @@ export default defineConfig(({ mode }) => {
       proxy: {
         '/api': {
           target: env.VITE_API_BASE || 'http://localhost:8000',
-          changeOrigin: true
+          changeOrigin: true,
+          timeout: 600000,          // 10min：评测接口 run_eval + run_gen_eval 并行耗时 max(~30s, ~3min)
+          proxyTimeout: 600000
+        },
+        '/storage': {
+          target: env.VITE_API_BASE || 'http://localhost:8000',
+          changeOrigin: true,
+          timeout: 60000,
         }
       }
     },

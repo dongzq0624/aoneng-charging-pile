@@ -12,7 +12,7 @@ export interface StatCard {
 
 export interface DashboardStats {
   statCards: StatCard[]
-  trend: { days: string[]; sessions: number[]; transfers: number[] }
+  trend: { days: string[]; sessions: number[] }
   intent: { name: string; value: number }[]
   hit: { months: string[]; values: number[] }
   ticket: { name: string; value: number }[]

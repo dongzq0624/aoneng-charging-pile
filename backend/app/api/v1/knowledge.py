@@ -61,20 +61,16 @@ CATEGORY_PALETTE = [
     "#fa8c16", "#eb2f96", "#fa541c", "#2f54eb",
 ]
 
-
 def _pick_color(index: int) -> str:
     return CATEGORY_PALETTE[index % len(CATEGORY_PALETTE)]
-
 
 def _upload_root() -> Path:
     root = Path(settings.UPLOAD_DIR)
     root.mkdir(parents=True, exist_ok=True)
     return root
 
-
 def _stored_file(rel: str) -> Path:
     return _upload_root().resolve() / Path(rel).name
-
 
 def _sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
@@ -83,13 +79,11 @@ def _sha256_file(path: Path) -> str:
             digest.update(chunk)
     return digest.hexdigest()
 
-
 def _safe_name(name: str) -> str:
     """清理文件名中的路径分隔符与非法字符，防止目录穿越。"""
     name = os.path.basename(name or "未命名文档").strip().strip(".")
     name = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', "_", name)
     return (name or "未命名文档")[:200]
-
 
 def _remove_file(rel: str) -> None:
     if not rel:
@@ -100,7 +94,6 @@ def _remove_file(rel: str) -> None:
             fp.unlink()
     except Exception as e:  # noqa: BLE001
         logger.warning("删除物理文件失败 {}: {}", rel, e)
-
 
 async def _category_info(db: AsyncSession) -> tuple[dict[str, int], dict[str, str], list[str]]:
     """加载分类元信息：返回 (name->文档数, name->颜色, 展示顺序)。
@@ -127,7 +120,6 @@ async def _category_info(db: AsyncSession) -> tuple[dict[str, int], dict[str, st
             order.append(c)
     return counts, color_map, order
 
-
 def _doc_view(d: KnowledgeDoc, color_map: dict[str, str] | None = None) -> dict:
     color = color_map.get(d.category) if color_map else None
     if not color:
@@ -144,7 +136,6 @@ def _doc_view(d: KnowledgeDoc, color_map: dict[str, str] | None = None) -> dict:
         "updatedAt": fmt.format_datetime(d.updated_at),
         "color": color,
     }
-
 
 # -------------------- 接口 --------------------
 
@@ -167,11 +158,9 @@ async def list_categories(
     ]
     return success(data=data)
 
-
 class CategoryIn(BaseModel):
     name: str
     color: str | None = None
-
 
 @router.post("/categories")
 async def create_category(
@@ -200,7 +189,6 @@ async def create_category(
         message="分类已创建",
     )
 
-
 @router.delete("/categories/{cat_id}")
 async def delete_category(
     cat_id: int,
@@ -222,7 +210,6 @@ async def delete_category(
     await db.commit()
     return success(message="分类已删除，关联文档已归入「未分类」")
 
-
 @router.get("/docs")
 async def list_docs(
     category: str | None = None,
@@ -235,7 +222,6 @@ async def list_docs(
         stmt = stmt.where(KnowledgeDoc.category == category)
     rows = (await db.scalars(stmt)).all()
     return success(data=[_doc_view(d, color_map) for d in rows])
-
 
 @router.post("/docs/upload")
 async def upload_doc(
@@ -274,7 +260,7 @@ async def upload_doc(
             raise BizError(str(exc)) from exc
 
         content_hash = digest.hexdigest()
-        # 后端兜底：分类必须是已建分类或文档中已存在的分类，否则归为未分类
+ # 后端兜底：分类必须是已建分类或文档中已存在的分类，否则归为未分类
         valid_names = set((await db.scalars(select(KnowledgeCategory.name))).all())
         used_names = {
             c for (c,) in await db.execute(select(KnowledgeDoc.category).distinct())
@@ -338,7 +324,6 @@ async def upload_doc(
         await file.close()
         temp_path.unlink(missing_ok=True)
 
-
 @router.get("/docs/{doc_id}")
 async def get_doc(
     doc_id: int,
@@ -351,11 +336,9 @@ async def get_doc(
     _, color_map, _ = await _category_info(db)
     return success(data=_doc_view(doc, color_map))
 
-
 class ChunkParams(BaseModel):
     chunk_size: int = 500
     chunk_overlap: int = 50
-
 
 @router.post("/docs/{doc_id}/chunk")
 async def trigger_chunk(
@@ -393,7 +376,6 @@ async def trigger_chunk(
     await db.commit()
     return success(message="分块任务已进入队列")
 
-
 @router.get("/docs/{doc_id}/chunks")
 async def list_chunks(
     doc_id: int,
@@ -415,7 +397,6 @@ async def list_chunks(
         for c in rows
     ]
     return success(data=data)
-
 
 @router.get("/docs/{doc_id}/preview")
 async def preview_doc(
@@ -439,7 +420,6 @@ async def preview_doc(
         data={"kind": "other", "name": doc.name, "msg": "该格式暂不支持在线预览，可下载查看"}
     )
 
-
 @router.get("/docs/{doc_id}/file")
 async def download_file(
     doc_id: int,
@@ -456,7 +436,6 @@ async def download_file(
         raise NotFoundError("文件不存在")
     return FileResponse(str(fp), filename=doc.name)
 
-
 @router.delete("/docs/{doc_id}")
 async def delete_doc(
     doc_id: int,
@@ -472,10 +451,8 @@ async def delete_doc(
     await db.commit()
     return success(message="文档已删除，文件与向量将在后台清理")
 
-
 class BatchDeleteIn(BaseModel):
     ids: list[int]
-
 
 @router.post("/docs/batch-delete")
 async def batch_delete(

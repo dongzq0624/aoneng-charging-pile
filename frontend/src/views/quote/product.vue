@@ -2,7 +2,7 @@
   <div class="product-page">
     <div class="page-toolbar glass-card">
       <div class="toolbar-left">
-        <el-input v-model="keyword" placeholder="输入设备名称/规格型号" clearable :prefix-icon="Search" style="width:240px" size="default" @clear="onFilterChange" @keyup.enter="onFilterChange" />
+        <el-input v-model="keyword" placeholder="输入产品名称/产品型号" clearable :prefix-icon="Search" style="width:240px" size="default" @clear="onFilterChange" @keyup.enter="onFilterChange" />
         <el-select v-model="filterStatus" placeholder="状态" style="width:110px" size="default" @change="onFilterChange">
           <el-option label="全部状态" :value="-1" />
           <el-option label="在售" :value="1" />
@@ -15,6 +15,11 @@
         <el-select v-model="filterCoolant" placeholder="全部冷却" clearable style="width:120px" size="default" @change="onFilterChange">
           <el-option label="风冷" value="风冷" />
           <el-option label="液冷" value="液冷" />
+        </el-select>
+        <el-select v-model="filterStandard" placeholder="全部标准" clearable style="width:120px" size="default" @change="onFilterChange">
+          <el-option label="国标" value="国标" />
+          <el-option label="欧标" value="欧标" />
+          <el-option label="美标" value="美标" />
         </el-select>
         <el-button type="primary" :icon="Plus" @click="openCreate">新增产品</el-button>
       </div>
@@ -33,22 +38,22 @@
 
     <div v-if="viewMode === 'table'" class="table-wrap glass-card">
       <el-table :data="listItems" stripe style="width:100%" v-loading="loading">
-        <el-table-column prop="name" label="设备名称" min-width="240" fixed show-overflow-tooltip />
-        <el-table-column prop="sku" label="规格型号" min-width="120" show-overflow-tooltip />
+        <el-table-column prop="name" label="产品名称" min-width="300" fixed show-overflow-tooltip />
+        <el-table-column prop="sku" label="产品型号" min-width="120" show-overflow-tooltip />
         <el-table-column prop="category" label="类型" width="100">
           <template #default="{ row }">
             <el-tag :type="catTag(row.category)" size="small">{{ row.category }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="核心参数" min-width="300" show-overflow-tooltip>
+        <el-table-column label="充电标准" width="92" align="center">
           <template #default="{ row }">
-            <div class="param-line">
-              <span class="param-pill">{{ row.powerKw }}kW</span>
-              <span class="param-pill">{{ row.voltage }}</span>
-              <span class="param-pill">{{ row.gunCount }}枪</span>
-              <span class="param-pill" :class="{ cool: row.coolant === '液冷' }">{{ row.coolant }}</span>
-              <span class="param-pill">{{ row.protection }}</span>
-            </div>
+            <el-tag v-if="row.standard" :type="stdTag(row.standard)" effect="plain" size="small">{{ row.standard }}</el-tag>
+            <span v-else style="color:#94a3b8">-</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="额定功率" width="100" align="center">
+          <template #default="{ row }">
+            <span class="param-pill">{{ row.powerKw }}kW</span>
           </template>
         </el-table-column>
         <el-table-column label="单价" min-width="120" align="right">
@@ -110,6 +115,7 @@
             <div class="card-name" :title="row.name" @click="openDetail(row as Product)">{{ row.name }}</div>
             <div class="card-sku">型号：{{ row.sku }}</div>
             <div class="card-params">
+              <span v-if="row.standard" class="param-pill" :class="stdClass(row.standard)">{{ row.standard }}</span>
               <span class="param-pill">{{ row.powerKw }}kW</span>
               <span v-if="row.voltage" class="param-pill">{{ row.voltage }}</span>
               <span class="param-pill">{{ row.gunCount }}枪</span>
@@ -153,12 +159,12 @@
           <div class="section-title"><el-icon><Document /></el-icon>基本信息</div>
           <el-row :gutter="20">
             <el-col :span="12">
-              <el-form-item label="设备名称" prop="name" required>
+              <el-form-item label="产品名称" prop="name" required>
                 <el-input v-model="form.name" placeholder="如 一体式直流充电机 120kW" size="large" />
               </el-form-item>
             </el-col>
             <el-col :span="12">
-              <el-form-item label="规格型号" prop="sku" required>
+              <el-form-item label="产品型号" prop="sku" required>
                 <el-input v-model="form.sku" :disabled="!!editing" placeholder="如 ANDC1-120HP2" size="large" />
               </el-form-item>
             </el-col>
@@ -169,8 +175,9 @@
                 <el-select v-model="form.category" style="width:100%" size="large" @change="onCategoryChange">
                   <el-option label="交流桩" value="交流桩" />
                   <el-option label="直流桩" value="直流桩" />
-                  <el-option label="超充桩" value="超充桩" />
-                  <el-option label="储充系统" value="储充系统" />
+                  <el-option label="大功率柔性群充" value="大功率柔性群充" />
+                  <el-option label="移动充储机器人" value="移动充储机器人" />
+                  <el-option label="智慧储充车" value="智慧储充车" />
                  </el-select>
               </el-form-item>
             </el-col>
@@ -269,7 +276,7 @@
               <el-tag v-if="detail.subType" type="info" effect="plain" size="small">{{ detail.subType }}</el-tag>
             </div>
             <div class="detail-name">{{ detail.name }}</div>
-            <div class="detail-sku">规格型号：{{ detail.sku }}</div>
+            <div class="detail-sku">产品型号：{{ detail.sku }}</div>
           </div>
           <div class="detail-power">
             <span class="pw-num">{{ detail.powerKw }}</span>
@@ -334,6 +341,7 @@ const keyword = ref('')
 const filterStatus = ref(1)   // 默认在售：1在售 / 2预售 / 0停产 / -1全部
 const filterCategory = ref('')
 const filterCoolant = ref('')
+const filterStandard = ref('国标')
 const page = ref(1); const pageSize = ref(10)
 
 // 列表主数据源（由后端分页接口填充）
@@ -388,7 +396,7 @@ async function openDetail(row: Product) {
   }
 }
 function catEmoji(c: string | undefined) {
-  return ({ '交流桩': '🔌', '直流桩': '⚡', '超充桩': '🚀', '储充系统': '🔋', '便携桩': '📦' } as any)[c ?? ''] || '🔧'
+  return ({ '交流桩': '🔌', '直流桩': '⚡', '大功率柔性群充': '🚀', '移动充储机器人': '🤖', '智慧储充车': '🔋' } as any)[c ?? ''] || '🔧'
 }
 function complexityStars(n: number) {
   return '★'.repeat(n) + '☆'.repeat(5 - n)
@@ -464,11 +472,11 @@ const ICON_MAP: Record<string, any> = { Cpu, Lightning, Lock, Monitor, Connectio
 const formRef = ref<any>(null)
 const formRules = {
   name: [
-    { required: true, message: '请输入设备名称', trigger: 'blur' },
+    { required: true, message: '请输入产品名称', trigger: 'blur' },
     { min: 2, max: 60, message: '长度 2-60 字符', trigger: 'blur' },
   ],
   sku: [
-    { required: true, message: '请输入规格型号', trigger: 'blur' },
+    { required: true, message: '请输入产品型号', trigger: 'blur' },
     { pattern: /^[A-Za-z0-9\-_]+$/, message: '仅支持字母、数字、-、_', trigger: 'blur' },
   ],
   category: [
@@ -519,7 +527,15 @@ const groupedSpecsForEdit = computed<SpecGroup[]>(() => {
 
 function catTag(c: string) {
   // Element Plus tag type: success=绿, primary=蓝, danger=红, warning=橙, info=灰
-  return ({ '交流桩': 'success', '直流桩': 'primary', '超充桩': 'danger', '储充系统': 'warning', '便携桩': 'info' } as any)[c] || 'info'
+  return ({ '交流桩': 'success', '直流桩': 'primary', '大功率柔性群充': 'danger', '移动充储机器人': 'info', '智慧储充车': 'warning' } as any)[c] || 'info'
+}
+// 充电标准列的 tag 颜色：国标=绿 / 欧标=蓝 / 美标=橙
+function stdTag(s: string) {
+  return ({ '国标': 'success', '欧标': 'primary', '美标': 'warning' } as any)[s] || 'info'
+}
+// 卡片视图标准 pill 的颜色 class
+function stdClass(s: string) {
+  return ({ '国标': 'std-gb', '欧标': 'std-eu', '美标': 'std-us' } as any)[s] || ''
 }
 
 // 翻页 → 直接用当前 page 发请求（不重置！）
@@ -535,6 +551,7 @@ async function load() {
       keyword: keyword.value.trim() || undefined,
       category: filterCategory.value || undefined,
       coolant: filterCoolant.value || undefined,
+      standard: filterStandard.value || undefined,
       status: filterStatus.value,
       pageNum: page.value,
       pageSize: pageSize.value,
@@ -690,7 +707,7 @@ function removeSpecRow(item: { label: string; value: string }) {
 }
 async function doDelete(row: Product) {
   if (!row?.sku) {
-    ElMessage.error('该产品缺少规格型号，无法删除'); return
+    ElMessage.error('该产品缺少产品型号，无法删除'); return
   }
   await ElMessageBox.confirm(`确认删除 ${row.sku}？`, '提示', { type: 'warning' })
   try {
@@ -793,9 +810,9 @@ onMounted(load)
     background: rgba(255,255,255,0.06);
   }
   &.cat-直流桩 { background: linear-gradient(135deg, #7c3aed 0%, #a855f7 100%); }
-  &.cat-超充桩 { background: linear-gradient(135deg, #dc2626 0%, #f97316 100%); }
-  &.cat-储充系统 { background: linear-gradient(135deg, #047857 0%, #10b981 100%); }
-  &.cat-便携桩 { background: linear-gradient(135deg, #059669 0%, #10b981 100%); }
+  &.cat-大功率柔性群充 { background: linear-gradient(135deg, #dc2626 0%, #f97316 100%); }
+  &.cat-智慧储充车 { background: linear-gradient(135deg, #047857 0%, #10b981 100%); }
+  &.cat-移动充储机器人 { background: linear-gradient(135deg, #0891b2 0%, #06b6d4 100%); }
 }
 .detail-title-wrap { flex: 1; min-width: 0; }
 .detail-cat { display: flex; gap: 6px; margin-bottom: 8px; }
@@ -886,9 +903,9 @@ onMounted(load)
 }
 .product-card.cat-交流桩::before { background: linear-gradient(90deg, #0ea5e9, #38bdf8); }
 .product-card.cat-直流桩::before { background: linear-gradient(90deg, #2563eb, #60a5fa); }
-.product-card.cat-超充桩::before { background: linear-gradient(90deg, #dc2626, #f87171); }
-.product-card.cat-储充系统::before { background: linear-gradient(90deg, #16a34a, #4ade80); }
-.product-card.cat-便携桩::before { background: linear-gradient(90deg, #d97706, #fbbf24); }
+.product-card.cat-大功率柔性群充::before { background: linear-gradient(90deg, #dc2626, #f87171); }
+.product-card.cat-智慧储充车::before { background: linear-gradient(90deg, #16a34a, #4ade80); }
+.product-card.cat-移动充储机器人::before { background: linear-gradient(90deg, #0891b2, #22d3ee); }
 
 .card-img {
   position: relative; height: 180px; cursor: pointer;
@@ -922,6 +939,9 @@ onMounted(load)
   border: 1px solid rgba(37,99,235,0.12);
 }
 .param-pill.cool { background: rgba(22,163,74,0.08); color: #15803d; border-color: rgba(22,163,74,0.18); }
+.param-pill.std-gb { background: rgba(22,163,74,0.08); color: #15803d; border-color: rgba(22,163,74,0.18); }
+.param-pill.std-eu { background: rgba(37,99,235,0.07); color: #1d4ed8; border-color: rgba(37,99,235,0.12); }
+.param-pill.std-us { background: rgba(234,88,12,0.08); color: #c2410c; border-color: rgba(234,88,12,0.18); }
 .card-footer { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .card-price { display: flex; align-items: baseline; color: #dc2626; }
 .card-price .price-symbol { font-size: 13px; font-weight: 700; }

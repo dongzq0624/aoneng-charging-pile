@@ -17,7 +17,6 @@ from app.core.logging import get_logger
 
 logger = get_logger(__name__)
 
-
 # --------------------------------------------------------------------------- #
 # 统一入口：ES 优先，降级内存 BM25
 # --------------------------------------------------------------------------- #
@@ -28,7 +27,7 @@ async def bm25_search(query: str, top_k: int = 20, doc_ids: list[int] | None = N
     if not query or top_k <= 0:
         return []
 
-    # 1) 优先走 ES
+ # 1) 优先走 ES
     try:
         from app.core.es import bm25_search as _es_search, is_available
 
@@ -40,9 +39,8 @@ async def bm25_search(query: str, top_k: int = 20, doc_ids: list[int] | None = N
     except Exception as e:  # noqa: BLE001
         logger.warning("ES BM25 不可用，降级内存 BM25: {}", e)
 
-    # 2) 降级：MySQL 取候选 + 内存 BM25 打分
+ # 2) 降级：MySQL 取候选 + 内存 BM25 打分
     return await _memory_bm25_fallback(query, top_k, doc_ids=doc_ids)
-
 
 # --------------------------------------------------------------------------- #
 # 内存 BM25 降级路径（仅用于 ES 完全不可用时）
@@ -51,7 +49,6 @@ async def bm25_search(query: str, top_k: int = 20, doc_ids: list[int] | None = N
 _TOKEN_RE = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._/-]*|[\u4e00-\u9fff]+")
 _CANDIDATE_LIMIT = 2000
 _MAX_QUERY_TERMS = 48
-
 
 def _tokens(text: str) -> list[str]:
     """Tokenize Latin identifiers as words and Chinese runs as overlapping bigrams."""
@@ -65,7 +62,6 @@ def _tokens(text: str) -> list[str]:
         else:
             output.append(match)
     return output
-
 
 async def _memory_bm25_fallback(query: str, top_k: int, doc_ids: list[int] | None = None) -> list[dict]:
     from sqlalchemy import or_, select
@@ -104,7 +100,6 @@ async def _memory_bm25_fallback(query: str, top_k: int, doc_ids: list[int] | Non
         rows = (await db.execute(stmt)).all()
 
     return await asyncio.to_thread(_score_candidates, rows, scoring_terms, top_k)
-
 
 def _score_candidates(rows, query_terms: list[str], top_k: int) -> list[dict]:
     if not rows:

@@ -12,7 +12,6 @@ from app.core.exceptions import AuthError, PermissionError
 from app.core.security import decode_access_token, has_permission
 from app.models.db.user import User
 
-
 async def get_current_user(
     authorization: Optional[str] = Header(None),
     db: AsyncSession = Depends(get_db),
@@ -25,12 +24,11 @@ async def get_current_user(
     user_id = payload.get("sub")
     if not user_id:
         raise AuthError("令牌无效")
-    # 按非主键/主键查询统一用 select + where + scalar_one_or_none（经验教训）
+ # 按非主键/主键查询统一用 select + where + scalar_one_or_none（经验教训）
     user = await db.scalar(select(User).where(User.id == int(user_id), User.is_active.is_(True)))
     if not user:
         raise AuthError("用户不存在或已被禁用")
     return user
-
 
 def require_roles(*roles: str):
     """角色校验依赖工厂：当前用户角色需在白名单内。"""
@@ -42,7 +40,6 @@ def require_roles(*roles: str):
 
     return _checker
 
-
 def require_permissions(*permissions: str):
     """权限点校验依赖工厂：'*' 表示全部放行。"""
 
@@ -52,7 +49,6 @@ def require_permissions(*permissions: str):
         return user
 
     return _checker
-
 
 # 便捷别名：仅需登录
 CurrentUser = Depends(get_current_user)

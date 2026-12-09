@@ -44,13 +44,15 @@ export interface ProductSpecTemplate {
 
 /**
  * 全量产品类型 → 规格模板映射表（固定，运行时不可变）
- * 共 4 个产品类型：交流桩、直流桩、超充桩、储充系统
+ * 共 5 个产品类型：交流桩、直流桩、大功率柔性群充、移动充储机器人、智慧储充车
+ *   （前 DB 已迁移：超充桩 → 大功率柔性群充，储充系统 → 智慧储充车）
  *
  * 各类型过滤后数量（覆盖率 ≥ 25%）：
- *   交流桩 13台在售 → 20 项（去掉 1 项长尾）
- *   直流桩 19台在售 → 27 项（去掉 16 项长尾，原 43 项）
- *   超充桩 15台在售 → 21 项（去掉 6 项长尾，原 26 项）
- *   储充系统 1台在售 → 32 项（全部保留）
+ *   交流桩 16台在售 → 20 项
+ *   直流桩 23台在售 → 27 项
+ *   大功率柔性群充 16台在售 → 21 项（含新增 ANDCQ-800TL2）
+ *   移动充储机器人 0台在售 → 暂用智慧储充车模板占位
+ *   智慧储充车 1台在售 → 32 项（原储充系统）
  */
 export const PRODUCT_SPEC_TEMPLATES: Record<string, ProductSpecTemplate> = {
   // =====================================================================
@@ -174,12 +176,10 @@ export const PRODUCT_SPEC_TEMPLATES: Record<string, ProductSpecTemplate> = {
   },
 
   // =====================================================================
-  // 超充桩 —— 15台在售，21 项主流规格（覆盖率 ≥ 4/15=27%）
-  //   过滤掉的 6 项长尾：产品型号、充电线长、状态指示、输入回路(铜排)、
-  //   重量（注意：冷却方式是"电气系统"关键词归类）
+  // 大功率柔性群充 —— 16台在售（原超充桩，ANDCQ/ANDCL 系列 + 终端），21 项
   // =====================================================================
-  '超充桩': {
-    category: '超充桩',
+  '大功率柔性群充': {
+    category: '大功率柔性群充',
     groups: [
       {
         key: 'electric', title: '电气系统', icon: 'Cpu',
@@ -226,10 +226,10 @@ export const PRODUCT_SPEC_TEMPLATES: Record<string, ProductSpecTemplate> = {
   },
 
   // =====================================================================
-  // 储充系统 —— 1台在售，32 项全部保留（单产品 100% 覆盖）
+  // 智慧储充车 —— 1台在售（原储充系统），32 项全部保留
   // =====================================================================
-  '储充系统': {
-    category: '储充系统',
+  '智慧储充车': {
+    category: '智慧储充车',
     groups: [
       {
         key: 'electric', title: '电气系统', icon: 'Cpu',
@@ -286,6 +286,50 @@ export const PRODUCT_SPEC_TEMPLATES: Record<string, ProductSpecTemplate> = {
         key: 'cable', title: '线缆规格', icon: 'Connection',
         fields: [
           { label: '充电线长', placeholder: '如 4 m' },
+        ],
+      },
+    ],
+  },
+
+  // =====================================================================
+  // 移动充储机器人 —— 0台在售（DB 暂无此类产品，先复用智慧储充车模板占位）
+  //   后续可根据真实在售产品的规格数据单独定制
+  // =====================================================================
+  '移动充储机器人': {
+    category: '移动充储机器人',
+    groups: [
+      {
+        key: 'electric', title: '电气系统', icon: 'Cpu',
+        fields: [
+          { label: '额定功率', placeholder: '如 60 kW' },
+          { label: '输出电压', placeholder: '如 200-1000 V' },
+          { label: '峰值效率', placeholder: '如 ≥95%' },
+          { label: '电池电量', placeholder: '如 30 kWh' },
+          { label: '电池类型', placeholder: '如 LFP 磷酸铁锂' },
+        ],
+      },
+      {
+        key: 'charge', title: '充电功能', icon: 'Lightning',
+        fields: [
+          { label: '充电接口', placeholder: '如 GB/T / CCS2' },
+          { label: '联网方式', placeholder: '如 4G / WiFi' },
+          { label: '运营平台', placeholder: '如 奥能云' },
+        ],
+      },
+      {
+        key: 'safety', title: '安全认证', icon: 'Lock',
+        fields: [
+          { label: '安规认证', placeholder: '如 CCC / CE' },
+          { label: '保护功能', placeholder: '如 过流/过压/漏保' },
+        ],
+      },
+      {
+        key: 'mechanical', title: '机械环境', icon: 'Monitor',
+        fields: [
+          { label: '外观尺寸', placeholder: '如 80×60×120 cm' },
+          { label: '重量', placeholder: '如 约 80 kg' },
+          { label: '防护等级', placeholder: '如 IP54' },
+          { label: '工作温度', placeholder: '如 -10~40℃' },
         ],
       },
     ],

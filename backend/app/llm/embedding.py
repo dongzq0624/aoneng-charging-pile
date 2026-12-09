@@ -24,7 +24,6 @@ from app.core.logging import get_logger
 
 logger = get_logger(__name__)
 
-
 # ============================================================
 # 后端选择
 # ============================================================
@@ -34,9 +33,8 @@ def _use_aliyun() -> bool:
         return True
     if prov == "local":
         return False
-    # auto：有 key 则用阿里云
+ # auto：有 key 则用阿里云
     return bool(settings.DASHSCOPE_API_KEY)
-
 
 # ============================================================
 # 本地 FlagModel 后端（离线兜底）
@@ -46,7 +44,6 @@ _model_lock = threading.Lock()
 _local_encode_semaphore = asyncio.Semaphore(settings.EMBEDDING_MAX_CONCURRENCY)
 LOCAL_LOAD_TIMEOUT_SECONDS = 65.0
 LOCAL_ENCODE_TIMEOUT_SECONDS = settings.EMBEDDING_ENCODE_TIMEOUT_SECONDS
-
 
 def _get_model():
     """加载/返回 FlagModel 单例（线程安全，供 asyncio.to_thread 调用）。"""
@@ -71,7 +68,6 @@ def _get_model():
             logger.warning("Embedding 模型加载失败: {}", e)
     return _model
 
-
 async def _embed_local(texts: List[str]) -> List[List[float]]:
     started_at = time.perf_counter()
     try:
@@ -90,8 +86,8 @@ async def _embed_local(texts: List[str]) -> List[List[float]]:
     await _local_encode_semaphore.acquire()
     encode_task = asyncio.create_task(asyncio.to_thread(lambda: model.encode(texts).tolist()))
     try:
-        # Shield the worker thread: wait_for cancellation cannot stop native
-        # inference, so keep the concurrency slot until the thread really exits.
+ # Shield the worker thread: wait_for cancellation cannot stop native
+ # inference, so keep the concurrency slot until the thread really exits.
         result = await asyncio.wait_for(
             asyncio.shield(encode_task), timeout=LOCAL_ENCODE_TIMEOUT_SECONDS
         )
@@ -115,14 +111,12 @@ async def _embed_local(texts: List[str]) -> List[List[float]]:
     )
     return result
 
-
 # ============================================================
 # 阿里云百炼后端（OpenAI 兼容接口）
 # ============================================================
 _aliyun_client: Optional[object] = None
 _aliyun_client_lock = threading.Lock()
 _aliyun_semaphore = asyncio.Semaphore(settings.EMBEDDING_MAX_CONCURRENCY)
-
 
 def _get_aliyun_client():
     global _aliyun_client
@@ -143,7 +137,6 @@ def _get_aliyun_client():
         except Exception as e:  # noqa: BLE001
             logger.warning("阿里云 Embedding 客户端初始化失败: {}", e)
     return _aliyun_client
-
 
 async def _embed_aliyun_batch(batch: List[str]) -> List[List[float]]:
     client = _get_aliyun_client()
@@ -177,7 +170,6 @@ async def _embed_aliyun_batch(batch: List[str]) -> List[List[float]]:
             raise
     raise RuntimeError("阿里云 Embedding 调用失败") from last_exc
 
-
 async def _embed_aliyun(texts: List[str]) -> List[List[float]]:
     """自动按最大行数分批 + 受控并发调用阿里云，合并时保持输入顺序。"""
     if not texts:
@@ -202,7 +194,6 @@ async def _embed_aliyun(texts: List[str]) -> List[List[float]]:
         )
     return out
 
-
 # ============================================================
 # 统一入口
 # ============================================================
@@ -211,7 +202,6 @@ async def embed(texts: List[str]) -> List[List[float]]:
     if _use_aliyun():
         return await _embed_aliyun(texts)
     return await _embed_local(texts)
-
 
 async def warmup() -> None:
     """启动预热：阿里云模式仅初始化客户端（无需加载本地大模型）；本地模式后台加载模型。"""

@@ -21,10 +21,9 @@ from app.models.schemas.auth import LoginRequest, LoginData
 
 router = APIRouter(prefix="/auth", tags=["认证"])
 
-
 @router.post("/login")
 async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db)):
-    # 按非主键字段查询：select + where + scalar_one_or_none（经验教训，勿用 get）
+ # 按非主键字段查询：select + where + scalar_one_or_none（经验教训，勿用 get）
     user = await db.scalar(
         select(User).where(User.username == payload.username, User.is_active.is_(True))
     )
@@ -35,13 +34,11 @@ async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db)):
     data = LoginData(token=token, user=user.to_dict()).model_dump()
     return success(data=data)
 
-
 @router.get("/me")
 async def me(user: User = Depends(get_current_user)):
     return success(data=user.to_dict())
 
-
 @router.post("/logout")
 async def logout(user: User = Depends(get_current_user)):
-    # JWT 无状态：前端清除本地 token 即可；如需服务端黑名单可在此写入 Redis
+ # JWT 无状态：前端清除本地 token 即可；如需服务端黑名单可在此写入 Redis
     return success(message="已退出登录")

@@ -47,7 +47,7 @@ export const routes: RouteRecordRaw[] = [
         path: 'chat',
         name: 'Chat',
         component: () => import('@/views/chat/index.vue'),
-        meta: { title: 'AI 助手', icon: 'ChatDotRound', sort: 2 }
+        meta: { title: '智能助手', icon: 'ChatDotRound', sort: 2 }
       },
       {
         path: 'knowledge',
@@ -92,13 +92,13 @@ export const routes: RouteRecordRaw[] = [
         path: 'rag-observability',
         name: 'RagObservability',
         component: () => import('@/views/rag-observability/index.vue'),
-        meta: { title: 'RAG观测看板', icon: 'DataAnalysis', sort: 90 }
+        meta: { title: '观测看板', icon: 'DataAnalysis', sort: 90 }
       },
       {
         path: 'rag-eval',
         name: 'RagEval',
         component: () => import('@/views/rag-eval/index.vue'),
-        meta: { title: 'RAG评测中心', icon: 'Histogram', sort: 91 }
+        meta: { title: '评测中心', icon: 'Histogram', sort: 91 }
       },
       {
         path: 'system/rag',

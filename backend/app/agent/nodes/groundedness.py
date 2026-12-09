@@ -1,11 +1,11 @@
 """Groundedness 校验节点（LLM 自证方案，2026-11-25 升级）。
 
-v2：用 LLM（默认百炼 qwen-turbo，低成本 ~0.0003 元/次）让模型自证回答是否基于检索内容。
-v1（遗留）：keyword_overlap × 0.4 + embedding_cosine × 0.6 —— 保留作降级兜底。
+当前主路径：用 LLM（默认百炼 qwen-turbo，低成本 ~0.0003 元/次）让模型自证回答是否基于检索内容。
+降级兜底（遗留）：keyword_overlap × 0.4 + embedding_cosine × 0.6 轻量规则。
 
 策略：
 1. 先尝试 LLM 自证（调用小模型，低成本快返回）
-2. LLM 不可用时降级为 v1 轻量方案
+2. LLM 不可用时降级为轻量规则方案
 3. score ≥ 0.6 通过；0.4~0.6 标记为弱支撑；< 0.4 不通过
 4. 不阻断主链路（用户体验优先），只做 state 标记 + SSE done 事件携带结果
 """
@@ -16,13 +16,11 @@ import json
 import re
 from typing import Any
 
-
 # ---------- v1 轻量方案（降级兜底）----------
 
 _TOKEN_RE = re.compile(
     r"[a-zA-Z0-9][a-zA-Z0-9._/-]*|[\u4e00-\u9fff]+"
 )
-
 
 def _extract_terms(text: str) -> set[str]:
     terms: set[str] = set()
@@ -38,7 +36,6 @@ def _extract_terms(text: str) -> set[str]:
                 terms.add(match)
     return terms
 
-
 def _keyword_overlap(answer: str, contexts: list[str]) -> float:
     answer_terms = _extract_terms(answer)
     if not answer_terms:
@@ -47,10 +44,9 @@ def _keyword_overlap(answer: str, contexts: list[str]) -> float:
     hit = sum(1 for t in answer_terms if t in context_text)
     return hit / len(answer_terms)
 
-
 async def _llm_based_groundedness(answer: str, contexts: list[str]) -> dict[str, Any]:
     """LLM 自证：让小模型判断回答中的每个陈述是否被上下文支撑。"""
-    from app.llm.client import chat as llm_chat
+    from app.llm.langchain_llm import langchain_chat_with_fallback
 
     context_text = "\n---\n".join(
         f"[片段{i+1}] {c[:400]}" for i, c in enumerate(contexts[:4]) if c
@@ -75,13 +71,16 @@ AI 回答：
 输出严格 JSON：
 {{"claims": ["陈述1", "陈述2", ...], "supported": [true/false, ...], "score": 0.0~1.0}}"""
 
-    # 用备源（百炼 qwen-plus）或主源都可，成本差异不大
+ # 用备源（百炼 qwen-plus）或主源都可，成本差异不大
     try:
         resp = await asyncio.wait_for(
-            llm_chat([{"role": "user", "content": check_prompt}], session_id="groundedness"),
-            timeout=8.0,
+            langchain_chat_with_fallback(
+                [{"role": "user", "content": check_prompt}],
+                temperature=0.0, max_tokens=256, timeout=8.0,
+            ),
+            timeout=10.0,
         )
-        # 尝试提取 JSON
+ # 尝试提取 JSON
         json_match = re.search(r"\{[\s\S]*\}", resp)
         if not json_match:
             return {"score": 0.0, "method": "llm", "error": "无法解析 LLM 输出", "raw": resp[:200]}
@@ -94,7 +93,6 @@ AI 回答：
         return {"score": -1.0, "method": "llm", "error": "timeout"}
     except Exception as exc:  # noqa: BLE001
         return {"score": -1.0, "method": "llm", "error": f"{type(exc).__name__}: {exc}"}
-
 
 async def _fallback_groundedness(answer: str, contexts: list[str]) -> dict[str, Any]:
     """v1 轻量兜底方案。"""
@@ -125,7 +123,6 @@ async def _fallback_groundedness(answer: str, contexts: list[str]) -> dict[str, 
         "embedding_cosine": round(emb_cosine, 4),
     }
 
-
 async def groundedness_node(state: dict[str, Any]) -> dict[str, Any]:
     """Groundedness 主入口：LLM 自证优先 → 轻量降级兜底。"""
     answer = str(state.get("answer") or "").strip()
@@ -135,11 +132,11 @@ async def groundedness_node(state: dict[str, Any]) -> dict[str, Any]:
 
     contexts = [c.get("content", "") for c in reranked if c.get("content")]
 
-    # 先尝试 LLM 自证
+ # 先尝试 LLM 自证
     result = await _llm_based_groundedness(answer, contexts)
     score = result.get("score", -1.0)
 
-    # LLM 失败/超时 → 降级
+ # LLM 失败/超时 → 降级
     if score < 0:
         fallback = await _fallback_groundedness(answer, contexts)
         result = {**fallback, "llm_fallback": True, "llm_error": result.get("error")}

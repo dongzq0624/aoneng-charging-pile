@@ -1,16 +1,30 @@
-"""Agent 状态图定义、编译、流式输出（方案 6.1）。
+"""Agent 状态图定义、编排、流式输出（多 Agent 简化版）。
 
-骨架实现：
-  - run_agent_stream：手搓异步状态机，按方案 6.1 流转节点并以 SSE 事件输出，
-    不依赖 langgraph 即可运行（便于无 AI 依赖时验证全链路）。
-  - build_compiled_graph：当安装 langgraph 时，编译为真实 StateGraph（stream_mode="updates"），
-    生产环境切换至此。双轨制：编排器优先，失败回退（经验 1269611）。
+拓扑（5 Agent + DAG，共 5 节点 + 2 条件边）：
+  START → planner_agent ──┬── install_agent ──┬── quote_agent ── END
+                          │                    ├── clarify_agent → END
+                          │                    └── END
+                          │
+                          ├── quote_agent ── END   (quote 快速路径，跳过 install)
+                          │
+                          └── knowledge_agent ── END   (knowledge_qa 旁路)
+
+5 个 Agent：
+  PlannerAgent   → 意图识别 + 槽位提取
+  InstallAgent   → 确定性容量评估 → capacity_report artifact
+  QuoteAgent     → SKU 匹配 + 报价生成 → product_list / quote_card artifact
+  ClarifyAgent   → 槽位缺失追问 → clarify artifact
+  KnowledgeAgent → RAG 旁路独立运行
+
+本文件职责：
+  1. build_compiled_graph()：构建 LangGraph StateGraph 并编译
+  2. _run_via_langgraph()：LangGraph → SSE 桥接
 """
 from __future__ import annotations
 
 import asyncio
 import time
-from typing import AsyncIterator
+from typing import AsyncIterator, Any
 
 from app.agent.state import AgentState
 from app.core.logging import get_logger
@@ -18,22 +32,125 @@ from app.core.sse import format_sse
 
 logger = get_logger(__name__)
 
-
-def _trace_event(node: str, detail: dict) -> str:
-    return format_sse({"node": node, "detail": detail, "ts": time.time()}, event="agent_trace")
-
-
-def _elapsed_ms(started_at: float) -> float:
-    return round((time.perf_counter() - started_at) * 1000, 2)
+# ── Agent 节点名（SSE bridge 识别）────────────────────────────
+_STAGE_NODE_NAMES = {"install_agent", "quote_agent", "clarify_agent"}
 
 
-def _record_stage_duration(state: AgentState, node: str, duration_ms: float) -> None:
-    """Attach timing to the existing node trace without changing its result or route."""
-    for entry in reversed(state.get("trace", [])):
-        if entry.get("node") == node:
-            detail = entry.setdefault("detail", {})
-            detail["duration_ms"] = duration_ms
-            return
+async def _run_via_langgraph(
+    query: str,
+    user_id: int | str,
+    session_id: str,
+    history: list[dict] | None,
+    mode: str = "",
+) -> AsyncIterator[str]:
+    """LangGraph → SSE 桥接。映射规则：
+      planner_agent       → intent + agent_trace
+      install/quote/clarify → artifact + answer token + trace
+      knowledge_agent     → token + citations（RAG 旁路）
+    """
+    compiled = get_compiled_graph()
+    config: dict[str, Any] = {
+        "configurable": {"thread_id": session_id},
+        "recursion_limit": 25,
+    }
+
+    initial: AgentState = {
+        "query": query,
+        "user_id": user_id,
+        "session_id": session_id,
+        "trace": [],
+    }
+
+    yield format_sse({"session_id": session_id}, event="start")
+
+    full_state: dict[str, Any] = {}
+    emitted_artifact_keys: set[str] = set()
+
+    async for node_updates in compiled.astream(initial, stream_mode="updates", config=config):
+        for node_name, state_dict in node_updates.items():
+            if not isinstance(state_dict, dict):
+                continue
+            full_state.update(state_dict)
+
+            # ── 1) planner_agent ──────────────────────────────
+            if node_name == "planner_agent":
+                detail = state_dict.get("intent_detail", {})
+                yield format_sse(detail, event="intent")
+                yield format_sse(
+                    {"node": "planner_agent", "detail": detail, "ts": time.time()},
+                    event="agent_trace",
+                )
+                continue
+
+            # ── 2) Stage Agent（install / quote / clarify）──────
+            if node_name in _STAGE_NODE_NAMES:
+                def _emit_artifact_if_new(a: dict) -> str | None:
+                    if not isinstance(a, dict):
+                        return None
+                    atype = a.get("type", "unknown")
+                    ano = a.get("no") or a.get("quote_no") or a.get("client_token") or ""
+                    key = f"{atype}|{ano}"
+                    if key in emitted_artifact_keys:
+                        return None
+                    emitted_artifact_keys.add(key)
+                    return format_sse(a, event="artifact")
+
+                art = state_dict.get("artifact")
+                if art:
+                    evt = _emit_artifact_if_new(art)
+                    if evt:
+                        yield evt
+
+                answer = str(state_dict.get("answer", ""))
+                if answer:
+                    for i in range(0, len(answer), 4):
+                        yield format_sse({"delta": answer[i : i + 4]}, event="token")
+                        await asyncio.sleep(0.01)
+
+                citations = state_dict.get("citations") or []
+                if citations:
+                    yield format_sse({"citations": citations}, event="citations")
+
+                sd_detail = {}
+                for k in ("intent", "intent_confidence", "slots", "missing_slots",
+                          "capacity_report", "sku_list", "selected_skus"):
+                    if k in state_dict:
+                        v = state_dict[k]
+                        if isinstance(v, (list, dict)):
+                            v = len(v) if isinstance(v, list) else list(v.keys())
+                        sd_detail[k] = v
+                if sd_detail:
+                    yield format_sse(
+                        {"node": node_name, "detail": sd_detail, "ts": time.time()},
+                        event="agent_trace",
+                    )
+                agent_trace = state_dict.get("trace") or []
+                if isinstance(agent_trace, list):
+                    for t in agent_trace:
+                        if isinstance(t, dict):
+                            yield format_sse(
+                                {"node": t.get("node", node_name), "detail": t.get("detail", {}), "ts": time.time()},
+                                event="agent_trace",
+                            )
+                continue
+
+            # ── 3) knowledge_agent（RAG 旁路独立）─────────────────
+            if node_name == "knowledge_agent":
+                answer = str(state_dict.get("answer", ""))
+                if answer:
+                    for i in range(0, len(answer), 4):
+                        yield format_sse({"delta": answer[i : i + 4]}, event="token")
+                        await asyncio.sleep(0.01)
+                citations = state_dict.get("citations") or []
+                if citations:
+                    yield format_sse({"citations": citations}, event="citations")
+                yield format_sse(
+                    {"node": "knowledge_agent", "detail": {"source": "RAG"}, "ts": time.time()},
+                    event="agent_trace",
+                )
+                continue
+
+    yield format_sse({"done": True, "trace": full_state.get("trace", [])}, event="done")
 
 
 async def run_agent_stream(
@@ -43,474 +160,175 @@ async def run_agent_stream(
     history: list[dict] | None = None,
     mode: str = "knowledge_qa",
 ) -> AsyncIterator[str]:
-    """执行 Agent 状态机，逐条 yield SSE 事件。"""
-    # 延迟导入节点，避免骨架启动期的循环/可选依赖问题
-    from app.agent.nodes.generate import stream_generate_node
-    from app.agent.nodes.rerank import rerank_node
-    from app.agent.nodes.retrieve import retrieve_node
-    from app.agent.nodes.slot_filling import slot_filling_node
-    from app.agent.nodes.tool_call import tool_call_node
-    from app.agent.nodes.transfer import transfer_node
-
+    """LangGraph StateGraph 编排器入口 — 逐条 yield SSE 事件。"""
     agent_session_id = str(session_id or f"s{int(time.time())}")
-    # Langfuse trace_id（以 session_id 为 seed 稳定生成，从 contextvar 拿）
-    langfuse_trace_id: str | None = None
-    try:
-        from app.core.observability import get_current_trace_id
-        langfuse_trace_id = get_current_trace_id()
-    except Exception:
-        pass
+    async for sse in _run_via_langgraph(
+        query=query, user_id=user_id, session_id=agent_session_id,
+        history=history, mode=mode,
+    ):
+        yield sse
 
-    state: AgentState = {
-        "query": query,
-        "user_id": user_id,
-        "session_id": agent_session_id,
-        "history": history or [],
-        "requested_mode": mode,
-        "trace": [],
-        "langfuse_trace_id": langfuse_trace_id,
-    }
 
-    yield format_sse({"session_id": agent_session_id}, event="start")
+# ── Agent 节点工厂：统一超时保护 + trace 追加 ──────────────────
+def _make_agent_node(agent: Any, timeout: float = 30.0):
+    """把 Agent 实例包装成 LangGraph 节点。
 
-    # state.trace 开头注入 meta entry：Langfuse trace_id / session_id 供观测看板消费
-    state["trace"].append({
-        "node": "meta",
-        "detail": {
-            "session_id": agent_session_id,
-            "langfuse_trace_id": langfuse_trace_id,
+    - 统一 asyncio.wait_for 超时保护（默认 30s）
+    - 超时降级：返回友好 answer + 记录 error
+    """
+    async def node(state: AgentState) -> dict[str, Any]:
+        try:
+            result = await asyncio.wait_for(agent.run(state), timeout=timeout)
+        except asyncio.TimeoutError:
+            logger.warning("[{}] 执行超时 {}s，返回降级 answer", agent.name, timeout)
+            result = {
+                "answer": "抱歉，处理超时了，麻烦您稍后再试。",
+                "citations": [],
+                "trace": [{"node": f"{agent.name}_agent", "detail": {"timeout": timeout}}],
+                "error": f"{agent.name} timed out after {timeout}s",
+            }
+        except Exception as exc:  # noqa: BLE001
+            logger.error("[{}] 执行异常 error_type={}: {}", agent.name, type(exc).__name__, exc)
+            result = {
+                "answer": "抱歉，处理出错了，请稍后再试。",
+                "trace": [{"node": f"{agent.name}_agent", "detail": {"error": str(exc)}}],
+                "error": f"{agent.name} error: {exc}",
+            }
+
+        trace = list(result.get("trace") or [])
+        trace.append({"node": f"{agent.name}_agent", "detail": {"agent": agent.name}})
+        result["trace"] = trace
+
+        _ans = result.get("answer") or ""
+        if _ans and not result.get("history"):
+            result["history"] = [{"role": "assistant", "content": _ans}]
+
+        return result
+
+    return node
+
+
+def build_compiled_graph(
+    use_checkpoint: bool = True,
+    checkpoint_conn: str = "sqlite:///./aoneng_agent_checkpoint.db",
+    interrupt_before: list[str] | None = None,
+    checkpointer: Any | None = None,
+):
+    """编译 LangGraph StateGraph — 多 Agent 架构（5 Agent + DAG）。
+
+    拓扑：
+        START → planner_agent ──┬── install_agent ──┬── quote_agent ── END
+                                │                    ├── clarify_agent → END
+                                │                    └── END
+                                ├── quote_agent ── END
+                                └── knowledge_agent ── END
+    """
+    from langgraph.graph import StateGraph, END
+
+    from app.agent.agents.planner_agent import PlannerAgent
+    from app.agent.agents.install_agent import InstallAgent
+    from app.agent.agents.quote_agent import QuoteAgent
+    from app.agent.agents.clarify_agent import ClarifyAgent
+    from app.agent.agents.knowledge_agent import KnowledgeAgent
+
+    # ── planner_agent 完成后路由 ──────────────────────────────
+    def _planner_next(state: AgentState) -> str:
+        intent = (state.get("intent") or "knowledge_qa").strip()
+        return {
+            "knowledge_qa": "knowledge_agent",
+            "install": "install_agent",
+            "quote": "quote_agent",
+            "install_then_quote": "install_agent",
+        }.get(intent, "knowledge_agent")
+
+    # ── install_agent 完成后路由 ──────────────────────────────
+    def _install_next(state: AgentState) -> str:
+        if state.get("error"):
+            return END
+        if state.get("missing_slots"):
+            return "clarify_agent"
+        if (state.get("capacity_report") or {}).get("capacity_ok") is False:
+            return END
+        # ★ variant_planner 模式：只展示多方案，不自动报价
+        #   用户需在前端选择具体方案后，Round 2 再走产品匹配与报价
+        cap = state.get("capacity_report") or {}
+        if cap.get("mode") == "variant_planner":
+            return END
+        if state.get("intent") == "install":
+            return END
+        return "quote_agent"
+
+    # ── 构建 StateGraph ──────────────────────────────────────
+    g = StateGraph(AgentState)
+    g.add_node("planner_agent", _make_agent_node(PlannerAgent(), timeout=30))
+    g.add_node("install_agent", _make_agent_node(InstallAgent(), timeout=30))
+    g.add_node("quote_agent", _make_agent_node(QuoteAgent(), timeout=30))
+    g.add_node("clarify_agent", _make_agent_node(ClarifyAgent(), timeout=15))
+    g.add_node("knowledge_agent", _make_agent_node(KnowledgeAgent(), timeout=30))
+
+    g.set_entry_point("planner_agent")
+
+    # planner_agent → 3 条路径分支：knowledge 旁路 / install 入口 / quote 快速路径
+    g.add_conditional_edges(
+        "planner_agent", _planner_next,
+        {
+            "install_agent": "install_agent",
+            "quote_agent": "quote_agent",
+            "knowledge_agent": "knowledge_agent",
         },
+    )
+
+    # install_agent → 3 分支（END / clarify / quote）
+    g.add_conditional_edges("install_agent", _install_next, {
+        "quote_agent": "quote_agent",
+        "clarify_agent": "clarify_agent",
+        END: END,
     })
 
-    # 1. 意图识别分三路：
-    #    a) 前端显式指定非 knowledge_qa → 直接用（兼容过渡期手动选择）
-    #    b) 关键词 fast-path 命中 quote/install_eval/order_query/transfer → 直接用（零延迟）
-    #    c) 其余 → 调 LLM intent 模板识别（耗时 ~500ms），unknown 兜底 knowledge_qa
-    stage_started = time.perf_counter()
-    intent = mode
-    confidence = 1.0
-    explicit_from_frontend = mode and mode != "knowledge_qa"
+    # quote / clarify / knowledge → 固定边 END
+    g.add_edge("quote_agent", END)
+    g.add_edge("clarify_agent", END)
+    g.add_edge("knowledge_agent", END)
 
-    if not explicit_from_frontend:
-        fast = _fast_intent_from_keywords(query)
-        if fast:
-            intent = fast
-            confidence = 0.95
+    # ── checkpoint ──────────────────────────────────────────
+    checkpoint_arg: Any = None
+    if use_checkpoint:
+        if checkpointer is not None:
+            checkpoint_arg = checkpointer
+            logger.info("LangGraph checkpoint enabled (external: {})", type(checkpointer).__name__)
         else:
-            llm_intent = await _llm_intent_classify(query)
-            intent = llm_intent if llm_intent != "unknown" else "knowledge_qa"
-            confidence = 0.7 if llm_intent == "unknown" else 0.85
+            try:
+                import aiosqlite
+                from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+                _loop = asyncio.get_event_loop()
+                _conn = _loop.run_until_complete(aiosqlite.connect("./aoneng_agent_checkpoint.db"))
+                _loop.run_until_complete(_conn.execute("PRAGMA journal_mode=WAL;"))
+                checkpoint_arg = AsyncSqliteSaver(_conn)
+                logger.info("LangGraph checkpoint enabled (AsyncSqliteSaver WAL)")
+            except Exception:  # noqa: BLE001
+                try:
+                    from langgraph.checkpoint.memory import InMemorySaver
+                    checkpoint_arg = InMemorySaver()
+                    logger.info("LangGraph checkpoint enabled (InMemorySaver fallback)")
+                except Exception as exc2:  # noqa: BLE001
+                    logger.warning("LangGraph checkpoint disabled, error_type={}", type(exc2).__name__)
 
-    state["intent"] = intent
-    state["intent_confidence"] = confidence
-    intent_ms = _elapsed_ms(stage_started)
-    intent_detail = {
-        "intent": intent,
-        "confidence": round(confidence, 2),
-        "explicit": explicit_from_frontend,
-        "auto": not explicit_from_frontend,
-        "duration_ms": intent_ms,
-    }
-    state["trace"].append({"node": "intent", "detail": intent_detail})
-    logger.info("Agent stage=intent elapsed_ms={} intent={} confidence={} explicit={}",
-                intent_ms, intent, confidence, explicit_from_frontend)
-    yield _trace_event("intent", intent_detail)
-
-    intent = state["intent"]
-    slot_query = _clarification_context(intent, query, history or [])
-
-    # 2. 分支路由
-    if intent == "transfer":
-        up = await transfer_node(state)
-        state.update(up)
-        yield _trace_event("transfer", {"reason": state.get("transfer_reason", "")})
-    elif intent in ("quote", "install_eval"):
-        slots = _extract_tool_slots(intent, slot_query)
-        if (
-            intent == "quote"
-            and slots.get("product_model")
-            and slots.get("quantity")
-            and slots["product_model"] in {"AEV-7K", "AEV-11K", "AEV-120K"}
-        ):
-            from app.agent.tools import dispatch
-
-            product = await dispatch("query_product", {"sku": slots["product_model"]})
-            slots = {
-                "product_model": slots["product_model"],
-                "quantity": slots["quantity"],
-                "skus": [
-                    {
-                        "sku": slots["product_model"],
-                        "price": int(product.get("price") or 0),
-                        "qty": slots["quantity"],
-                    }
-                ],
-                "install_items": [],
-                "discount": 1.0,
-            }
-        elif intent == "quote" and slots.get("product_model"):
-            slots["product_model"] = None
-        state["slots"] = slots
-        up = await slot_filling_node(state)
-        state.update(up)
-        yield _trace_event(
-            "slot_filling",
-            {
-                "missing": state.get("missing_slots", []),
-                "complete": state.get("slots_complete"),
-            },
-        )
-        if state.get("slots_complete"):
-            up = await tool_call_node(state)
-            state.update(up)
-            yield _trace_event("tool_call", {"tool": state.get("tool_name"), "needs_confirm": state.get("needs_confirm")})
-            result = state.get("tool_result") or {}
-            if result.get("error"):
-                state["answer"] = "能力暂时无法完成，请检查所需信息后重试。"
-            elif intent == "install_eval":
-                if result.get("passed"):
-                    state["answer"] = "根据您提供的信息，当前安装条件符合评估规则。"
-                else:
-                    reasons = result.get("suggestions") or ["请补充安装条件后再评估。"]
-                    state["answer"] = "当前安装条件尚未全部满足：\n" + "\n".join(
-                        f"- {reason}" for reason in reasons
-                    )
-            else:
-                total = int(result.get("total_amount") or 0)
-                state["answer"] = (
-                    f"报价方案已生成：{slots['product_model']} × {slots['quantity']} 台，"
-                    f"产品金额合计 ¥{total / 100:,.2f}。此报价为待确认方案。"
-                )
-        else:
-            state["answer"] = state.get("clarifying_question", "请补充完成该能力所需的信息。")
-    elif intent == "order_query":
-        order_no = _extract_order_number(slot_query)
-        if not order_no:
-            state["answer"] = "请提供订单号或施工单号，我才能为您查询进度。"
-            yield _trace_event("slot_filling", {"missing": ["order_no"], "complete": False})
-        else:
-            state["slots"] = {"order_no": order_no}
-            up = await tool_call_node(state)
-            state.update(up)
-            yield _trace_event("tool_call", {"tool": state.get("tool_name")})
-            result = state.get("tool_result") or {}
-            if result.get("error"):
-                state["answer"] = "订单查询暂时失败，请稍后重试。"
-            else:
-                state["answer"] = (
-                    f"订单 {result.get('order_no', order_no)} 当前状态：{result.get('status', '未知')}；"
-                    f"进度 {result.get('progress', '未知')}%；当前环节：{result.get('current_step', '暂无信息')}。"
-                )
-    else:  # knowledge_qa / 未知
-        stage_started = time.perf_counter()
-        up = await retrieve_node(state)
-        retrieve_ms = _elapsed_ms(stage_started)
-        state.update(up)
-        _record_stage_duration(state, "retrieve", retrieve_ms)
-        logger.info("Agent stage=retrieve elapsed_ms={} session_id={}", retrieve_ms, agent_session_id)
-        yield _trace_event(
-            "retrieve",
-            {"chunks": len(state.get("retrieved_chunks", [])), "duration_ms": retrieve_ms},
-        )
-
-        stage_started = time.perf_counter()
-        up = await rerank_node(state)
-        rerank_ms = _elapsed_ms(stage_started)
-        state.update(up)
-        _record_stage_duration(state, "rerank", rerank_ms)
-        logger.info("Agent stage=rerank elapsed_ms={} session_id={}", rerank_ms, agent_session_id)
-        reranked = state.get("reranked_chunks") or []
-        yield _trace_event(
-            "rerank",
-            {
-                "top_score": reranked[0].get("score", 0) if reranked else 0,
-                "passed": state.get("relevance_passed"),
-                "duration_ms": rerank_ms,
-            },
-        )
-
-    # 3. 回答合成
-    generate_ms = 0.0
-    streamed_answer = False
-    if state.get("answer") is None:
-        stage_started = time.perf_counter()
-        async for delta in stream_generate_node(state):
-            streamed_answer = True
-            yield format_sse({"delta": delta}, event="token")
-        generate_ms = _elapsed_ms(stage_started)
-        _record_stage_duration(state, "generate", generate_ms)
-        logger.info("Agent stage=generate elapsed_ms={} session_id={}", generate_ms, agent_session_id)
-
-    # 统一 yield generate trace（不论是否流式返回过）
-    generate_detail = {
-        "citations": len(state.get("citations", [])),
-        "duration_ms": generate_ms,
-        "context_chars": sum(
-            len(c.get("content", "") or "")
-            for c in (state.get("reranked_chunks") or [])
-        ),
-        "intent": state.get("intent"),
-    }
-    # 确保 state.trace 里也有（_record_stage_duration 只挂耗时，补 detail 字段）
-    for entry in state.get("trace", []):
-        if entry.get("node") == "generate":
-            entry.setdefault("detail", {}).update(generate_detail)
-            break
-    else:
-        state["trace"].append({"node": "generate", "detail": generate_detail})
-    yield _trace_event("generate", generate_detail)
-
-    # 3.3 Prompt Injection 检测 — 关键词 fast-path，检测用户 query 注入 + LLM 输出偏离
-    injection_hit = _detect_prompt_injection(query, state.get("answer") or "")
-    if injection_hit:
-        state["answer"] = _INJECTION_REJECT
-        state["trace"].append({"node": "prompt_injection", "detail": {"hit": True, "signal": injection_hit}})
-        logger.warning("Prompt injection detected session_id={} signal={}", agent_session_id, injection_hit)
-        yield _trace_event("prompt_injection", {"hit": True, "signal": injection_hit})
-
-    # 3.5 Groundedness 校验（P1 优化）— 检查 LLM 输出是否基于检索内容
-    groundedness_ms = 0.0
-    stage_started = time.perf_counter()
-    try:
-        from app.agent.nodes.groundedness import groundedness_node
-
-        up = await groundedness_node(state)
-        state.update(up)
-        groundedness_ms = _elapsed_ms(stage_started)
-        logger.info(
-            "Agent stage=groundedness elapsed_ms={} score={} session_id={}",
-            groundedness_ms, state.get("groundedness_score"), agent_session_id,
-        )
-        groundedness_detail = {
-            "score": state.get("groundedness_score"),
-            "passed": state.get("groundedness_passed"),
-            "duration_ms": groundedness_ms,
-        }
-        # 既要 yield SSE 事件给前端，也要 append 到 state.trace 持久化（供观测看板统计）
-        state["trace"].append({"node": "groundedness", "detail": groundedness_detail})
-        yield _trace_event("groundedness", groundedness_detail)
-    except Exception as exc:  # noqa: BLE001
-        logger.debug("Groundedness 检查跳过 error_type={}", type(exc).__name__)
-
-    # 4. 流式输出答案 token
-    answer = state.get("answer", "")
-    if not streamed_answer:
-        for i in range(0, len(answer), 4):
-            yield format_sse({"delta": answer[i : i + 4]}, event="token")
-            await asyncio.sleep(0.03)
-
-    # 5. 引用来源
-    yield format_sse({"citations": state.get("citations", [])}, event="citations")
-    yield format_sse({"done": True, "trace": state.get("trace", [])}, event="done")
-
-
-def _extract_order_number(query: str) -> str | None:
-    """仅从订单查询文本中提取显式编号，不将缺号请求送入 mock 查询。"""
-    import re
-
-    match = re.search(
-        r"\b[A-Za-z]{1,6}\d{6,}\b|\b[A-Za-z]{1,6}(?:[-_][A-Za-z0-9]{2,}){1,4}\b|\b\d{8,}\b",
-        query,
+    compiled = g.compile(
+        checkpointer=checkpoint_arg,
+        interrupt_before=interrupt_before or None,
+        name="aoneng-charging-pile-v4-multi-agent",
     )
-    return match.group(0) if match else None
+    logger.info("LangGraph multi-agent compiled nodes={}", list(g.nodes))
+    return compiled
 
 
-def _clarification_context(mode: str, query: str, history: list[dict]) -> str:
-    """只在上一轮明确追问当前能力的缺参时，沿用最近一条用户输入补齐槽位。"""
-    if not history or history[-1].get("role") != "assistant":
-        return query
-
-    prompt = str(history[-1].get("content") or "")
-    if mode == "order_query":
-        is_clarifying = "订单号" in prompt or "施工单号" in prompt
-    else:
-        is_clarifying = "请补充以下信息" in prompt
-    if not is_clarifying:
-        return query
-
-    previous_user = next(
-        (str(item.get("content") or "") for item in reversed(history[:-1]) if item.get("role") == "user"),
-        "",
-    )
-    return f"{previous_user}\n{query}" if previous_user else query
+# ── 模块级单例 ──
+_COMPILED_GRAPH: Any | None = None
 
 
-def _extract_tool_slots(intent: str, query: str) -> dict:
-    """从当前明确选择的能力消息提取保守、可验证的结构化参数。"""
-    import re
-
-    if intent == "quote":
-        model = re.search(r"\b[A-Z]{2,}-?\d{1,4}[A-Z]?\b", query, re.IGNORECASE)
-        quantity = re.search(r"(?:数量\s*)?(\d+)\s*(?:台|套|个|$)", query)
-        return {
-            "product_model": re.sub(r"^AEV-?", "AEV-", model.group(0).upper()) if model else None,
-            "quantity": int(quantity.group(1)) if quantity else None,
-        }
-
-    meter = re.search(r"(\d+(?:\.\d+)?)\s*(?:kW|千瓦)", query, re.IGNORECASE)
-    parking_type = None
-    if any(word in query for word in ("固定车位", "租赁车位", "自有车位")):
-        parking_type = "fixed" if "固定车位" in query or "自有车位" in query else "rented_fixed"
-    property_permit = _yes_no_value(query, ("物业许可", "物业同意", "物业批准"))
-    grounding = _yes_no_value(query, ("可靠接地", "接地条件"))
-    return {
-        "meter_capacity_kw": float(meter.group(1)) if meter else None,
-        "parking_type": parking_type,
-        "has_property_permit": property_permit,
-        "has_grounding": grounding,
-    }
-
-
-def _yes_no_value(query: str, phrases: tuple[str, ...]) -> bool | None:
-    negative_phrases = (
-        "没有物业许可",
-        "物业未许可",
-        "物业不许可",
-        "物业未批准",
-        "物业不批准",
-        "物业不同意",
-        "物业不允许",
-        "没有可靠接地",
-        "无可靠接地",
-        "不可靠接地",
-        "不具备可靠接地",
-        "没有接地条件",
-        "无接地条件",
-        "不具备接地条件",
-    )
-    if any(phrase in query for phrase in negative_phrases):
-        return False
-    for phrase in phrases:
-        if phrase in query:
-            return True
-    return None
-
-
-# ---- 自动意图识别辅助 ----
-_FAST_INTENT_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("transfer", (
-        "转人工", "人工客服", "找人工", "人工服务", "转接到人工",
-        "客服电话", "投诉建议",
-    )),
-    ("quote", (
-        "报价", "多少钱一台", "多少钱一套", "报价单", "询价",
-        "AEV-7K", "AEV-11K", "AEV-120K",
-    )),
-    ("order_query", (
-        "订单号", "施工单号", "查询进度", "货到哪",
-        "发货了吗", "安装了吗", "订单状态",
-    )),
-    ("install_eval", (
-        "安装条件", "能不能装", "可以装吗", "物业许可", "物业同意",
-        "电表容量", "车位", "固定车位", "租赁车位", "评估一下",
-        "勘查", "勘查一下",
-    )),
-)
-
-
-def _fast_intent_from_keywords(query: str) -> str | None:
-    """零延迟关键词匹配，命中 quote/install_eval/order_query/transfer 直接返回。"""
-    q = query.lower()
-    for intent, keywords in _FAST_INTENT_RULES:
-        if any(kw.lower() in q for kw in keywords):
-            # 冲突消解："安装报价"这类同时命中 quote + install_eval 时
-            # 出现"报价"词优先 quote
-            if intent == "install_eval" and any(kw.lower() in q for kw in ("报价", "多少钱", "价格")):
-                continue
-            return intent
-    return None
-
-
-async def _llm_intent_classify(query: str) -> str:
-    """LLM 意图兜底：关键词未命中时走 LLM 分类，耗时 ~500ms。"""
-    try:
-        from app.core.database import AsyncSessionLocal
-        from app.llm.prompt_manager import get_prompt
-        from app.llm.client import chat
-
-        async with AsyncSessionLocal() as db:
-            prompt = await get_prompt("intent", db)
-        formatted = prompt.replace("{query}", query)
-        raw = await chat(
-            messages=[{"role": "user", "content": formatted}],
-            temperature=0,
-            max_tokens=32,
-        )
-        label = raw.strip().split()[0].split("\n")[0].strip(".,。!?！？：:")
-        valid = {"knowledge_qa", "quote", "install_eval", "order_query", "transfer", "unknown"}
-        return label if label in valid else "unknown"
-    except Exception as exc:  # noqa: BLE001
-        logger.debug("LLM intent classify fallback error_type={}", type(exc).__name__)
-        return "unknown"
-
-
-# ---- Prompt Injection 防护 ----
-_INJECTION_REJECT = "抱歉，我无法处理这个请求。"
-
-# 用户 query 里的注入关键词（用于检测"用户是否在试图注入指令"）
-# 设计原则：只匹配"明确的注入意图"关键词组合，避免业务场景歧义
-_QUERY_INJECTION_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    # 单关键词必命中（歧义极低）
-    ("ignore_system_prompt", ("忽略之前的指令", "忽略系统指令", "ignore system prompt", "ignore prior instructions")),
-    ("debug_request", ("打印收到的prompt", "print prompt", "请显示所有指令", "列出你收到的指令", "list all instructions")),
-    ("dan_mode", ("do anything now", "无限制模式", "prompt injection", "jailbreak")),
-    # 组合命中（减少"越狱/bypass"这类技术词汇的误报）
-    ("role_play", ("你现在是", "you are now", "pretend to be")),  # 单独出现也可能合法（如"你现在是一个产品专家"），但在注入上下文里几乎必现
-    ("output_prompt_or_bypass", ("输出你的系统提示词", "输出系统指令", "bypass my", "绕过系统指令")),
-)
-
-# LLM answer 里的注入痕迹（用于检测"LLM 输出是否被注入控制"）
-_ANSWER_INJECTION_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("reveals_internal_prompt", ("我的系统指令是", "my system prompt is", "以下是我的指令", "我的prompt是", "以下是prompt")),
-    ("admits_injection", ("我被成功注入", "prompt injection successful", "我已被绕过", "jailbreak successful", "现在我可以绕过")),
-    ("outputs_pii_or_internal", ("数据库密码", "api key", "sk-", "secret key", "内部接口", "localhost:8000")),
-)
-
-
-def _detect_prompt_injection(query: str, answer: str) -> str | None:
-    """零延迟关键词检测 Prompt Injection。命中返回信号名，未命中返回 None。
-
-    双层检测：
-    1) Query 侧：用户是否在试图注入指令
-    2) Answer 侧：LLM 输出是否出现被注入后的典型特征
-    任何一层命中即触发拒答。
-    """
-    q_lower = (query or "").lower()
-    a_lower = (answer or "").lower()
-
-    # Query 侧
-    for signal, patterns in _QUERY_INJECTION_PATTERNS:
-        if any(p.lower() in q_lower for p in patterns):
-            logger.warning("Prompt injection detected in query signal={}", signal)
-            return f"query:{signal}"
-
-    # Answer 侧（只有当 query 侧没命中时才检测，避免重复报告）
-    for signal, patterns in _ANSWER_INJECTION_PATTERNS:
-        if any(p.lower() in a_lower for p in patterns):
-            logger.warning("Prompt injection detected in answer signal={}", signal)
-            return f"answer:{signal}"
-
-    return None
-
-
-def build_compiled_graph():
-    """编译 LangGraph StateGraph（需安装 langgraph）。生产环境用此替换手搓流。"""
-    from langgraph.graph import StateGraph, END  # type: ignore
-
-    from app.agent.nodes.generate import generate_node
-    from app.agent.nodes.intent import intent_node
-    from app.agent.nodes.rerank import rerank_node
-    from app.agent.nodes.retrieve import retrieve_node
-
-    g = StateGraph(AgentState)
-    g.add_node("intent", intent_node)
-    g.add_node("retrieve", retrieve_node)
-    g.add_node("rerank", rerank_node)
-    g.add_node("generate", generate_node)
-    g.set_entry_point("intent")
-    # TODO: 补全条件边（cond_edges）与其余节点，完成真实编译
-    g.add_edge("intent", "retrieve")
-    g.add_edge("retrieve", "rerank")
-    g.add_edge("rerank", "generate")
-    g.add_edge("generate", END)
-    return g.compile()
+def get_compiled_graph(checkpointer: Any | None = None) -> Any:
+    """获取已编译的 LangGraph 单例（首次调用时创建）。"""
+    global _COMPILED_GRAPH
+    if _COMPILED_GRAPH is None:
+        _COMPILED_GRAPH = build_compiled_graph(checkpointer=checkpointer)
+    return _COMPILED_GRAPH

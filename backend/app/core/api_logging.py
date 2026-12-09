@@ -16,10 +16,8 @@ from app.models.db.user import User
 logger = get_logger(__name__)
 _SENSITIVE_NAMES = ("authorization", "cookie", "password", "secret", "token", "api_key", "api-key", "apikey")
 
-
 def _safe_name(name: str) -> bool:
     return not any(part in name.lower() for part in _SENSITIVE_NAMES)
-
 
 def _redact_payload(value):
     if isinstance(value, dict):
@@ -33,7 +31,6 @@ def _redact_payload(value):
         return "***"
     return value
 
-
 def _operation_type(method: str) -> str:
     return {
         "GET": "查询",
@@ -42,7 +39,6 @@ def _operation_type(method: str) -> str:
         "PATCH": "更新",
         "DELETE": "删除",
     }.get(method.upper(), "请求")
-
 
 class ApiLogMiddleware:
     """ASGI middleware that measures through the final streamed response chunk."""
@@ -158,7 +154,7 @@ class ApiLogMiddleware:
             except Exception:
                 pass
 
-        # Login has no bearer token; retain its username, while payload redaction masks password.
+ # Login has no bearer token; retain its username, while payload redaction masks password.
         if username == "匿名用户" and path.endswith("/auth/login") and isinstance(request_data, dict):
             try:
                 username = str(request_data.get("username") or username)[:64]

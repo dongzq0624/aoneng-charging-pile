@@ -13,14 +13,12 @@ from app.core.database import AsyncSessionLocal
 from app.core.document import extract_document_segments
 from app.core.logging import get_logger
 from app.models.db.knowledge import KnowledgeCleanupJob, KnowledgeChunk, KnowledgeDoc, KnowledgeIngestJob
-from app.rag.ingest import ingest_document
+from app.rag.ingest import ingest_document, ingest_document_mineru  # noqa: F401  新入口
 
 logger = get_logger(__name__)
 
-
 def _stored_file_path(file_url: str) -> Path:
     return Path(settings.UPLOAD_DIR).resolve() / Path(file_url).name
-
 
 async def _recover_stale_jobs() -> None:
     cutoff = datetime.now() - timedelta(minutes=settings.KNOWLEDGE_JOB_STALE_MINUTES)
@@ -57,7 +55,6 @@ async def _recover_stale_jobs() -> None:
         )
         await db.commit()
 
-
 async def _sweep_orphan_uploads() -> None:
     """Remove abandoned upload temp/final files older than a grace window."""
     root = Path(settings.UPLOAD_DIR).resolve()
@@ -79,7 +76,6 @@ async def _sweep_orphan_uploads() -> None:
         except OSError as exc:
             logger.warning("清理孤立上传文件失败 path={} error={}", path.name, type(exc).__name__)
 
-
 async def _heartbeat_job(model, job_id: int) -> None:
     interval = max(1.0, settings.KNOWLEDGE_JOB_HEARTBEAT_SECONDS)
     while True:
@@ -95,12 +91,11 @@ async def _heartbeat_job(model, job_id: int) -> None:
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001
-            # A transient heartbeat DB failure must not mask the job's real result;
-            # stale-job recovery remains the safety net if the lease cannot renew.
+ # A transient heartbeat DB failure must not mask the job's real result;
+ # stale-job recovery remains the safety net if the lease cannot renew.
             logger.warning(
                 "知识库任务心跳更新失败 job_id={} error_type={}", job_id, type(exc).__name__
             )
-
 
 async def _claim_next_cleanup_job() -> int | None:
     async with AsyncSessionLocal() as db:
@@ -120,7 +115,6 @@ async def _claim_next_cleanup_job() -> int | None:
             job.error = None
             job.locked_at = datetime.now()
             return job.id
-
 
 async def _process_cleanup_job(job_id: int) -> None:
     async with AsyncSessionLocal() as db:
@@ -165,7 +159,6 @@ async def _process_cleanup_job(job_id: int) -> None:
         except asyncio.CancelledError:
             pass
 
-
 async def _claim_next_job() -> int | None:
     """使用行锁领取一个任务；MySQL 多 worker 下不会重复领取。"""
     async with AsyncSessionLocal() as db:
@@ -190,7 +183,6 @@ async def _claim_next_job() -> int | None:
                 doc.chunk_count = 0
             return job.id
 
-
 async def _finish_job(job_id: int, result: dict) -> None:
     async with AsyncSessionLocal() as db:
         async with db.begin():
@@ -206,7 +198,6 @@ async def _finish_job(job_id: int, result: dict) -> None:
             job.locked_at = None
             doc.chunk_count = result["parent_chunks"]
             doc.status = "ready"
-
 
 async def _fail_job(job_id: int, exc: Exception) -> None:
     error = str(exc).strip() or exc.__class__.__name__
@@ -228,7 +219,6 @@ async def _fail_job(job_id: int, exc: Exception) -> None:
             if exhausted:
                 db.add(KnowledgeCleanupJob(doc_id=job.doc_id, delete_file=False))
 
-
 async def process_knowledge_job(job_id: int) -> None:
     async with AsyncSessionLocal() as db:
         job = await db.get(KnowledgeIngestJob, job_id)
@@ -246,10 +236,35 @@ async def process_knowledge_job(job_id: int) -> None:
     try:
         if not file_path.is_file():
             raise FileNotFoundError("原始文件不存在")
-        segments = await asyncio.to_thread(extract_document_segments, str(file_path), file_type)
-        if not any(str(segment.get("text") or "").strip() for segment in segments):
-            raise ValueError("文件无法解析出有效文本内容")
-        result = await ingest_document(doc_id, segments)
+
+ # ---- 当前版本: PDF 优先走 MinerU 深度解析，带降级 ----
+        use_mineru = (
+            settings.MINERU_ENABLED
+            and file_type.lower() == "pdf"
+            and getattr(settings, "MINERU_TOKEN", "")
+        )
+
+        if use_mineru:
+            try:
+                logger.info("知识库任务走 MinerU 路径 job_id={} doc_id={}", job_id, doc_id)
+                result = await ingest_document_mineru(doc_id, str(file_path))
+            except Exception as mineru_err:  # noqa: BLE001
+                logger.warning(
+                    "MinerU 路径失败，降级原生解析 job_id={} error={}",
+                    job_id, mineru_err,
+                )
+                segments = await asyncio.to_thread(
+                    extract_document_segments, str(file_path), file_type,
+                )
+                if not any(str(segment.get("text") or "").strip() for segment in segments):
+                    raise ValueError("文件无法解析出有效文本内容")
+                result = await ingest_document(doc_id, segments)
+        else:
+            segments = await asyncio.to_thread(extract_document_segments, str(file_path), file_type)
+            if not any(str(segment.get("text") or "").strip() for segment in segments):
+                raise ValueError("文件无法解析出有效文本内容")
+            result = await ingest_document(doc_id, segments)
+
         await _finish_job(job_id, result)
         logger.info("知识库任务完成 job_id={} doc_id={}", job_id, doc_id)
     except asyncio.CancelledError:
@@ -263,7 +278,6 @@ async def process_knowledge_job(job_id: int) -> None:
             await heartbeat
         except asyncio.CancelledError:
             pass
-
 
 async def run_knowledge_worker(stop_event: asyncio.Event) -> None:
     """轮询持久任务，空闲时等待；停止事件用于应用优雅关闭。"""

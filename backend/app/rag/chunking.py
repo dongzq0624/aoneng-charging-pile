@@ -24,7 +24,6 @@ _SEPARATORS = ("\n", "。", "！", "？", ". ", "! ", "? ")
 _tiktoken_enc = None
 _TIKTOKEN_WARNED = False
 
-
 def _get_tiktoken_enc():
     global _tiktoken_enc, _TIKTOKEN_WARNED
     if _tiktoken_enc is not None:
@@ -40,7 +39,6 @@ def _get_tiktoken_enc():
         _tiktoken_enc = False
     return _tiktoken_enc
 
-
 def estimate_tokens(text: str) -> int:
     """真实 token 计数：tiktoken cl100k_base，不可用时降级字符 / 1.6。"""
     enc = _get_tiktoken_enc()
@@ -48,11 +46,9 @@ def estimate_tokens(text: str) -> int:
         return max(1, int(len(text or "") / settings.CHARS_PER_TOKEN))
     return len(enc.encode(text or ""))
 
-
 def _tokens_to_chars(tokens: int) -> int:
     """token 数 → 近似字符窗口（中文字符 ~1 token，英文单词 ~2-3 token）。"""
     return max(50, int(tokens * 1.4))
-
 
 def _window_with_boundary(text: str, window: int, overlap: int) -> list[str]:
     """按字符窗口切分，未到末尾时尽量在语义边界处提前断开，支持重叠。"""
@@ -81,7 +77,6 @@ def _window_with_boundary(text: str, window: int, overlap: int) -> list[str]:
         start = max(end - overlap, start + 1)
     return pieces
 
-
 def _split_qa_boundaries(text: str) -> list[str]:
     """先把文档按问答编号边界拆开，确保每个问答独立成段。
 
@@ -94,7 +89,7 @@ def _split_qa_boundaries(text: str) -> list[str]:
     但段落太短时又被合到一个 parent 里。这里先按编号边界切，保证问答不跨 parent。
     """
     text = text or ""
-    # 找所有 "数字." 或 "数字、" 或 "数字)" 的位置
+ # 找所有 "数字." 或 "数字、" 或 "数字)" 的位置
     positions = [(m.start(), m.group()) for m in _QA_PATTERN.finditer(text)]
     if not positions:
         return [p.strip() for p in text.split("\n") if p.strip()]
@@ -103,13 +98,12 @@ def _split_qa_boundaries(text: str) -> list[str]:
     for i, (start, header) in enumerate(positions):
         end = positions[i + 1][0] if i + 1 < len(positions) else len(text)
         segments.append(text[start:end].strip())
-    # 文档开头第一个编号前如果有导言，也加进去
+ # 文档开头第一个编号前如果有导言，也加进去
     if positions[0][0] > 0:
         preamble = text[:positions[0][0]].strip()
         if preamble:
             segments.insert(0, preamble)
     return segments
-
 
 # ===== 表格感知分块 =====
 # Markdown 表格行（docx/xlsx 转换生成）：以 | 开头且含至少 2 个 |
@@ -117,12 +111,10 @@ _TABLE_LINE_RE = re.compile(r"^\s*\|.*\|")
 # 表头分隔行：| --- | --- | ...
 _TABLE_SEP_RE = re.compile(r"^\|[\s\-:|]+\|$")
 
-
 def _is_table_line(line: str) -> bool:
     """判断一行是否是 Markdown 表格行。"""
     s = (line or "").strip()
     return bool(s) and _TABLE_LINE_RE.match(s) and s.count("|") >= 2
-
 
 def _group_table_blocks(lines: list[str]) -> list[dict]:
     """把按行切好的 segments 聚合成「文本块 / 表格块」。
@@ -152,13 +144,13 @@ def _group_table_blocks(lines: list[str]) -> list[dict]:
             blocks.append({"type": "text", "lines": lines[i:j]})
             i = j
 
-    # 二次扫描：把 text → table 边界处 text block 末尾的短引导行并入 table block
+ # 二次扫描：把 text → table 边界处 text block 末尾的短引导行并入 table block
     _TABLE_LEADIN_MAX = 60
     k = 0
     while k < len(blocks) - 1:
         cur, nxt = blocks[k], blocks[k + 1]
         if cur["type"] == "text" and nxt["type"] == "table":
-            # 从 text block 末尾往前找所有短引导行
+ # 从 text block 末尾往前找所有短引导行
             move_count = 0
             for idx in range(len(cur["lines"]) - 1, -1, -1):
                 line = cur["lines"][idx].strip()
@@ -181,7 +173,6 @@ def _group_table_blocks(lines: list[str]) -> list[dict]:
 
     return blocks
 
-
 def _split_table_with_header(table_lines: list[str], budget_chars: int) -> list[str]:
     """把超长表格切成多个碎片，每个碎片前重复表头，保证语义完整。
 
@@ -193,7 +184,7 @@ def _split_table_with_header(table_lines: list[str], budget_chars: int) -> list[
     if len(full) <= budget_chars * 2:
         return [full]
 
-    # 定位分隔行，表头 = 分隔行及之前的行；body = 分隔行之后
+ # 定位分隔行，表头 = 分隔行及之前的行；body = 分隔行之后
     sep_idx = None
     for idx, ln in enumerate(table_lines):
         if _TABLE_SEP_RE.match(ln.strip()):
@@ -203,13 +194,13 @@ def _split_table_with_header(table_lines: list[str], budget_chars: int) -> list[
         header_lines = table_lines[: sep_idx + 1]
         body_lines = table_lines[sep_idx + 1 :]
     else:
-        # 没有标准分隔行，退化为首行当表头
+ # 没有标准分隔行，退化为首行当表头
         header_lines = table_lines[:1]
         body_lines = table_lines[1:]
 
     header_text = "\n".join(header_lines)
     header_size = len(header_text)
-    # 留给 body 的字符预算（表头会重复出现，需扣除）
+ # 留给 body 的字符预算（表头会重复出现，需扣除）
     body_budget = max(budget_chars - header_size - 20, 80)
 
     fragments: list[str] = []
@@ -227,7 +218,6 @@ def _split_table_with_header(table_lines: list[str], budget_chars: int) -> list[
         fragments.append(header_text + "\n" + "\n".join(cur))
     return fragments or [full]
 
-
 def chunk_parent(text: str, max_tokens: int | None = None) -> list[str]:
     """语义切分出父块（上下文块）。
 
@@ -243,11 +233,11 @@ def chunk_parent(text: str, max_tokens: int | None = None) -> list[str]:
 
     segments = _split_qa_boundaries(text)
 
-    # 判断原文是否有 QA 编号边界（_split_qa_boundaries 能识别到）
+ # 判断原文是否有 QA 编号边界（_split_qa_boundaries 能识别到）
     has_qa_boundaries = len(segments) > 1 and _QA_PATTERN.search(text)
 
     if has_qa_boundaries:
-        # 每个 QA segment 独立成 parent，超长才兜底切
+ # 每个 QA segment 独立成 parent，超长才兜底切
         parents: list[str] = []
         for seg in segments:
             if len(seg) == 0:
@@ -258,10 +248,10 @@ def chunk_parent(text: str, max_tokens: int | None = None) -> list[str]:
                 parents.extend(_window_with_boundary(seg, budget_chars, 0))
         return parents or [text or ""]
 
-    # 非 QA 文档：表格感知分块
-    # 先把逐行 segments 聚合成「文本块 / 表格块」：连续 | 开头的行视为一个完整表格，
-    # 作为原子单元整体进 parent，不被段落累积逻辑在行间切散（否则表头只在第一段、
-    # 后续裸数据行 embedding 相似度低 → 检索召回不全）。
+ # 非 QA 文档：表格感知分块
+ # 先把逐行 segments 聚合成「文本块 / 表格块」：连续 | 开头的行视为一个完整表格，
+ # 作为原子单元整体进 parent，不被段落累积逻辑在行间切散（否则表头只在第一段、
+ # 后续裸数据行 embedding 相似度低 → 检索召回不全）。
     blocks = _group_table_blocks(segments)
     parents: list[str] = []
     buf = ""  # 正文累积缓冲
@@ -274,12 +264,12 @@ def chunk_parent(text: str, max_tokens: int | None = None) -> list[str]:
 
     for block in blocks:
         if block["type"] == "table":
-            # 先把累积的正文 flush 出去，避免表格与正文揉进同一个 parent
+ # 先把累积的正文 flush 出去，避免表格与正文揉进同一个 parent
             _flush_buf()
-            # 表格作为原子单元：整表 ≤ 2×budget 不切；超长则每碎片前重复表头
+ # 表格作为原子单元：整表 ≤ 2×budget 不切；超长则每碎片前重复表头
             parents.extend(_split_table_with_header(block["lines"], budget_chars))
         else:
-            # 正文块：逐段累积至 budget，与原逻辑保持一致
+ # 正文块：逐段累积至 budget，与原逻辑保持一致
             for p in block["lines"]:
                 if buf and len(buf) + len(p) > budget_chars:
                     parents.append(buf)
@@ -293,11 +283,10 @@ def chunk_parent(text: str, max_tokens: int | None = None) -> list[str]:
         if len(p) <= budget_chars * 2:
             result.append(p)
         else:
-            # 兜底：超长 parent 再切（表块已由 _split_table_with_header 处理过，
-            # 这里主要防正文异常超长；_window_with_boundary 按语义边界断开）
+ # 兜底：超长 parent 再切（表块已由 _split_table_with_header 处理过，
+ # 这里主要防正文异常超长；_window_with_boundary 按语义边界断开）
             result.extend(_window_with_boundary(p, budget_chars, 0))
     return result or [text or ""]
-
 
 def chunk_children(
     parent: str, max_tokens: int | None = None, overlap: float | None = None
@@ -313,10 +302,10 @@ def chunk_children(
     window = _tokens_to_chars(max_tokens)
 
     if 0 < overlap_val < 1:
-        # 比例语义
+ # 比例语义
         step = max(1, int(window * (1 - overlap_val)))
     else:
-        # 绝对值语义（tokens）
+ # 绝对值语义（tokens）
         overlap_chars = _tokens_to_chars(int(overlap_val))
         overlap_chars = min(overlap_chars, window // 2)
         step = max(1, window - overlap_chars)

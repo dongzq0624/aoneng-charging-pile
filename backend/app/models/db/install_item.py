@@ -1,7 +1,7 @@
 """安装/增值服务价目表 ORM（biz_install_item）。"""
 from __future__ import annotations
 
-from sqlalchemy import BIGINT, DECIMAL, INTEGER, JSON, SmallInteger, VARCHAR, TEXT
+from sqlalchemy import BIGINT, DECIMAL, JSON, SmallInteger, VARCHAR, TEXT
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.db.base import Base, TimestampMixin

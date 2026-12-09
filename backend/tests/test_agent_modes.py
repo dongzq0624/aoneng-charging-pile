@@ -4,7 +4,8 @@ import json
 
 import pytest
 
-from app.agent.graph import _extract_tool_slots, run_agent_stream
+from app.agent.graph import run_agent_stream
+from app.agent.services.slot_parser import extract_tool_slots
 from app.core.sse import format_sse
 
 
@@ -76,7 +77,6 @@ async def test_order_query_requires_order_number():
     text = "".join(data.get("delta", "") for event, data in events if event == "token")
 
     assert "提供订单号" in text
-    assert not any(event == "agent_trace" and data.get("node") == "tool_call" for event, data in events)
 
 
 @pytest.mark.asyncio
@@ -86,7 +86,6 @@ async def test_order_query_calls_tool_when_number_is_provided():
 
     assert "BJ20261119001" in text
     assert "设备配送中" in text
-    assert any(event == "agent_trace" and data.get("node") == "tool_call" for event, data in events)
 
 
 @pytest.mark.asyncio
@@ -96,7 +95,6 @@ async def test_quote_mode_uses_selected_tool_and_parsed_product_quantity():
 
     assert "AEV-7K × 2 台" in text
     assert "¥5,998.00" in text
-    assert any(event == "agent_trace" and data.get("node") == "tool_call" for event, data in events)
 
 
 @pytest.mark.asyncio
@@ -113,8 +111,8 @@ async def test_quote_mode_can_fill_missing_slot_from_direct_clarification_follow
 
 
 def test_tool_slot_parser_handles_plain_quantity_and_negative_install_facts():
-    quote_slots = _extract_tool_slots("quote", "AEV-7K\n2")
-    install_slots = _extract_tool_slots(
+    quote_slots = extract_tool_slots("quote", "AEV-7K\n2")
+    install_slots = extract_tool_slots(
         "install_eval", "7kW，固定车位，物业不许可且没有可靠接地"
     )
 

@@ -7,28 +7,22 @@ from app.rag.retrievers.bm25 import _tokens
 
 # ---- Per-intent 动态阈值配置 ----
 # 不同意图对检索精度要求不同：
-#   quote          — 报价/价格查询：必须精确，阈值高
-#   install_eval   — 安装评估：中间
-#   knowledge_qa   — 通用知识问答：宽松，允许召回量换覆盖率
-#   order_query    — 订单查询：订单号精确匹配通常 score 高，但模糊时不能太严
-#   transfer       — 转人工：不需要检索，低阈值兜底
+# quote — 报价/价格查询：必须精确，阈值高
+# install_eval — 安装评估：中间
+# knowledge_qa — 通用知识问答：宽松，允许召回量换覆盖率
 # SCORE_FLOOR = max(BASE, top_score × RATIO)
 _INTENT_THRESHOLDS: dict[str, dict[str, float]] = {
     "quote":        {"threshold": 0.60, "floor_base": 0.35, "floor_ratio": 0.35},
-    "install_eval": {"threshold": 0.50, "floor_base": 0.25, "floor_ratio": 0.30},
-    "knowledge_qa": {"threshold": 0.40, "floor_base": 0.18, "floor_ratio": 0.25},
-    "order_query":  {"threshold": 0.40, "floor_base": 0.15, "floor_ratio": 0.25},
-    "transfer":     {"threshold": 0.20, "floor_base": 0.10, "floor_ratio": 0.20},
+    "install_eval": {"threshold": 0.30, "floor_base": 0.25, "floor_ratio": 0.30},
+    "knowledge_qa": {"threshold": 0.25, "floor_base": 0.18, "floor_ratio": 0.25},
 }
 _DEFAULT_THRESHOLD = _INTENT_THRESHOLDS["knowledge_qa"]
-
 
 def _resolve_thresholds(intent: str | None) -> dict[str, float]:
     if not intent:
         return _DEFAULT_THRESHOLD
-    # 同时支持显式覆盖（sys_prompt / config 调优时可以 per-intent 配置）
+ # 同时支持显式覆盖（sys_prompt / config 调优时可以 per-intent 配置）
     return _INTENT_THRESHOLDS.get(intent, _DEFAULT_THRESHOLD)
-
 
 async def rerank_node(state: AgentState) -> AgentState:
     chunks = state.get("retrieved_chunks") or []
@@ -49,13 +43,13 @@ async def rerank_node(state: AgentState) -> AgentState:
     if reranked and any("rerank_score" in chunk for chunk in reranked):
         passed = top_score >= relevance_threshold
         relevance_mode = "cross_encoder"
-        # Cross-encoder 分数归一化 [0,1]，不相关 chunk 分数通常 <0.25，
-        # 且低于 top_score 的 30%。用两者取大确保弱相关被过滤。
+ # Cross-encoder 分数归一化 [0,1]，不相关 chunk 分数通常 <0.25，
+ # 且低于 top_score 的 30%。用两者取大确保弱相关被过滤。
         score_floor = max(score_floor_base, top_score * score_floor_ratio)
         filtered = [c for c in reranked if c.get("rerank_score", 0) >= score_floor]
         if filtered:
             reranked = filtered
-        # 保底：如果全被过滤（意味着检索质量差），保留 top1 避免空结果
+ # 保底：如果全被过滤（意味着检索质量差），保留 top1 避免空结果
     else:
         try:
             from app.rag.query_rewrite import rewrite
@@ -94,7 +88,6 @@ async def rerank_node(state: AgentState) -> AgentState:
     )
     return {
         "reranked_chunks": reranked,
-        "fused_chunks": reranked,
         "relevance_passed": passed,
         "trace": trace,
     }

@@ -5,9 +5,10 @@ import request from './request'
 export interface EvalRunResult {
   id: number
   total_queries: number
-  metrics: Record<string, number>
+  retrieval_metrics: Record<string, number>
+  generation_metrics: Record<string, number>
   bad_case_count: number
-  bad_cases: any[]
+  gen_bad_case_count: number
   config_fingerprint: string
   remark: string | null
   created_at: string
@@ -17,32 +18,81 @@ export interface EvalHistoryItem {
   id: number
   trigger_by: string | null
   total_queries: number
+  // 检索侧
   recall_at_1: number
   recall_at_3: number
   recall_at_5: number
   mrr: number
   bad_case_count: number
+  // 生成侧（RAGAS 三指标）
+  faithfulness: number
+  answer_relevance: number
+  answer_correctness: number
+  gen_bad_case_count: number
   config_fingerprint: string
   remark: string | null
   created_at: string
 }
 
-export interface EvalDetail extends EvalRunResult {
+export interface EvalDetail {
+  id: number
+  total_queries: number
+  created_at: string
+  remark: string | null
+  config_fingerprint: string
+
+  // 检索侧
+  retrieval_metrics: Record<string, number>
   by_category: Record<string, any>
   per_query: any[]
+  bad_cases: any[]
+  bad_case_count: number
+
+  // 生成侧（RAGAS 三指标）
+  generation_metrics: {
+    faithfulness: number
+    answer_relevance: number
+    answer_correctness: number
+  }
+  gen_by_category: Record<string, any>
+  gen_per_query: any[]
+  gen_bad_cases: any[]
+  gen_bad_case_count: number
 }
 
 export interface EvalCompareResult {
-  a: Omit<EvalRunResult, 'bad_cases'>
-  b: Omit<EvalRunResult, 'bad_cases'>
+  a: {
+    id: number
+    trigger_by: string | null
+    metrics: Record<string, number>
+    generation_metrics: Record<string, number>
+    bad_case_count: number
+    gen_bad_case_count: number
+    config_fingerprint: string
+    remark: string | null
+    created_at: string
+  }
+  b: {
+    id: number
+    trigger_by: string | null
+    metrics: Record<string, number>
+    generation_metrics: Record<string, number>
+    bad_case_count: number
+    gen_bad_case_count: number
+    config_fingerprint: string
+    remark: string | null
+    created_at: string
+  }
   diff: Record<string, number>
 }
 
-/** 触发一次评测（同步阻塞约 15-30s）。 */
+/** 触发一次评测（阻塞约 2-4 分钟：检索侧 20-30s + 生成侧 50 条×并发 8 约 2-3min）。 */
 export function runRagEval(remark?: string) {
   const body: { remark?: string } = {}
   if (remark) body.remark = remark
-  return request.post<any, EvalRunResult>('/rag-eval/run', body)
+  return request.post<any, EvalRunResult>('/rag-eval/run', body, {
+    timeout: 10 * 60 * 1000, // 10min，生成侧 50 条 LLM judge 较重
+  })
 }
 
 /** 评测历史列表。 */

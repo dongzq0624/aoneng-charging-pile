@@ -16,14 +16,12 @@ from sqlalchemy import select
 
 router = APIRouter(prefix="/prompts", tags=["Prompt 管理"])
 
-
 class PromptSaveRequest(BaseModel):
     key: str = Field(..., max_length=64, description="模板 key（与 intent 对齐）")
     content: str = Field(..., min_length=10, description="模板内容，需包含 {context} / {query} 占位符")
     name: str | None = Field(default=None, max_length=128)
     description: str | None = Field(default=None, max_length=512)
     activate: bool = Field(default=True, description="是否立即激活新版本")
-
 
 @router.get("")
 async def list_prompts(
@@ -36,7 +34,6 @@ async def list_prompts(
     data = await _list(db)
     return {"code": 0, "data": data}
 
-
 @router.post("")
 async def save_prompt(
     body: PromptSaveRequest,
@@ -45,7 +42,7 @@ async def save_prompt(
     """保存新版本 prompt + 可选激活。立即生效（PromptManager 自动 publish 清缓存）。"""
     from app.llm.prompt_manager import save_prompt as _save
 
-    # 校验占位符
+ # 校验占位符
     if "{context}" not in body.content or "{query}" not in body.content:
         raise HTTPException(status_code=400, detail="模板必须包含 {context} 和 {query} 占位符")
 
@@ -63,7 +60,6 @@ async def save_prompt(
         "message": "已保存并发布热更新",
         "data": {"key": row.key, "version": row.version, "is_active": row.is_active},
     }
-
 
 @router.get("/{key}/versions")
 async def list_versions(
@@ -87,7 +83,6 @@ async def list_versions(
         ],
     }
 
-
 @router.post("/{key}/activate/{version}")
 async def activate_version(
     key: str,
@@ -104,11 +99,11 @@ async def activate_version(
         )
         if not target:
             raise HTTPException(status_code=404, detail=f"{key} v{version} 不存在")
-        # 全部下线
+ # 全部下线
         await db.execute(
             _update(Prompt).where(Prompt.key == key).values(is_active=False, gray_percent=0)
         )
-        # 目标激活
+ # 目标激活
         target.is_active = True
         target.gray_percent = 100
         await db.commit()

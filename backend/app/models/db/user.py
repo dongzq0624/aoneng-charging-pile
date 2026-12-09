@@ -6,7 +6,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.db.base import Base, TimestampMixin
 
-
 class User(Base, TimestampMixin):
     __tablename__ = "sys_user"
 
@@ -15,7 +14,7 @@ class User(Base, TimestampMixin):
     name: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     avatar: Mapped[str] = mapped_column(String(255), nullable=False, default="")
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
-    # RBAC 三级角色: admin / operator / agent
+ # RBAC 三级角色: admin / operator / agent
     role: Mapped[str] = mapped_column(String(32), nullable=False, default="operator")
     permissions: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)

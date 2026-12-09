@@ -10,7 +10,6 @@ from app.core.logging import get_logger
 logger = get_logger(__name__)
 RAG_RETRIEVAL_TIMEOUT_SECONDS = 45.0
 
-
 async def _resolve_allowed_doc_ids(user_id: int | str) -> list[int] | None:
     """从 RBAC 解析用户可访问的文档 ID 白名单。
 
@@ -23,7 +22,7 @@ async def _resolve_allowed_doc_ids(user_id: int | str) -> list[int] | None:
         from sqlalchemy import select
 
         async with AsyncSessionLocal() as db:
-            from app.models.db.rbac import SysUserRole, SysRole, RoleCategoryPermission
+            from app.models.db.rbac import RoleCategoryPermission
             from app.models.db.knowledge import KnowledgeDoc, KnowledgeCategory
             from app.core.rbac_service import (
                 get_user_roles, DEFAULT_KB_PERMS,
@@ -36,7 +35,7 @@ async def _resolve_allowed_doc_ids(user_id: int | str) -> list[int] | None:
 
             uid = int(user_id) if isinstance(user_id, str) else user_id
 
-            # 1) 查用户角色（admin 短路）
+ # 1) 查用户角色（admin 短路）
             roles = await get_user_roles(uid, db)
             if not roles:
                 return None
@@ -45,17 +44,17 @@ async def _resolve_allowed_doc_ids(user_id: int | str) -> list[int] | None:
                 logger.debug("RBAC: admin 角色跳过过滤 user_id={}", uid)
                 return None
 
-            # 2) 一次性拉所有 category + RoleCategoryPermission pairs
+ # 2) 一次性拉所有 category + RoleCategoryPermission pairs
             all_cats = (await db.execute(select(KnowledgeCategory))).scalars().all()
             rcps = (await db.execute(
                 select(RoleCategoryPermission).where(
                     RoleCategoryPermission.role_id.in_([r.id for r in roles])
                 )
             )).scalars().all()
-            # 按 (category_id, role_id) 索引
+ # 按 (category_id, role_id) 索引
             rcp_map: dict[tuple[int, int], dict] = {(r.category_id, r.role_id): r.perm for r in rcps}
 
-            # 3) 对每个 category 计算 view 权限
+ # 3) 对每个 category 计算 view 权限
             viewable_cats: list[str] = []
             for cat in all_cats:
                 view = False
@@ -73,7 +72,7 @@ async def _resolve_allowed_doc_ids(user_id: int | str) -> list[int] | None:
                 logger.debug("RBAC: 无可访问 category，返回空 user_id={}", uid)
                 return []
 
-            # 4) 查 doc_ids（KnowledgeDoc.category 是字符串，对应 KnowledgeCategory.code）
+ # 4) 查 doc_ids（KnowledgeDoc.category 是字符串，对应 KnowledgeCategory.code）
             doc_stmt = select(KnowledgeDoc.id).where(
                 KnowledgeDoc.status == "ready",
                 KnowledgeDoc.enabled.is_(True),
@@ -94,13 +93,12 @@ async def _resolve_allowed_doc_ids(user_id: int | str) -> list[int] | None:
         )
         return None
 
-
 async def retrieve_node(state: AgentState) -> AgentState:
     query = state.get("query") or ""
     session_id = state.get("session_id")
     user_id = state.get("user_id", 0)
 
-    # --- RBAC 权限过滤：解析 allowed_doc_ids ---
+ # --- RBAC 权限过滤：解析 allowed_doc_ids ---
     stage_start = time.perf_counter()
     allowed_doc_ids = await _resolve_allowed_doc_ids(user_id)
     rbac_ms = round((time.perf_counter() - stage_start) * 1000, 2)

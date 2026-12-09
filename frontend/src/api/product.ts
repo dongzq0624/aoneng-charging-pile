@@ -42,6 +42,7 @@ export const productApi = {
     power_min?: number
     power_max?: number
     coolant?: string
+    standard?: string
     keyword?: string
     status?: number          // 1在售(默认) / 2预售 / 0停产 / -1全部
     pageNum?: number

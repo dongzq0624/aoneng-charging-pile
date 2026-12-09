@@ -23,7 +23,6 @@ from app.rag.chunking import chunk_children, chunk_parent, estimate_tokens
 
 logger = get_logger(__name__)
 
-
 def _child_batches(parent_pairs, batch_size: int):
     """Yield at most two batches at a time so large uploads stay memory-bounded.
 
@@ -48,7 +47,6 @@ def _child_batches(parent_pairs, batch_size: int):
         following = list(islice(children, batch_size))
         yield current, not following
         current = following
-
 
 async def ingest_document(doc_id: int, text: str | list[dict]) -> dict:
     """父子分块入库。返回 {parent_chunks, child_chunks, child_vectors_written}。"""
@@ -121,7 +119,7 @@ async def ingest_document(doc_id: int, text: str | list[dict]) -> dict:
         if child_total == 0:
             raise ValueError("文档无法生成有效检索分块")
 
-        # --- MySQL 父块写入 ---
+ # --- MySQL 父块写入 ---
         async with AsyncSessionLocal() as db:
             async with db.begin():
                 await db.execute(_delete(KnowledgeChunk).where(KnowledgeChunk.doc_id == doc_id))
@@ -137,7 +135,7 @@ async def ingest_document(doc_id: int, text: str | list[dict]) -> dict:
                         )
                     )
 
-        # --- ES 同步写入（失败不阻断主流程，ES 为可选增强） ---
+ # --- ES 同步写入（失败不阻断主流程，ES 为可选增强） ---
         try:
             from app.core.es import bulk_index_parent_chunks, delete_by_parent_ids as es_delete
 
@@ -159,15 +157,13 @@ async def ingest_document(doc_id: int, text: str | list[dict]) -> dict:
         except Exception as es_err:  # noqa: BLE001
             logger.warning("ES 索引同步失败（非致命）doc_id={}: {}", doc_id, es_err)
 
-        # --- 旧索引清理（Milvus + ES） ---
+ # --- 旧索引清理（Milvus + ES） ---
         if old_parent_ids:
             try:
                 await asyncio.to_thread(delete_by_parent_ids, old_parent_ids)
             except Exception as cleanup_error:  # noqa: BLE001
                 logger.warning("旧 Milvus 索引清理失败 doc_id={}: {}", doc_id, cleanup_error)
             try:
-                from app.core.es import delete_by_parent_ids as es_delete
-
                 await es_delete(old_parent_ids)
             except Exception as cleanup_error:  # noqa: BLE001
                 logger.debug("旧 ES 索引清理失败 doc_id={}: {}", doc_id, cleanup_error)
@@ -176,10 +172,8 @@ async def ingest_document(doc_id: int, text: str | list[dict]) -> dict:
             await asyncio.to_thread(delete_by_parent_ids, [p[0] for p in parent_pairs])
         except Exception as cleanup_error:  # noqa: BLE001
             logger.warning("清理失败的 Milvus 索引 doc_id={}: {}", doc_id, cleanup_error)
-        # 尝试清理已写入的 ES 数据
+ # 尝试清理已写入的 ES 数据
         try:
-            from app.core.es import delete_by_parent_ids as es_delete
-
             await es_delete([p[0] for p in parent_pairs])
         except Exception:  # noqa: BLE001
             pass
@@ -198,3 +192,51 @@ async def ingest_document(doc_id: int, text: str | list[dict]) -> dict:
         "child_chunks": child_total,
         "child_vectors_written": child_written,
     }
+
+# ---------------------------------------------------------------------------
+# MinerU 路径：PDF → MinerU 深度解析 → LLM Markdown 优化 → 标题树切父块 → 入库
+# 对齐保险项目 app/rag/pipeline.py 的 ingest() 核心思路
+# ---------------------------------------------------------------------------
+
+async def ingest_document_mineru(doc_id: int, pdf_path: str) -> dict:
+    """MinerU 深度解析 PDF 后入库（当前版本增强）。
+
+    与 ingest_document() 的区别：
+      - section 字段来自 MinerU 标题树路径（如 ["产品特性", "工作电压"]）
+        而不是空字符串（pypdf 原生解析丢失了标题层级）
+      - 父块粒度 = MinerU 标题树切分结果，更贴合章节边界
+      - 子块语义上下文更丰富（标题路径拼到正文前）
+    """
+    from app.rag.mineru_parser import parse_pdf_with_mineru  # noqa: WPS433
+
+    logger.info("MinerU 入库开始 doc_id={} pdf={}", doc_id, pdf_path)
+    sections, raw_markdown = await parse_pdf_with_mineru(pdf_path)
+
+ # 把 MinerU sections 转成 ingest_document 认识的 segments 格式
+ # 关键点：每个 section 作为独立 segment → chunk_parent 不会跨 section 合并
+    mineru_segments: list[dict] = []
+    for section in sections:
+        content = str(section.get("content") or "").strip()
+        if not content:
+            continue
+        path = section.get("path") or []
+        section_label = " / ".join(path) if path else ""
+        mineru_segments.append({
+            "text": content,
+            "page": 0,
+            "section": section_label[:255],
+        })
+
+    if not mineru_segments:
+        raise ValueError(f"MinerU 切分后无有效 section（pdf={pdf_path}）")
+
+    logger.info(
+        "MinerU 标题树切分结果 doc_id={} section_count={}",
+        doc_id, len(mineru_segments),
+    )
+
+ # 复用原生入库逻辑（Milvus embedding + MySQL 父块 + ES 同步 + 旧索引清理）
+    result = await ingest_document(doc_id, mineru_segments)
+    result["parser"] = "mineru"
+    result["sections_detected"] = len(mineru_segments)
+    return result

@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="login-page" ref="pageRef">
     <!-- 动态背景：网格 + 光晕 + 渐变动画 -->
     <div class="bg-grid"></div>
@@ -12,12 +12,12 @@
       <div class="brand-panel">
         <div class="brand-logo">
           <div class="logo-circle">
-            <el-icon :size="34"><Lightning /></el-icon>
+          <img src="@/assets/logo.png" class="logo-img" alt="奥能电源" />
             <span class="logo-ring"></span>
             <span class="logo-ring ring-2"></span>
           </div>
           <div>
-            <h1 class="brand-title">充电桩 RAG+Agent</h1>
+            <h1 class="brand-title">奥能电源 </h1>
             <h2 class="brand-sub">智能客服平台</h2>
           </div>
         </div>
@@ -177,7 +177,7 @@ async function handleLogin() {
 </script>
 
 <style lang="scss" scoped>
-// ===== 页面容器 =====
+// ===== 页面容器（明亮背景）=====
 .login-page {
   position: relative;
   width: 100%;
@@ -186,7 +186,7 @@ async function handleLogin() {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: linear-gradient(135deg, #050a14 0%, #0a1220 50%, #0f1a2e 100%);
+  background: linear-gradient(135deg, #f0f7ff 0%, #e8f1ff 40%, #f5f3ff 100%);
   opacity: 0;
   transform: translateY(20px);
   transition: opacity 0.8s ease, transform 0.8s ease;
@@ -212,40 +212,40 @@ async function handleLogin() {
 .bg-grid {
   position: absolute; inset: 0;
   background-image:
-    linear-gradient(rgba(37, 99, 235, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(37, 99, 235, 0.06) 1px, transparent 1px);
+    linear-gradient(rgba(37, 99, 235, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(37, 99, 235, 0.08) 1px, transparent 1px);
   background-size: 48px 48px;
-  mask-image: radial-gradient(ellipse at center, #000 40%, transparent 80%);
-  -webkit-mask-image: radial-gradient(ellipse at center, #000 40%, transparent 80%);
+  mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%);
   animation: gridFade 20s ease-in-out infinite alternate;
 }
 @keyframes gridFade {
-  from { opacity: 0.5; background-position: 0 0; }
-  to   { opacity: 0.8; background-position: 4px 4px; }
+  from { opacity: 0.3; background-position: 0 0; }
+  to   { opacity: 0.5; background-position: 4px 4px; }
 }
 
 .bg-glow {
   position: absolute;
   border-radius: 50%;
-  filter: blur(80px);
-  opacity: 0.5;
+  filter: blur(100px);
+  opacity: 0.55;
   pointer-events: none;
 }
 .glow-1 {
   width: 600px; height: 600px;
-  background: radial-gradient(circle, rgba(37, 99, 235, 0.25), transparent 70%);
+  background: radial-gradient(circle, rgba(96, 165, 250, 0.35), transparent 70%);
   top: -200px; left: -100px;
   animation: float 14s ease-in-out infinite;
 }
 .glow-2 {
   width: 500px; height: 500px;
-  background: radial-gradient(circle, rgba(99, 102, 241, 0.2), transparent 70%);
+  background: radial-gradient(circle, rgba(129, 140, 248, 0.28), transparent 70%);
   bottom: -200px; right: -100px;
   animation: float 18s ease-in-out infinite reverse;
 }
 .glow-3 {
   width: 400px; height: 400px;
-  background: radial-gradient(circle, rgba(37, 99, 235, 0.12), transparent 70%);
+  background: radial-gradient(circle, rgba(167, 139, 250, 0.22), transparent 70%);
   top: 50%; left: 60%;
   animation: pulse 8s ease-in-out infinite;
 }
@@ -256,11 +256,11 @@ async function handleLogin() {
   66% { transform: translate(-40px, 30px) scale(0.95); }
 }
 @keyframes pulse {
-  0%, 100% { opacity: 0.3; }
-  50% { opacity: 0.7; }
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 0.55; }
 }
 
-// ===== 登录容器 =====
+// ===== 登录容器（白色卡片玻璃态）=====
 .login-container {
   position: relative;
   z-index: 1;
@@ -269,22 +269,22 @@ async function handleLogin() {
   height: min(620px, 86vh);
   border-radius: 24px;
   overflow: hidden;
-  border: 1px solid rgba(37, 99, 235, 0.18);
-  background: rgba(15, 22, 40, 0.7);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
   box-shadow:
-    0 0 80px rgba(37, 99, 235, 0.12),
-    0 24px 80px rgba(0, 0, 0, 0.5),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    0 8px 40px rgba(37, 99, 235, 0.1),
+    0 24px 80px rgba(30, 64, 175, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
 }
 
 // ===== 左侧品牌区 =====
 .brand-panel {
   flex: 1.1;
   padding: 48px 44px;
-  background: linear-gradient(135deg, rgba(37, 99, 235, 0.12), rgba(99, 102, 241, 0.08));
-  border-right: 1px solid rgba(37, 99, 235, 0.15);
+  background: linear-gradient(135deg, rgba(96, 165, 250, 0.15), rgba(167, 139, 250, 0.1));
+  border-right: 1px solid rgba(37, 99, 235, 0.08);
   display: flex;
   flex-direction: column;
   position: relative;
@@ -295,7 +295,7 @@ async function handleLogin() {
     position: absolute;
     width: 400px; height: 400px;
     border-radius: 50%;
-    background: radial-gradient(circle, rgba(37, 99, 235, 0.2), transparent 70%);
+    background: radial-gradient(circle, rgba(96, 165, 250, 0.2), transparent 70%);
     top: -150px; right: -150px;
     animation: float 8s ease-in-out infinite;
   }
@@ -314,16 +314,23 @@ async function handleLogin() {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: linear-gradient(135deg, #1e40af, #2563eb);
+    background: linear-gradient(135deg, #2563eb, #6366f1);
     color: #fff;
-    box-shadow: 0 0 30px rgba(37, 99, 235, 0.5);
+    box-shadow: 0 4px 20px rgba(37, 99, 235, 0.3);
     animation: pulseGlow 3s ease-in-out infinite;
+    overflow: hidden;
+
+    .logo-img {
+      width: 40px; height: 40px;
+      object-fit: contain;
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.2));
+    }
 
     .logo-ring {
       position: absolute;
       inset: -6px;
       border-radius: 18px;
-      border: 1.5px solid rgba(37, 99, 235, 0.4);
+      border: 1.5px solid rgba(37, 99, 235, 0.35);
       animation: ringPulse 2.4s ease-out infinite;
     }
     .ring-2 { animation-delay: 1.2s; }
@@ -331,12 +338,12 @@ async function handleLogin() {
 
   .brand-title {
     font-size: 24px; font-weight: 800; letter-spacing: 1px;
-    background: linear-gradient(135deg, #e6f1ff, #1e40af);
+    background: linear-gradient(135deg, #1e3a8a, #2563eb);
     -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     background-clip: text;
   }
   .brand-sub {
-    font-size: 14px; color: #6b7a99; font-weight: 400; letter-spacing: 3px;
+    font-size: 14px; color: #64748b; font-weight: 400; letter-spacing: 3px;
     margin-top: 2px;
   }
 }
@@ -346,12 +353,12 @@ async function handleLogin() {
   100% { transform: scale(1.8); opacity: 0; }
 }
 @keyframes pulseGlow {
-  0%, 100% { box-shadow: 0 0 30px rgba(37, 99, 235, 0.5); }
-  50% { box-shadow: 0 0 50px rgba(37, 99, 235, 0.8); }
+  0%, 100% { box-shadow: 0 4px 20px rgba(37, 99, 235, 0.3); }
+  50% { box-shadow: 0 4px 32px rgba(37, 99, 235, 0.45); }
 }
 
 .brand-desc {
-  color: #a9b8d4; font-size: 14px; line-height: 1.8; margin-bottom: 32px;
+  color: #475569; font-size: 14px; line-height: 1.8; margin-bottom: 32px;
 }
 
 .feature-list {
@@ -367,18 +374,18 @@ async function handleLogin() {
     width: 36px; height: 36px;
     border-radius: 10px;
     display: flex; align-items: center; justify-content: center;
-    background: rgba(37, 99, 235, 0.12);
-    color: #7fdfc1;
-    border: 1px solid rgba(37, 99, 235, 0.25);
+    background: rgba(37, 99, 235, 0.08);
+    color: #2563eb;
+    border: 1px solid rgba(37, 99, 235, 0.15);
     flex-shrink: 0;
     transition: transform 0.3s ease, box-shadow 0.3s ease;
   }
   &:hover .feature-icon {
     transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(37, 99, 235, 0.3);
+    box-shadow: 0 6px 20px rgba(37, 99, 235, 0.18);
   }
-  .feature-title { color: #e6f1ff; font-size: 14px; font-weight: 600; }
-  .feature-text { color: #6b7a99; font-size: 12px; margin-top: 2px; }
+  .feature-title { color: #1e293b; font-size: 14px; font-weight: 600; }
+  .feature-text { color: #64748b; font-size: 12px; margin-top: 2px; }
 }
 @keyframes slideIn {
   to { opacity: 1; transform: translateX(0); }
@@ -388,7 +395,7 @@ async function handleLogin() {
   margin-top: auto;
   font-size: 12px;
   .shimmer-text {
-    background: linear-gradient(90deg, #6b7a99 0%, #1e40af 50%, #6b7a99 100%);
+    background: linear-gradient(90deg, #94a3b8 0%, #2563eb 50%, #94a3b8 100%);
     background-size: 200% 100%;
     -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     background-clip: text;
@@ -407,7 +414,7 @@ async function handleLogin() {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  background: rgba(12, 19, 34, 0.85);
+  background: rgba(255, 255, 255, 0.88);
   position: relative;
   overflow: hidden;
 
@@ -415,7 +422,7 @@ async function handleLogin() {
     position: absolute;
     top: 0; left: 0; right: 0;
     height: 3px;
-    background: linear-gradient(90deg, #1e40af, #2563eb, #1e40af);
+    background: linear-gradient(90deg, #2563eb, #6366f1, #2563eb);
     background-size: 200% 100%;
     animation: shimmer 3s linear infinite;
   }
@@ -424,10 +431,10 @@ async function handleLogin() {
     margin-bottom: 32px;
     .header-emoji { font-size: 32px; margin-bottom: 4px; }
     h3 {
-      font-size: 24px; color: #e6f1ff; margin-bottom: 8px;
+      font-size: 24px; color: #1e293b; margin-bottom: 8px;
       font-weight: 700;
     }
-    p { color: #6b7a99; font-size: 13px; }
+    p { color: #64748b; font-size: 13px; }
   }
 }
 
@@ -439,28 +446,28 @@ async function handleLogin() {
   }
   :deep(.el-input__wrapper) {
     height: 46px;
-    background: rgba(255, 255, 255, 0.035);
-    border: 1px solid rgba(37, 99, 235, 0.18);
+    background: #fff;
+    border: 1px solid #e2e8f0;
     border-radius: 10px;
     transition: all 0.3s ease;
     box-shadow: none !important;
 
     &:hover {
-      border-color: rgba(37, 99, 235, 0.4);
-      background: rgba(255, 255, 255, 0.05);
+      border-color: #93c5fd;
+      background: #fff;
     }
     &.is-focus {
-      border-color: #1e40af;
-      background: rgba(37, 99, 235, 0.08);
-      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18) !important;
+      border-color: #2563eb;
+      background: #fff;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
     }
   }
   :deep(.el-input__inner) {
-    color: #e6f1ff;
+    color: #1e293b;
     font-size: 14px;
-    &::placeholder { color: #6b7a99; }
+    &::placeholder { color: #94a3b8; }
   }
-  :deep(.el-input__prefix .el-icon) { color: #1e40af; }
+  :deep(.el-input__prefix .el-icon) { color: #64748b; }
 }
 @keyframes formFadeIn {
   from { opacity: 0; transform: translateY(12px); }
@@ -470,10 +477,10 @@ async function handleLogin() {
 .form-options {
   display: flex; justify-content: space-between; align-items: center;
   margin-bottom: 24px; font-size: 13px;
-  color: #a9b8d4;
+  color: #64748b;
 }
 
-// ===== 登录按钮（自定义波纹）=====
+// ===== 登录按钮 =====
 .login-btn {
   position: relative;
   width: 100%; height: 46px;
@@ -482,13 +489,13 @@ async function handleLogin() {
   overflow: hidden;
   font-size: 15px; font-weight: 600; letter-spacing: 4px;
   color: #fff;
-  background: linear-gradient(90deg, #1e40af, #2563eb);
+  background: linear-gradient(90deg, #2563eb, #6366f1);
   transition: transform 0.2s ease, box-shadow 0.3s ease;
-  box-shadow: 0 4px 20px rgba(37, 99, 235, 0.35);
+  box-shadow: 0 4px 16px rgba(37, 99, 235, 0.3);
 
   .btn-bg {
     position: absolute; inset: 0;
-    background: linear-gradient(90deg, #1e40af, #2563eb, #1e40af);
+    background: linear-gradient(90deg, #2563eb, #6366f1, #2563eb);
     background-size: 200% 100%;
     animation: shimmer 4s linear infinite;
   }
@@ -499,7 +506,7 @@ async function handleLogin() {
 
   &:hover:not(:disabled) {
     transform: translateY(-1px);
-    box-shadow: 0 6px 28px rgba(37, 99, 235, 0.5);
+    box-shadow: 0 6px 24px rgba(37, 99, 235, 0.4);
   }
   &:active:not(:disabled) { transform: translateY(0); }
 
@@ -517,14 +524,14 @@ async function handleLogin() {
 
 .demo-tip {
   margin-top: 24px; padding: 12px 16px;
-  font-size: 12px; color: #6b7a99;
+  font-size: 12px; color: #64748b;
   background: rgba(37, 99, 235, 0.05);
-  border: 1px dashed rgba(37, 99, 235, 0.2);
+  border: 1px dashed rgba(37, 99, 235, 0.18);
   border-radius: 10px;
   display: flex; align-items: center; gap: 8px;
   transition: border-color 0.3s ease;
 
-  &:hover { border-color: rgba(37, 99, 235, 0.4); }
+  &:hover { border-color: rgba(37, 99, 235, 0.35); }
 }
 
 // ===== 响应式 =====

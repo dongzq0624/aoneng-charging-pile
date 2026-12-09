@@ -12,7 +12,6 @@ from __future__ import annotations
 
 from typing import Any
 
-
 def rrf_fuse(
     *ranked_lists: list[dict[str, Any]],
     k: int = 60,
@@ -28,11 +27,11 @@ def rrf_fuse(
     if not ranked_lists:
         return []
 
-    # 默认加权：Milvus 向量路（第 1 路）权重 × 2
+ # 默认加权：Milvus 向量路（第 1 路）权重 × 2
     if weights is None:
         weights = [2.0] + [1.0] * (len(ranked_lists) - 1)
     elif len(weights) != len(ranked_lists):
-        # 权重数不匹配 → 回退等权
+ # 权重数不匹配 → 回退等权
         weights = [1.0] * len(ranked_lists)
 
     scores: dict[str, float] = {}

@@ -24,13 +24,11 @@ logger = get_logger(__name__)
 
 DEFAULT_PWD = "123456"
 
-
 async def is_seeded(session) -> bool:
     row = await session.scalar(
         select(DashboardStat).where(DashboardStat.stat_key == "stat_cards")
     )
     return row is not None
-
 
 async def seed_all() -> None:
     """全量插入演示数据（幂等）。"""
@@ -41,7 +39,7 @@ async def seed_all() -> None:
 
         now = datetime.now()
 
-        # ---- 1. 用户（admin + 坐席）----
+ # ---- 1. 用户（admin + 坐席）----
         admin = User(id=1, username="admin", name="系统管理员", role="admin",
                      permissions=["*"], is_active=True, password_hash=hash_password(DEFAULT_PWD))
         agents = [
@@ -57,7 +55,7 @@ async def seed_all() -> None:
         await session.flush()  # 拿到 id
         agent_map = {a.name: a.id for a in agents}
 
-        # ---- 2. 会话 ----
+ # ---- 2. 会话 ----
         sessions = [
             ChatSession(user_id=1, title="故障码 E08 排查咨询", status="active", created_at=now - timedelta(hours=2)),
             ChatSession(user_id=1, title="7kW 家用桩安装条件评估", status="closed", created_at=now - timedelta(days=1, hours=3)),
@@ -71,9 +69,9 @@ async def seed_all() -> None:
         await session.flush()
         sids = [s.id for s in sessions]
 
-        # ---- 3. 消息 ----
+ # ---- 3. 消息 ----
         messages = [
-            # 会话 1：E08 完整对话
+ # 会话 1：E08 完整对话
             ChatMessage(session_id=sids[0], role="user", content="你好，我的充电桩显示故障码 E08，充不上电，怎么处理？", created_at=now - timedelta(hours=2, minutes=10)),
             ChatMessage(
                 session_id=sids[0], role="assistant",
@@ -82,7 +80,7 @@ async def seed_all() -> None:
                 agent_trace=["意图识别 → 故障问答", "检索召回 12 条 → 重排取 Top3", "匹配故障码 E08 字典", "回答合成（带引用）"],
                 created_at=now - timedelta(hours=2, minutes=9),
             ),
-            # 会话 2：安装评估
+ # 会话 2：安装评估
             ChatMessage(session_id=sids[1], role="user", content="我想装个 7kW 家用桩，需要什么条件？", created_at=now - timedelta(days=1, hours=3)),
             ChatMessage(
                 session_id=sids[1], role="assistant",
@@ -91,7 +89,7 @@ async def seed_all() -> None:
                 agent_trace=["意图识别 → 安装评估", "规则引擎校验 4 项前置条件", "生成评估结论"],
                 created_at=now - timedelta(days=1, hours=3, minutes=1),
             ),
-            # 会话 3：报价
+ # 会话 3：报价
             ChatMessage(session_id=sids[2], role="user", content="4 台 120kW 直流桩多少钱？", created_at=now - timedelta(days=1, hours=6)),
             ChatMessage(
                 session_id=sids[2], role="assistant",
@@ -100,7 +98,7 @@ async def seed_all() -> None:
                 agent_trace=["意图识别 → 报价", "确定性金额计算", "LLM 生成文案"],
                 created_at=now - timedelta(days=1, hours=6, minutes=1),
             ),
-            # 会话 4：订单查询
+ # 会话 4：订单查询
             ChatMessage(session_id=sids[3], role="user", content="我的安装订单到哪一步了？", created_at=now - timedelta(days=3)),
             ChatMessage(
                 session_id=sids[3], role="assistant",
@@ -108,7 +106,7 @@ async def seed_all() -> None:
                 agent_trace=["意图识别 → 订单查询", "调用订单中心工具"],
                 created_at=now - timedelta(days=3, minutes=1),
             ),
-            # 会话 5：APP 问题
+ # 会话 5：APP 问题
             ChatMessage(session_id=sids[4], role="user", content="APP 点启动充电没反应", created_at=now - timedelta(days=3, hours=2)),
             ChatMessage(
                 session_id=sids[4], role="assistant",
@@ -119,7 +117,7 @@ async def seed_all() -> None:
         ]
         session.add_all(messages)
 
-        # ---- 4. 知识库文档 ----
+ # ---- 4. 知识库文档 ----
         docs = [
             KnowledgeDoc(name="交流充电桩 AC-7kW 产品说明书.pdf", category="产品说明书", file_type="pdf", status="ready", chunk_count=328, created_at=now - timedelta(days=2)),
             KnowledgeDoc(name="直流快充桩 DC-120kW 技术规格书.pdf", category="产品说明书", file_type="pdf", status="ready", chunk_count=512, created_at=now - timedelta(days=3)),
@@ -133,7 +131,7 @@ async def seed_all() -> None:
         await session.flush()
         dids = [d.id for d in docs]
 
-        # ---- 5. 文档分块（示例）----
+ # ---- 5. 文档分块（示例）----
         chunks = [
             KnowledgeChunk(doc_id=dids[0], parent_id=f"p{dids[0]}-1", content="AC-7kW 交流桩额定输入电压 220V，额定电流 32A，防护等级 IP54……", section="技术参数", page=5, token_count=120),
             KnowledgeChunk(doc_id=dids[0], parent_id=f"p{dids[0]}-1", content="壁挂式安装孔位间距 240mm，建议安装高度 1.2~1.5m……", section="安装说明", page=12, token_count=95),
@@ -143,7 +141,7 @@ async def seed_all() -> None:
         ]
         session.add_all(chunks)
 
-        # ---- 6. 报价单 ----
+ # ---- 6. 报价单 ----
         quotes = [
             Quote(quote_no="BJ20261119001", user_id=1, customer_name="华润置地 · 万象城地下车库",
                   config={"items": ["DC-120kW 直流桩 × 4", "60kW 功率模块", "含 3 年质保"]},
@@ -164,7 +162,7 @@ async def seed_all() -> None:
         ]
         session.add_all(quotes)
 
-        # ---- 7. 工单 ----
+ # ---- 7. 工单 ----
         tickets = [
             Ticket(ticket_no="T2031", user_id=1, type="install", title="家用桩上门安装", description="万科城 3 栋 B2 车位，电表已就位", status="pending", priority="high", handler_id=agent_map["张工"], contact="138****1234", created_at=now - timedelta(hours=1)),
             Ticket(ticket_no="T2030", user_id=1, type="after_sales", title="DC 桩屏幕黑屏", description="万象城 B2 区 04 号桩，按下无反应", status="pending", priority="urgent", handler_id=agent_map["李工"], contact="139****5678", created_at=now - timedelta(hours=2)),
@@ -175,7 +173,7 @@ async def seed_all() -> None:
         ]
         session.add_all(tickets)
 
-        # ---- 8. 提示词 ----
+ # ---- 8. 提示词 ----
         prompts = [
             Prompt(key="qa", version=3, name="知识问答系统提示词",
                    content="你是充电桩智能客服助手，请基于检索到的知识库内容回答用户问题。回答必须附带引用来源，若无相关内容则明确告知暂无信息。",
@@ -189,7 +187,7 @@ async def seed_all() -> None:
         ]
         session.add_all(prompts)
 
-        # ---- 9. Dashboard 统计快照 ----
+ # ---- 9. Dashboard 统计快照 ----
         stats = [
             DashboardStat(stat_key="stat_cards", stat_value=[
                 {"key": "session", "label": "今日会话", "value": 1286, "unit": "次", "icon": "ChatDotRound", "trend": "12.5%", "up": True},
@@ -200,7 +198,6 @@ async def seed_all() -> None:
             DashboardStat(stat_key="trend", stat_value={
                 "days": ["周一", "周二", "周三", "周四", "周五", "周六", "周日"],
                 "sessions": [820, 932, 1001, 934, 1290, 1330, 1286],
-                "transfers": [120, 132, 101, 134, 90, 110, 95],
             }),
             DashboardStat(stat_key="intent", stat_value=[
                 {"name": "产品咨询", "value": 1048},
@@ -226,7 +223,6 @@ async def seed_all() -> None:
         logger.info("种子数据插入完成：坐席{}名 / 会话{}条 / 文档{}份 / 报价{}单 / 工单{}条 / 提示词{}个",
                     len(agents), len(sessions), len(docs), len(quotes), len(tickets), len(prompts))
 
-
 # ---- 知识库默认分类（左侧分类栏；与 CATEGORY_COLOR_MAP 配色对齐）----
 DEFAULT_CATEGORIES = [
     ("故障问答", "#fa8c16"),
@@ -235,7 +231,6 @@ DEFAULT_CATEGORIES = [
     ("政策/计费规则", "#eb2f96"),
     ("未分类", "#8c8c8c"),
 ]
-
 
 async def seed_categories() -> None:
     """初始化知识库默认分类（幂等：表为空时才插入，独立于 seed_all）。"""

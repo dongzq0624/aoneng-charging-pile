@@ -8,11 +8,9 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.db.base import Base
 
-
 def _naive_now() -> datetime:
     """东八区 naive datetime（MySQL DATETIME 专用）。"""
     return datetime.now()
-
 
 class ApiLog(Base):
     __tablename__ = "sys_api_log"
@@ -21,7 +19,7 @@ class ApiLog(Base):
     username: Mapped[str] = mapped_column(String(64), nullable=False, default="匿名用户", index=True)
     method: Mapped[str] = mapped_column(String(12), nullable=False)
     url: Mapped[str] = mapped_column(String(2048), nullable=False)
-    # Python 端 naive default，避免 SQLAlchemy 把 aware 转 UTC，避免 MySQL func.now() 受会话时区影响
+ # Python 端 naive default，避免 SQLAlchemy 把 aware 转 UTC，避免 MySQL func.now() 受会话时区影响
     request_time: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=_naive_now, index=True)
     duration_ms: Mapped[float] = mapped_column(Float, nullable=False, default=0)
     result: Mapped[str] = mapped_column(String(16), nullable=False, index=True)

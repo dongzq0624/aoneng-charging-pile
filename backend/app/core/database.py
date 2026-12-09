@@ -17,10 +17,10 @@ logger = get_logger(__name__)
 
 _connect_args = {}
 if settings.is_sqlite:
-    # aiosqlite 需禁用同线程限制以配合事件循环
+ # aiosqlite 需禁用同线程限制以配合事件循环
     _connect_args = {"check_same_thread": False}
 else:
-    # MySQL 会话强制东八区时间
+ # MySQL 会话强制东八区时间
     _connect_args = {
         "init_command": "SET time_zone='+08:00';",
     }
@@ -39,12 +39,10 @@ AsyncSessionLocal = async_sessionmaker(
     autoflush=False,
 )
 
-
 class Base(DeclarativeBase):
     """所有 ORM 模型的基类。"""
 
     pass
-
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     """FastAPI 依赖：注入异步 DB 会话。"""
@@ -56,7 +54,6 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
             await session.rollback()
             raise
 
-
 def _enable_sqlite_fk():
     """SQLite 启用外键约束。"""
     from sqlalchemy import event
@@ -67,7 +64,6 @@ def _enable_sqlite_fk():
         cur.execute("PRAGMA foreign_keys=ON")
         cur.close()
 
-
 async def init_db() -> None:
     """应用启动时建表 + 初始化种子数据（admin 账号）。
 
@@ -76,14 +72,14 @@ async def init_db() -> None:
     if settings.is_sqlite:
         _enable_sqlite_fk()
 
-    # 延迟导入全部模型，确保注册到 Base.metadata 后再建表
-    import app.models.db  # noqa: F401
+ # 延迟导入全部模型，确保注册到 Base.metadata 后再建表
+    __import__("app.models.db")
     from app.models.db.user import User
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
-    # 知识库默认分类（幂等，独立于演示数据 seed）
+ # 知识库默认分类（幂等，独立于演示数据 seed）
     try:
         from app.core.seed import seed_categories
 
@@ -91,7 +87,7 @@ async def init_db() -> None:
     except Exception as e:  # noqa: BLE001
         logger.error("知识库分类初始化失败（不影响启动）: {}", e)
 
-    # 种子：默认管理员 admin / 123456
+ # 种子：默认管理员 admin / 123456
     async with AsyncSessionLocal() as session:
         from sqlalchemy import select
 
@@ -111,7 +107,7 @@ async def init_db() -> None:
             await session.commit()
             logger.info("已初始化种子账号: admin / 123456")
 
-    # 演示数据（幂等：已存在则跳过）
+ # 演示数据（幂等：已存在则跳过）
     from app.core.seed import seed_all
 
     try:

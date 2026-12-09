@@ -53,7 +53,24 @@ service.interceptors.response.use(
         window.location.href = '/login'
       }
     } else {
-      ElMessage.error(error?.response?.data?.message || error.message || '网络异常')
+      // 优先取后端中文错误消息（response.data.message），
+      // 其次取 axios status 码映射，最后才用 error.message（axios 自带英文）
+      const backendMsg = error?.response?.data?.message
+      if (backendMsg) {
+        ElMessage.error(backendMsg)
+      } else if (status === 500) {
+        ElMessage.error('服务器开小差了，请稍后再试')
+      } else if (status === 502 || status === 503) {
+        ElMessage.error('服务暂时不可用，请稍后重试')
+      } else if (status === 404) {
+        ElMessage.error('请求的资源不存在')
+      } else if (status === 405) {
+        ElMessage.error('请求方式不被允许')
+      } else if (!status) {
+        ElMessage.error('网络连接失败，请检查网络')
+      } else {
+        ElMessage.error(`请求失败 (${status})`)
+      }
     }
     return Promise.reject(error)
   }

@@ -1,0 +1,655 @@
+{
+  "total": 50,
+  "metrics": {
+    "faithfulness": 0.708,
+    "answer_relevance": 0.982,
+    "answer_correctness": 0.684
+  },
+  "by_category": {
+    "fault": {
+      "count": 14,
+      "faithfulness": 0.8214,
+      "answer_relevance": 0.9714,
+      "answer_correctness": 0.8143
+    },
+    "product": {
+      "count": 10,
+      "faithfulness": 0.56,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.55
+    },
+    "compare": {
+      "count": 4,
+      "faithfulness": 0.575,
+      "answer_relevance": 0.875,
+      "answer_correctness": 0.4
+    },
+    "install": {
+      "count": 11,
+      "faithfulness": 0.7545,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.7455
+    },
+    "policy": {
+      "count": 9,
+      "faithfulness": 0.7,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.6889
+    },
+    "definition": {
+      "count": 2,
+      "faithfulness": 0.7,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.65
+    }
+  },
+  "bad_cases": [
+    {
+      "id": "q010",
+      "query": "充电桩风扇异响怎么处理？",
+      "category": "fault",
+      "faithfulness": 0.4,
+      "answer_correctness": 0.4
+    },
+    {
+      "id": "q014",
+      "query": "壁挂式和落地式充电桩该怎么选？",
+      "category": "product",
+      "faithfulness": 0.2,
+      "answer_correctness": 0.2
+    },
+    {
+      "id": "q016",
+      "query": "奥能充电桩支持哪些车型？",
+      "category": "product",
+      "faithfulness": 0.4,
+      "answer_correctness": 0.4
+    },
+    {
+      "id": "q017",
+      "query": "奥能有哪些功率的直流充电桩？",
+      "category": "product",
+      "faithfulness": 0.4,
+      "answer_correctness": 0.4
+    },
+    {
+      "id": "q018",
+      "query": "120kW直流桩进线电缆选多大？",
+      "category": "product",
+      "faithfulness": 0.4,
+      "answer_correctness": 0.4
+    },
+    {
+      "id": "q019",
+      "query": "奥能充电桩各型号的IP防护等级是多少？",
+      "category": "product",
+      "faithfulness": 0.2,
+      "answer_correctness": 0.2
+    },
+    {
+      "id": "q029",
+      "query": "充电桩表后线太长需要注意什么？",
+      "category": "install",
+      "faithfulness": 0.3,
+      "answer_correctness": 0.3
+    },
+    {
+      "id": "q030",
+      "query": "直流桩需要什么供电条件？",
+      "category": "install",
+      "faithfulness": 0.4,
+      "answer_correctness": 0.4
+    },
+    {
+      "id": "q040",
+      "query": "小区装充电桩物业不配合怎么办？",
+      "category": "policy",
+      "faithfulness": 0.3,
+      "answer_correctness": 0.3
+    },
+    {
+      "id": "q041",
+      "query": "峰谷电价什么时候切换？",
+      "category": "policy",
+      "faithfulness": 0.3,
+      "answer_correctness": 0.3
+    },
+    {
+      "id": "q043",
+      "query": "磷酸铁锂和三元锂电池哪个好？",
+      "category": "compare",
+      "faithfulness": 1.0,
+      "answer_correctness": 0.3
+    },
+    {
+      "id": "q044",
+      "query": "家用充电桩选壁挂还是落地？",
+      "category": "compare",
+      "faithfulness": 0.3,
+      "answer_correctness": 0.3
+    },
+    {
+      "id": "q045",
+      "query": "直流桩和交流桩安装配电有什么区别？",
+      "category": "compare",
+      "faithfulness": 0.3,
+      "answer_correctness": 0.3
+    },
+    {
+      "id": "q047",
+      "query": "充电桩支持哪些通信协议？",
+      "category": "definition",
+      "faithfulness": 0.4,
+      "answer_correctness": 0.4
+    },
+    {
+      "id": "q049",
+      "query": "装充电桩物业不配合出具施工证明怎么办？",
+      "category": "policy",
+      "faithfulness": 0.4,
+      "answer_correctness": 0.4
+    }
+  ],
+  "per_query": [
+    {
+      "id": "q001",
+      "category": "fault",
+      "query": "交流桩常见故障有哪些？怎么处理？",
+      "answer": "## 交流桩常见故障及处理对策\n\n根据知识库，交流桩故障集中在**输入电源、保护动作、控制信号**三类。以下按故障现象分类整理：\n\n### 一、输入电源类\n\n| 故障现象 | 可能原因 | 排查步骤 | 处理措施 |\n|---|---|--",
+      "reference": "交流桩常见故障包括：无法启动或屏幕不亮（查电源、保险丝、主板供电）；充电中断或跳枪（接触不良、温度过高保护、锁舌未锁止）；漏电保护跳闸（绝缘电阻小于1兆欧、线缆破损、进水）；过温保护（散热风扇故障、通风口堵塞）；通信故障（接线松动、CAN/",
+      "faithfulness": 0.6,
+      "answer_relevance": 0.9,
+      "answer_correctness": 0.7
+    },
+    {
+      "id": "q002",
+      "category": "fault",
+      "query": "故障码E01是什么意思？",
+      "answer": "根据知识库，**E01 不能一概而论，必须先确认故障码来源**，因为不同体系下含义不同：\n\n**1. 功率模块厂商公开码（直流桩模块类，E01～E18 系列）**\n- E01 = **交流输入故障（过压、欠压、缺相）**\n- 现场处理：测三",
+      "reference": "故障码含义不统一，需先确认来源体系：1) 功率模块厂商公开码口径：E01=IGBT模块过温；2) 部分交流桩厂商自定义口径：E01=急停回路断开/急停按钮按下；3) 国标GB/T序列不包含E01。排查时先看设备品牌和型号对应的故障码手册。",
+      "faithfulness": 1.0,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.9
+    },
+    {
+      "id": "q003",
+      "category": "fault",
+      "query": "充电桩屏幕不亮了是什么原因？",
+      "answer": "充电桩屏幕不亮，按故障现象不同，原因和排查方向如下（基于知识库片段）：\n\n## 一、显示屏黑屏 / 花屏（上电后不亮或显示彩色条纹）\n\n**可能原因：**\n- 显示屏排线松动\n- 控制板 DC5V 供电异常\n- 显示屏本身损坏\n\n**排查步",
+      "reference": "先查电源和保险丝，再查主板供电，排除通信线缆松动，确认主控板指示灯状态。",
+      "faithfulness": 0.7,
+      "answer_relevance": 0.9,
+      "answer_correctness": 0.8
+    },
+    {
+      "id": "q004",
+      "category": "fault",
+      "query": "充电枪插上去跳枪是什么原因？",
+      "answer": "# 充电枪插上后跳枪的原因分析\n\n根据知识库，**“跳枪”（插枪后充电中断/启动即停）** 涉及多个可能原因，需分场景排查：\n\n## 一、核心原因（来自“充电跳枪”专项条目）\n\n充电进行 1–5 分钟后自动停机、APP 推送“充电中断”，可",
+      "reference": "可能是接触不良、温度过高保护、或锁舌未完全锁止。",
+      "faithfulness": 0.9,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.9
+    },
+    {
+      "id": "q005",
+      "category": "fault",
+      "query": "直流桩报过压保护怎么处理？",
+      "answer": "## 直流桩报过压保护处理指引\n\n知识库中与\"过压\"相关的故障码有两类，需先区分是**模块级 E02（直流输出过压）**还是**交流输入侧过压**，处理路径不同：\n\n### 一、功率模块报 E02（直流输出过压）\n| 步骤 | 操作 |\n|",
+      "reference": "检查输入电压是否在额定范围，确认接线端子紧固，排除接触器烧蚀。",
+      "faithfulness": 0.6,
+      "answer_relevance": 0.9,
+      "answer_correctness": 0.7
+    },
+    {
+      "id": "q006",
+      "category": "fault",
+      "query": "充电桩报模块内部过温保护E04？",
+      "answer": "# 充电桩报 E04（模块内部过温）处理说明\n\n## 一、故障含义\n\nE04 表示**功率模块内部过温**，属于功率模块类故障。模块因自身温度超过保护阈值而触发保护，通常伴随降额或停机。\n\n## 二、现场处理步骤（依据故障排查手册 4.1）",
+      "reference": "E04（功率模块厂商码）=模块内部过温保护。处理：检查散热风扇是否正常、通风口是否堵塞、环境温度是否过高；若告警频繁出现需降功率运行或停机清理。注意：不同厂商故障码体系不同，交流桩可能有其他定义（如E09为通信类），但模块厂商公开码口径E0",
+      "faithfulness": 1.0,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.9
+    },
+    {
+      "id": "q007",
+      "category": "fault",
+      "query": "充电过程中突然停止是什么故障？",
+      "answer": "充电过程中突然停止，需先定位停在哪一阶段，再按对应原因排查。根据知识库，相关故障主要分为两类：\n\n## 一、直流充电流程中「充电中突然中止」（充电阶段）\n\n常见原因与处理措施：\n\n| 常见原因 | 处理措施 |\n| --- | --- |\n",
+      "reference": "先看故障码——绝缘故障、温度过高、车辆BMS主动请求中止是三大常见原因。",
+      "faithfulness": 0.9,
+      "answer_relevance": 0.9,
+      "answer_correctness": 0.8
+    },
+    {
+      "id": "q008",
+      "category": "fault",
+      "query": "充电桩漏电保护经常跳闸怎么排查？",
+      "answer": "## 漏电保护频繁跳闸的排查指引\n\n### 一、可能原因（知识库明确列出的三类）\n1. **枪线受潮或破损**——雨后、清洗后高发，枪头易出现水汽凝露\n2. **车辆漏电**——车侧绝缘偏低导致保护器动作\n3. **保护器误动**——漏保选",
+      "reference": "用摇表测相对地绝缘电阻≥1MΩ，检查线缆破损、插座进水、模块对地短路。",
+      "faithfulness": 0.8,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.9
+    },
+    {
+      "id": "q009",
+      "category": "fault",
+      "query": "交流桩和直流桩故障码通用吗？",
+      "answer": "**不通用。** 根据《充电桩故障排查手册》1.2 节，故障码不能跨品牌、跨类型照搬使用，具体依据如下：\n\n**一、故障码分三类，来源不同、通用性不同**\n\n| 类别 | 来源 | 通用性 |\n| --- | --- | --- |\n| 标",
+      "reference": "不通用，E04在交流桩指急停回路，在直流桩可能指通信握手。不同厂家也不同。",
+      "faithfulness": 0.9,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.9
+    },
+    {
+      "id": "q010",
+      "category": "fault",
+      "query": "充电桩风扇异响怎么处理？",
+      "answer": "根据知识库片段，风扇异响/噪声偏大属于**三级故障**（功能可用但体验受损，纳入计划维修，3 个工作日内处理），同时可对照以下排查点处理：\n\n**一、故障定位（对应速查表与模块故障码）**\n- 现场现象「模块报过温、风扇噪声大」→ 优先排查",
+      "reference": "断电清理风扇叶片灰尘，检查轴承是否松动，必要时更换同型号散热风扇。",
+      "faithfulness": 0.4,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.4
+    },
+    {
+      "id": "q011",
+      "category": "fault",
+      "query": "E07泄放回路故障处理",
+      "answer": "**E07 泄放回路故障处理**\n\n根据知识库片段，E07 的处理要求如下：\n\n- **含义**：泄放回路故障\n- **现场处理**：涉及母线放电安全，**停机检修，禁止继续投运**\n\n**要点说明**：E07 属于安全相关故障，泄放回路承",
+      "reference": "E07（功率模块厂商码）=泄放回路故障。含义：模块直流母线电压高于阈值且泄放回路无法正常将能量释放到泄放电阻上。排查：1) 泄放电阻是否开路/阻值异常；2) 泄放MOS管是否击穿；3) 直流母线电压传感器是否校准；4) 停机后等待母线电压自",
+      "faithfulness": 1.0,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.8
+    },
+    {
+      "id": "q012",
+      "category": "fault",
+      "query": "充电桩防雷接地故障怎么排查？",
+      "answer": "根据知识库内容，防雷与接地相关故障主要表现为**接地故障报警、漏电保护误动、雷击后通信中断/模块损坏、SPD（浪涌保护器）失效指示**等。其排查需结合“五步排查法”并聚焦于防雷与接地专项要求，具体如下：\n\n---\n\n### 一、典型防雷与接",
+      "reference": "排查顺序：1) 接地电阻测量：独立接地极≤10Ω，雷雨高发区额外检查SPD浪涌保护器状态（正常绿色/合格标识）；2) 雷雨过后重点查通信芯片是否损坏（CAN/485收发器可能被浪涌击穿）；3) 查配电箱接地排接线端子是否松动、SPD是否需要",
+      "faithfulness": 0.9,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.9
+    },
+    {
+      "id": "q013",
+      "category": "product",
+      "query": "奥能7kW壁挂式交流桩额定功率是多少？",
+      "answer": "奥能7kW壁挂式交流桩的额定功率为 **7 kW**。\n\n该参数明确标注于产品画册中“壁挂式交流充电桩 H款”及“H系列 欧标壁挂式交流充电桩”等型号规格表内，对应单相输入（220/230 Vac）、额定电流32 A，符合IEC 61851",
+      "reference": "额定功率7kW（单相220Vac / 32A），适用于家庭自用和小区公共充电场景。产品型号示例：AN-ACE1-7K-W（壁挂式交流桩7kW）。",
+      "faithfulness": 1.0,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.9
+    },
+    {
+      "id": "q014",
+      "category": "product",
+      "query": "壁挂式和落地式充电桩该怎么选？",
+      "answer": "根据知识库内容，壁挂式与落地式充电桩的选择需结合安装环境、空间条件、使用场景及安全要求综合判断。以下是关键差异与选型建议：\n\n---\n\n### 一、核心差异对比（依据 Q9 及产品画册）\n\n| 维度         | 壁挂式       ",
+      "reference": "壁挂式适合有承重墙面（≥200kg），落地式适合无墙或车位后方有空间。",
+      "faithfulness": 0.2,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.2
+    },
+    {
+      "id": "q015",
+      "category": "product",
+      "query": "直流快充桩和交流慢充桩有什么区别？",
+      "answer": "直流快充桩（DC）与交流慢充桩（AC）在**工作原理、系统结构、功率能力、典型应用场景及故障特征**等方面存在本质区别。以下基于知识库内容进行客观对比：\n\n---\n\n### 一、核心原理差异  \n- **交流桩（AC）**：本质是“带保护与",
+      "reference": "直流快充直接输出DC功率大充电快（30min-1h），建设成本高；交流慢充输出AC功率小充电慢（6-8h）成本低。",
+      "faithfulness": 0.9,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.9
+    },
+    {
+      "id": "q016",
+      "category": "product",
+      "query": "奥能充电桩支持哪些车型？",
+      "answer": "奥能充电桩支持符合 **GB/T 新国标接口** 的所有新能源电动汽车，具体适配范围如下：\n\n- ✅ **交流充电桩（AC）**：支持搭载 **GB/T 新国标交流充电接口** 的全部新能源乘用车、物流车、公交等车型；  \n- ✅ **直流",
+      "reference": "支持国标GB/T接口所有车型及部分欧标CCS2车型。",
+      "faithfulness": 0.4,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.4
+    },
+    {
+      "id": "q017",
+      "category": "product",
+      "query": "奥能有哪些功率的直流充电桩？",
+      "answer": "奥能直流充电桩覆盖多种功率段，具体如下（依据《奥能充电产品画册_V2.6.10.pdf》及《充电桩各型号安装规范问答手册.docx》）：\n\n✅ **标准功率型号（一体式/落地式为主）**：\n- 30 kW（壁挂式单枪，欧标/国标可选）  \n",
+      "reference": "30kW、60kW、120kW、180kW、240kW、360kW以及功率单元组合。",
+      "faithfulness": 0.4,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.4
+    },
+    {
+      "id": "q018",
+      "category": "product",
+      "query": "120kW直流桩进线电缆选多大？",
+      "answer": "根据知识库中两份权威文档的明确参数，120 kW 直流桩进线电缆选型如下：\n\n✅ **推荐电缆规格：**  \n- **YJV 4×35 + PE**（来源：《奥能电源充电桩安装指南 v2.8》/ 1.1 电表容量要求 表）  \n- 或 **",
+      "reference": "120kW直流桩（三相380V，额定电流约180A），常用电缆规格YJV 4×35mm²+PE（铜芯）。电缆截面按下述校验：1) 载流量：35mm²铜芯YJV三相在空气中载流量≥200A，满足180A需求；2) 压降：≤50米合格；3) 距",
+      "faithfulness": 0.4,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.4
+    },
+    {
+      "id": "q019",
+      "category": "product",
+      "query": "奥能充电桩各型号的IP防护等级是多少？",
+      "answer": "根据《奥能充电产品画册_V2.6.10.pdf》中各型号产品参数，奥能充电桩的IP防护等级汇总如下（按产品类别分类）：\n\n✅ **直流充电机类**  \n- 欧标 30 kW 壁挂式单枪直流充电机：**IP55**  \n- 欧标 60 kW ",
+      "reference": "奥能充电桩不同产品IP防护等级如下：1) H系列欧标/美标壁挂式交流桩：IP65（防喷水+防细尘）；2) H款通用壁挂式交流桩：IP65；3) T系列欧标壁挂式：IP65；4) 直流充电机（一体式/落地式）：IP54（防溅水+防粗尘）；5)",
+      "faithfulness": 0.2,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.2
+    },
+    {
+      "id": "q020",
+      "category": "product",
+      "query": "大功率柔性群充是什么？",
+      "answer": "大功率柔性群充是奥能充电针对公交集团、大型充电站等高密度、集中化运营场景推出的智能直流充电系统解决方案，其核心特征为“大功率输出 + 柔性充电策略 + 群控资源调度”。\n\n根据知识库内容，其定义与关键特性如下：\n\n✅ **定义**：  \n大",
+      "reference": "多个直流功率单元灵活组合，根据车辆需求动态分配功率，适合物流园区/公交场站。",
+      "faithfulness": 0.7,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.7
+    },
+    {
+      "id": "q021",
+      "category": "product",
+      "query": "奥能充电桩OTA远程升级怎么做？",
+      "answer": "奥能充电桩的 OTA 远程升级操作如下（严格依据知识库描述）：\n\n✅ **推荐方式：远程 OTA 升级**  \n- 前提：充电桩已联网（4G/WiFi 正常，云平台在线）  \n- 流程：  \n  1. 桩端自动检测到新固件版本；  \n  2",
+      "reference": "通过4G/5G或以太网连接云端，远程下发固件包，设备校验后自动升级。",
+      "faithfulness": 0.7,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.7
+    },
+    {
+      "id": "q022",
+      "category": "product",
+      "query": "移动充储机器人适用什么场景？",
+      "answer": "根据知识库《奥能充电产品画册_V2.6.10.pdf》中“移动充储机器人”章节内容，该设备适用以下典型场景：\n\n✅ **核心适用场景（原文明确列出）：**  \n- 快速充电站  \n- 旅游集中区  \n- 商业停车场  \n- 大型充电站  \n",
+      "reference": "适合园区内无固定车位场景，可自行移动到车辆旁补能。",
+      "faithfulness": 0.7,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.7
+    },
+    {
+      "id": "q023",
+      "category": "compare",
+      "query": "11kW和22kW交流桩差别在哪？",
+      "answer": "11 kW 与 22 kW 交流桩的核心差别体现在**输入电源、适用场景、车辆兼容性及配套要求**四个方面，具体对比如下：\n\n---\n\n### 一、关键差异对比（基于知识库片段）\n\n| 维度         | 11 kW 交流桩     ",
+      "reference": "11kW用三相或加大单相电流，22kW需三相380V进线，充电速度翻倍。",
+      "faithfulness": 0.7,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.7
+    },
+    {
+      "id": "q024",
+      "category": "install",
+      "query": "装7kW充电桩需要多大电表？",
+      "answer": "根据《奥能电源充电桩安装指南 v2.8》第1.1节“电表容量要求”：\n\n装7kW壁挂交流充电桩，**最小电表规格为 10(40)A（单相）**。\n\n该电表需满足：\n- 额定电流 ≥10 A，最大过载电流 ≥40 A；\n- 适配单相220 V",
+      "reference": "电表容量不低于7kW，建议10kW及以上预留余量；220V单相>=40A。",
+      "faithfulness": 1.0,
+      "answer_relevance": 1.0,
+      "answer_correctness": 1.0
+    },
+    {
+      "id": "q025",
+      "category": "install",
+      "query": "装充电桩需要物业同意吗？",
+      "answer": "是的，**安装居民自用充电桩必须取得物业（或业委会、居委会、村委会）出具的允许施工证明，并加盖公章**。\n\n依据如下：\n\n- 根据《充电桩政策与计费规则手册.docx》/4.1 居民自用充电桩报装章节，**“物业/业委会/村委允许施工证明”",
+      "reference": "需要。固定车位需物业出具同意函，租赁车位需车位所有者+物业双重许可。",
+      "faithfulness": 0.8,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.8
+    },
+    {
+      "id": "q026",
+      "category": "install",
+      "query": "充电桩安装前置条件有哪些？",
+      "answer": "充电桩安装前置条件主要包括以下三类，依据《奥能电源充电桩安装指南 v2.8》第一章“安装前置条件”及《充电桩各型号安装规范问答手册》相关条款整理：\n\n---\n\n### 一、**电表与配电容量要求**  \n需满足对应桩型的最小供电能力，否则无",
+      "reference": "四大前置条件：1) 电网报装完成：带车位证明/产权证/身份证到电网营业厅或网上国网APP申请；2) 车位条件：有固定车位或指定充电位置（壁挂需墙面承重≥200kg，落地需立柱空间）；3) 接地条件：能可靠接地（独立接地极电阻≤10Ω）；4)",
+      "faithfulness": 0.7,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.7
+    },
+    {
+      "id": "q027",
+      "category": "install",
+      "query": "充电桩防雷接地怎么做？",
+      "answer": "根据知识库规范，充电桩防雷与接地需协同实施，分“防雷保护配置”和“接地系统建设”两部分执行，具体如下：\n\n一、防雷与浪涌保护配置（来源：《充电桩各型号安装规范问答手册.docx》/4.2 防雷与浪涌保护）  \n- **分级防护**：  \n ",
+      "reference": "独立接地极电阻<=10欧，雷雨高发区加装SPD浪涌保护器。",
+      "faithfulness": 0.9,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.9
+    },
+    {
+      "id": "q028",
+      "category": "install",
+      "query": "充电车位尺寸要多大？",
+      "answer": "根据知识库规范，充电车位尺寸需兼顾车辆停放、设备安装、操作检修及枪线拖拽等多重需求，具体如下：\n\n✅ **标准推荐尺寸：**  \n- **垂直式车位**：常用 **2.5 m（宽）× 5.3 m（长）**；  \n- **实际布置建议**：为",
+      "reference": "单车位宽>=2.5m、长>=5m，壁挂桩距车身<=1.5m，落地桩距车身>=0.5m。",
+      "faithfulness": 0.9,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.9
+    },
+    {
+      "id": "q029",
+      "category": "install",
+      "query": "充电桩表后线太长需要注意什么？",
+      "answer": "当充电桩表后线（即从电表出线端至充电桩输入端的动力电缆）过长时，需重点关注以下三方面问题，均源自知识库中关于电缆选型、压降校核与安装规范的明确要求：\n\n1. **电压降超标风险**  \n   - 表后线越长，线路电阻越大，导致充电时电压降增",
+      "reference": "电缆压降按允许≤5%计算：7kW单相220V用BV 3×6mm²，100米内压降合格；120kW三相380V用YJV 4×35mm²，150米内压降合格。超过建议长度需加大1-2个规格补偿压降；距离过长（>150m）建议重新设计配电方案，避",
+      "faithfulness": 0.3,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.3
+    },
+    {
+      "id": "q030",
+      "category": "install",
+      "query": "直流桩需要什么供电条件？",
+      "answer": "直流桩的供电条件需从**电源类型、电压等级、电表容量、电缆规格、断路器配置及配套审批**五个维度综合满足。依据知识库中《奥能电源充电桩安装指南 v2.8》及《奥能充电产品画册_V2.6.10.pdf》，具体要求如下：\n\n---\n\n### 一",
+      "reference": "380V三相进线，容量>=桩额定功率的1.2倍预留，独立变压器或专线。",
+      "faithfulness": 0.4,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.4
+    },
+    {
+      "id": "q031",
+      "category": "install",
+      "query": "小区车位能不能装充电桩？需要查哪些条件？",
+      "answer": "小区车位**可以安装充电桩**，但需同时满足**物理条件、配电能力、物业与电力审批**三类前置要求。根据知识库内容，需逐项核查以下关键条件：\n\n---\n\n### 一、必须核查的 9 项核心条件（依据《安装条件核查表》A.1 及报装政策）\n\n",
+      "reference": "按知识库《安装条件核查表》逐项核查：1) 电力条件：电网配电容量是否充足（物业或供电部门可查），报装后是否需要增容；2) 车位条件：壁挂桩需墙面承重≥200kg、距车身≤1.5m；落地桩需车位后方有0.5m以上立柱安装空间；3) 消防条件：",
+      "faithfulness": 0.8,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.8
+    },
+    {
+      "id": "q032",
+      "category": "install",
+      "query": "充电桩安装验收标准是什么？",
+      "answer": "充电桩安装验收标准分为**强制性技术指标**和**逐项测试判定要求**两大部分，依据《充电桩各型号安装规范问答手册》及现行国标执行，具体如下：\n\n---\n\n### 一、核心性能验收标准（量化指标）\n| 项目         | 标准要求  ",
+      "reference": "电气（绝缘>=1M欧、接地<=10欧）、机械（牢固稳定）、功能（充电测试正常）、标识齐全。",
+      "faithfulness": 0.8,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.8
+    },
+    {
+      "id": "q033",
+      "category": "install",
+      "query": "44kW交流桩进线电缆选多大？",
+      "answer": "根据知识库中《充电桩各型号安装规范问答手册.docx》第4.1节“容量、开关与电缆”中的**表3 常用功率段配电与电缆参考**：\n\n- **44 kW（三相）交流桩**对应的**铜芯电缆参考截面为 5×16 mm²**。\n\n补充说明（依据Q",
+      "reference": "44kW三相380V电流约70A，建议3x16mm2+2x10mm2铜芯。",
+      "faithfulness": 1.0,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.9
+    },
+    {
+      "id": "q034",
+      "category": "install",
+      "query": "充电桩可以装在地下车库吗？",
+      "answer": "可以安装，但需严格满足国家及地方关于防火、耐火等级、消防设施和安装位置的强制性要求。具体限制如下：\n\n✅ **允许安装的条件（依据 GB/T 51313—2018 第6.1节）**：  \n- 仅限布置在**一、二级耐火等级**的地下汽车库的",
+      "reference": "可以，需满足通风（避免氢气积聚）、防水>=IP54、净高>=2.5m。",
+      "faithfulness": 0.7,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.7
+    },
+    {
+      "id": "q035",
+      "category": "policy",
+      "query": "充电桩怎么计费？",
+      "answer": "充电桩计费需同时满足**政策合规性、计量准确性与用户透明度**三方面要求，核心依据为用电性质、报装计量方式及平台配置的计费模式。以下是基于知识库的标准化计费逻辑：\n\n---\n\n### 一、计费基本结构（强制公示）\n- **总价 = 电费 +",
+      "reference": "基础电费（峰谷分时）+服务费（运营商收取，通常0.5-1元/度）。",
+      "faithfulness": 0.9,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.9
+    },
+    {
+      "id": "q036",
+      "category": "policy",
+      "query": "浙江杭州居民合表充电桩电价是多少？",
+      "answer": "根据《充电桩政策与计费规则手册》（V1.0，2026年11月编制），浙江杭州执行全省统一的居民合表电价标准。居民合表充电桩适用的电价分为两类情形，对应不同用户类型：\n\n✅ **第一类用户（居民家庭自用桩）**：  \n可自主选择以下任一计价方",
+      "reference": "根据浙江电网居民合表电价标准，居民合表用户（家庭自用桩、小区公用桩）按电压等级执行不同电价：1) 不满1kV居民合表电度电价约0.686元/千瓦时；2) 峰谷分时：高峰时段（8:00—22:00）电度电价上浮约50%，低谷时段（22:00—",
+      "faithfulness": 0.9,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.9
+    },
+    {
+      "id": "q037",
+      "category": "policy",
+      "query": "装充电桩有补贴吗？",
+      "answer": "是的，杭州市对符合条件的充电桩建设与运营提供财政补贴，具体分为**建设补贴**和**运营补贴**两类，适用对象为公用充电设施（含既有居民住宅小区内的公共充电桩），政策依据为《杭州市新能源电动汽车公共充电设施奖励补贴资金分配实施细则》（杭建地",
+      "reference": "国家层面2024年后主要补运营侧，地方如杭州有一次性桩补贴+运营度电补贴。",
+      "faithfulness": 1.0,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.9
+    },
+    {
+      "id": "q038",
+      "category": "policy",
+      "query": "个人装充电桩怎么报装用电？",
+      "answer": "个人安装充电桩报装用电，需走**居民自用桩低压报装通道**，核心是“先报装、后施工”，确保合法用电。以下是浙江地区（含杭州）标准流程与关键要求，依据国网浙江政策及知识库规范整理：\n\n---\n\n### 一、报装基本流程（5步闭环）\n1. **",
+      "reference": "带产权证/车位证明、身份证到电网营业厅或线上APP申请，7个工作日内上门勘测。",
+      "faithfulness": 0.9,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.9
+    },
+    {
+      "id": "q039",
+      "category": "policy",
+      "query": "充电桩对外经营需要哪些合规要求？",
+      "answer": "充电桩对外经营需满足以下三类核心合规要求，依据国家及地方政策强制执行，缺一不可：\n\n---\n\n### 一、**计量合规（强制检定）**  \n- **适用范围**：所有面向社会提供充电服务的交流桩与直流桩（即对外经营的公用/商用桩），家庭或单",
+      "reference": "1) 计量强制检定：面向社会提供充电服务的交流桩和直流桩属于贸易结算强制检定计量器具，需送计量院检定合格后才能安装使用；2) 产品认证：设备需具备3C认证或型号认证；3) 运营平台接入：接入国网/南网/云快充/OCPP等运营协议平台，实现远",
+      "faithfulness": 0.9,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.9
+    },
+    {
+      "id": "q040",
+      "category": "policy",
+      "query": "小区装充电桩物业不配合怎么办？",
+      "answer": "小区装充电桩时物业不配合，是居民报装中最常见的卡点之一（与“无一年以上车位使用权”“配电容量不足”并列）。根据知识库内容，处理路径需分两步：**先明确物业的法定义务，再采取合规、可落地的应对措施**。\n\n---\n\n### 一、物业不配合的常",
+      "reference": "居民报装充电桩最常卡在三处：1) 没有一年以上车位使用权；2) 物业不肯出具施工证明；3) 小区配电容量不足。应对：1) 固定车位需物业/业委会/村委出具允许施工证明（需盖章）；2) 租赁车位需车位所有者+物业双重许可；3) 物业强制指定运",
+      "faithfulness": 0.3,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.3
+    },
+    {
+      "id": "q041",
+      "category": "policy",
+      "query": "峰谷电价什么时候切换？",
+      "answer": "峰谷电价的切换时间取决于用电性质（居民合表 or 工商业）及具体场景，依据知识库内容整理如下：\n\n✅ **一、居民合表用户（家庭自用桩、小区内公用桩）**  \n- **峰段**：8:00—22:00  \n- **谷段**：22:00—次日8",
+      "reference": "尖峰（夏季）约8-11点、18-21点；谷约23-7点；平为其余时段，不同省份略有差异。",
+      "faithfulness": 0.3,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.3
+    },
+    {
+      "id": "q042",
+      "category": "policy",
+      "query": "服务费可以随便定吗？",
+      "answer": "不可以随便定。\n\n根据《充电桩政策与计费规则手册.docx》第5.3节“服务费定价”规定：  \n电动汽车充换电服务费实行**市场调节价**，由经营主体**自主制定**，但须同时满足以下三项法定原则：\n\n- ✅ **弥补成本**：需覆盖设备折",
+      "reference": "不完全可以，部分省份有上限（如杭州<=1.5元/度），市场竞争下通常0.5-1元/度。",
+      "faithfulness": 0.7,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.7
+    },
+    {
+      "id": "q043",
+      "category": "compare",
+      "query": "磷酸铁锂和三元锂电池哪个好？",
+      "answer": "知识库暂无关于三元锂电池的对比信息。\n\n检索片段中仅明确提及磷酸铁锂（LFP）电池的五大优势（高安全性、长寿命、低成本原材料、支持快充、宽温域工作），以及液流电池作为新兴方案的特性，但**未提供三元锂电池（NCM/NCA）的任何参数、性能指",
+      "reference": "磷酸铁锂循环寿命长安全性高但能量密度低；三元锂电能量密度高但安全性略差，储能优先铁锂。",
+      "faithfulness": 1.0,
+      "answer_relevance": 0.5,
+      "answer_correctness": 0.3
+    },
+    {
+      "id": "q044",
+      "category": "compare",
+      "query": "家用充电桩选壁挂还是落地？",
+      "answer": "根据知识库内容，家用充电桩选壁挂式还是落地式，需结合安装环境条件综合判断。以下是关键差异与选择建议：\n\n【核心差异】（依据 Q9、产品画册及表2）  \n- **壁挂式**：  \n  - 适用场景：有承重墙或立柱、室内/地下车库等无需额外防撞",
+      "reference": "有承重墙（>=200kg承重）选壁挂节省空间；无墙/车位数多选落地更灵活。",
+      "faithfulness": 0.3,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.3
+    },
+    {
+      "id": "q045",
+      "category": "compare",
+      "query": "直流桩和交流桩安装配电有什么区别？",
+      "answer": "直流桩与交流桩在安装配电方面存在显著差异，主要体现在**电表容量、进线电缆规格、断路器选型、配电系统复杂度及报装要求**五个维度。依据知识库内容，具体对比如下：\n\n---\n\n### 一、核心配电参数对比（来源：《奥能电源充电桩安装指南 v2",
+      "reference": "1) 进线电压：直流桩380V三相进线，交流桩220V单相或380V三相；2) 容量预留：直流桩容量≥额定功率×1.2，部分大容量机型需独立变压器，交流桩容量≥额定功率×1.1；3) 电缆截面：直流桩通常需YJV 4×35+PE（120kW",
+      "faithfulness": 0.3,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.3
+    },
+    {
+      "id": "q046",
+      "category": "fault",
+      "query": "充电桩故障排查优先级是什么？",
+      "answer": "充电桩故障排查的优先级遵循 **“安全第一、功能次之、体验最后”** 的三级响应逻辑，严格对应故障分级体系，并指导现场处置顺序：\n\n### 一、按故障等级确定响应优先级（来源：2.1 故障分级）\n| 等级 | 核心判定依据 | 响应时效要求",
+      "reference": "先断电查安全（漏电/绝缘）→ 再查电源（保险丝/接触器）→ 再查通信→ 最后查功率模块。",
+      "faithfulness": 1.0,
+      "answer_relevance": 1.0,
+      "answer_correctness": 1.0
+    },
+    {
+      "id": "q047",
+      "category": "definition",
+      "query": "充电桩支持哪些通信协议？",
+      "answer": "奥能充电终端支持以下通信协议：\n\n- **OCPP 1.6J**（开放充电点协议，广泛用于国际及国内主流运营平台）  \n- **云快充协议**（适配云快充SaaS平台）  \n- **国网协议**（符合国家电网《电动汽车充电设施接入电网技术规",
+      "reference": "奥能充电桩标配OCPP、云快充、国网、南网、中石化、小桔等多种主流协议直连。",
+      "faithfulness": 0.4,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.4
+    },
+    {
+      "id": "q048",
+      "category": "definition",
+      "query": "PCS是什么？奥能用什么品牌？",
+      "answer": "PCS 是 **储能双向变流器（Power Conversion System）**，是储能系统与电网之间实现电能双向流动的核心部件。其主要功能包括：\n\n- 控制电池的充电与放电过程；  \n- 实现交直流电能变换；  \n- 提供过压、欠压、",
+      "reference": "PCS功率变换系统，奥能储能PCS效率>=98%，具体品牌见产品画册。",
+      "faithfulness": 1.0,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.9
+    },
+    {
+      "id": "q049",
+      "category": "policy",
+      "query": "装充电桩物业不配合出具施工证明怎么办？",
+      "answer": "根据知识库内容，居民报装充电桩时“物业不肯出具施工证明”是三大常见卡点之一（与“无一年以上车位使用权”“小区配电容量不足”并列）。\n\n该问题的解决路径如下，分三步推进：\n\n1. **确认物业拒绝是否合法**  \n   依据国家发改委等部委《",
+      "reference": "1) 先协商：出示《关于加快居民区电动汽车充电基础设施建设的通知》等政策文件，明确物业配合义务；2) 固定车位需物业/业委会/村委出具允许施工证明（需盖章），租赁车位需车位所有者+物业双重许可；3) 协商无果可通过12345政务热线投诉或向",
+      "faithfulness": 0.4,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.4
+    },
+    {
+      "id": "q050",
+      "category": "fault",
+      "query": "充电桩坏了哪些可以远程指导修哪些必须派单？",
+      "answer": "根据《充电桩故障排查手册.docx》中明确的故障分级与处置要求，客服坐席可依据故障等级快速判断是否支持远程指导，或必须派单现场处置：\n\n✅ **可尝试远程指导处置的故障（通常为三级故障）**  \n- 屏幕显示异常（如花屏、黑屏但设备有响应）",
+      "reference": "通信类/显示类/固件问题可远程；涉及高压（绝缘/接触器）、机械（锁舌/风扇）、进水的必须派单。",
+      "faithfulness": 0.8,
+      "answer_relevance": 1.0,
+      "answer_correctness": 0.8
+    }
+  ]
+}

@@ -31,6 +31,90 @@ from app.models.schemas.chat import (
 logger = get_logger(__name__)
 router = APIRouter(prefix="/chat", tags=["会话中心"])
 
+# ---- 过期数据清理：每小时最多跑一次，fire-and-forget ----
+_LAST_CLEANUP_TS = 0.0
+
+async def _periodic_cleanup() -> None:
+    """清理过期数据，避免 DB / 磁盘占用持续增长。
+
+    清理策略：
+    1. 纯消息 >30 天的 ChatMessage（保留有 artifacts / feedback 的）
+    2. 空壳会话：ChatSession 没任何 ChatMessage 且 >7 天没更新
+    3. 孤立 PDF：storage/quotes/ 里有 .pdf 文件但 biz_quote.pdf_url 全表无引用
+    """
+    global _LAST_CLEANUP_TS
+    now = time.time()
+    if now - _LAST_CLEANUP_TS < 3600:  # 节流：1h 最多一次
+        return
+    _LAST_CLEANUP_TS = now
+
+    try:
+        from pathlib import Path
+        from sqlalchemy import func
+
+        from datetime import timedelta
+
+        async with AsyncSessionLocal() as db:
+            cutoff_30d = datetime.utcnow() - timedelta(days=30)
+
+ # 1. 删除 30 天前无价值的老消息（没有 artifacts 也没有 feedback 也没有 citations 的纯文本）
+            old_msgs = (await db.scalars(
+                select(ChatMessage).where(
+                    ChatMessage.created_at < cutoff_30d,
+                    ChatMessage.artifacts.is_(None),
+                    ChatMessage.citations.is_(None),
+                    ChatMessage.feedback.is_(None),
+                )
+            )).all()
+            if old_msgs:
+                ids = [m.id for m in old_msgs]
+                await db.execute(delete(ChatMessage).where(ChatMessage.id.in_(ids)))
+                logger.info("清理过期 ChatMessage %d 条", len(ids))
+
+ # 2. 删除空壳会话（7 天没更新且没有任何消息）
+            cutoff_7d = datetime.utcnow() - timedelta(days=7)
+            stmt = (
+                select(ChatSession.id)
+                .outerjoin(ChatMessage, ChatMessage.session_id == ChatSession.id)
+                .where(ChatSession.updated_at < cutoff_7d)
+                .group_by(ChatSession.id)
+                .having(func.count(ChatMessage.id) == 0)
+            )
+            empty_sessions = (await db.execute(stmt)).all()
+            empty_ids = [row[0] for row in empty_sessions]
+            if empty_ids:
+                await db.execute(delete(ChatSession).where(ChatSession.id.in_(empty_ids)))
+                logger.info("清理空壳 ChatSession %d 条", len(empty_ids))
+
+            await db.commit()
+
+ # 3. 孤立 PDF 清理（不在 DB 的 biz_quote.pdf_url 里引用的 .pdf 文件）
+        pdf_dir = Path(__file__).resolve().parent.parent.parent.parent / "storage" / "quotes"
+        if pdf_dir.exists():
+            from sqlalchemy import text as _text
+            async with AsyncSessionLocal() as db:
+                result = await db.execute(_text("SELECT DISTINCT pdf_url FROM biz_quote WHERE pdf_url IS NOT NULL AND pdf_url != ''"))
+                referenced = {row[0] for row in result.fetchall()}
+            all_pdfs = {p.name for p in pdf_dir.glob("Q*.pdf")}
+            orphan = all_pdfs - {Path(u).name for u in referenced if u}
+            for fname in orphan:
+                try:
+                    (pdf_dir / fname).unlink()
+                except OSError:
+                    pass
+            if orphan:
+                logger.info("清理孤立 PDF %d 个", len(orphan))
+
+    except Exception as exc:  # noqa: BLE001 — 清理不应该影响主链路
+        logger.warning("定时清理跳过 error_type={}", type(exc).__name__)
+
+def _maybe_trigger_cleanup() -> None:
+    """在高频接口上 fire-and-forget 触发清理。"""
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    loop.create_task(_periodic_cleanup())
 
 def _session_view(session: ChatSession) -> dict:
     return {
@@ -40,7 +124,6 @@ def _session_view(session: ChatSession) -> dict:
         "resolved": session.status == "closed",
         "status": session.status,
     }
-
 
 async def _owned_session(
     db: AsyncSession, session_id: int, user_id: int
@@ -55,11 +138,11 @@ async def _owned_session(
         raise NotFoundError("会话不存在")
     return session
 
-
 @router.get("/sessions")
 async def list_sessions(
     user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
+    _maybe_trigger_cleanup()  # 高频入口触发定期清理
     rows = (
         await db.scalars(
             select(ChatSession)
@@ -69,7 +152,6 @@ async def list_sessions(
         )
     ).all()
     return success(data=[_session_view(session) for session in rows])
-
 
 @router.post("/sessions")
 async def create_session(
@@ -84,7 +166,6 @@ async def create_session(
     await db.refresh(session)
     return success(data=_session_view(session), message="会话已创建")
 
-
 @router.get("/sessions/{session_id}")
 async def get_session(
     session_id: int,
@@ -93,7 +174,6 @@ async def get_session(
 ):
     session = await _owned_session(db, session_id, user.id)
     return success(data=_session_view(session))
-
 
 @router.delete("/sessions/{session_id}")
 async def delete_session(
@@ -106,7 +186,6 @@ async def delete_session(
     await db.delete(session)
     await db.commit()
     return success(message="会话已删除")
-
 
 @router.get("/sessions/{session_id}/messages")
 async def list_messages(
@@ -130,12 +209,12 @@ async def list_messages(
                 "content": message.content,
                 "citations": message.citations or [],
                 "trace": message.agent_trace or [],
+                "artifacts": message.artifacts or [],   # Agent 结构化产物（报价单卡片等）
                 "created_at": _iso(message.created_at),
             }
             for message in rows
         ]
     )
-
 
 @router.post("/feedback")
 async def feedback(
@@ -151,7 +230,6 @@ async def feedback(
     await db.commit()
     return success(message="反馈已记录")
 
-
 def _decode_sse(raw: str) -> tuple[str, dict]:
     event = "message"
     data: dict = {}
@@ -164,7 +242,6 @@ def _decode_sse(raw: str) -> tuple[str, dict]:
             except json.JSONDecodeError:
                 data = {}
     return event, data
-
 
 @router.post("/stream")
 async def stream_chat(
@@ -214,6 +291,7 @@ async def stream_chat(
         answer_parts: list[str] = []
         citations: list[dict] = []
         trace: list[dict] = []
+        artifacts: list[dict] = []
         done_payload: dict = {"done": True}
         persisted = False
 
@@ -241,6 +319,7 @@ async def stream_chat(
                         content=answer,
                         citations=citations,
                         agent_trace=trace,
+                        artifacts=artifacts if artifacts else None,
                     )
                     session_db.add(message)
                     owned.updated_at = datetime.now()
@@ -252,37 +331,29 @@ async def stream_chat(
         )
         try:
             from app.agent.graph import run_agent_stream
-            from app.core.observability import conversation_trace
 
-            with conversation_trace(
+            async for raw in run_agent_stream(
+                content,
+                user_id=user.id,
                 session_id=session_id,
-                user_id=str(user.id),
-                metadata={
-                    "endpoint": "chat/stream",
-                    "mode": payload.mode,
-                    "query_length": len(content or ""),
-                },
+                history=history,
+                mode=payload.mode,
             ):
-                async for raw in run_agent_stream(
-                    content,
-                    user_id=user.id,
-                    session_id=session_id,
-                    history=history,
-                    mode=payload.mode,
-                ):
-                    event, data = _decode_sse(raw)
-                    if event == "token":
-                        answer_parts.append(str(data.get("delta") or ""))
-                    elif event == "citations":
-                        citations = data.get("citations") or []
-                    elif event == "agent_trace":
-                        trace.append({"node": data.get("node"), "detail": data.get("detail") or {}})
-                    elif event == "done":
-                        done_payload = data
-                        if isinstance(data.get("trace"), list):
-                            trace = data["trace"]
-                        continue
-                    yield raw
+                event, data = _decode_sse(raw)
+                if event == "token":
+                    answer_parts.append(str(data.get("delta") or ""))
+                elif event == "citations":
+                    citations = data.get("citations") or []
+                elif event == "agent_trace":
+                    trace.append({"node": data.get("node"), "detail": data.get("detail") or {}})
+                elif event == "artifact":
+                    artifacts.append(dict(data))   # 收集 Agent 结构化产物（报价单卡片）
+                elif event == "done":
+                    done_payload = data
+                    if isinstance(data.get("trace"), list):
+                        trace = data["trace"]
+                    continue
+                yield raw
 
             assistant_id = await persist_answer()
             done_payload["assistant_message_id"] = assistant_id
@@ -292,7 +363,7 @@ async def stream_chat(
             raise
         except Exception as exc:  # noqa: BLE001
             logger.exception("Agent 对话失败 session_id={}: {}", session_id, exc)
-            # Do not store a partial provider stream as a complete assistant answer.
+ # Do not store a partial provider stream as a complete assistant answer.
             answer_parts.clear()
             await persist_answer()
             yield format_sse({"message": "客服暂时无法回复，请稍后重试"}, event="error")

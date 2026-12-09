@@ -49,7 +49,8 @@ export const systemApi = {
   configGet: (): Promise<SystemConfig> => request.get('/system/config'),
   configSave: (data: Record<string, unknown>): Promise<SystemConfig> =>
     request.post('/system/config', data),
-  userList: () => request.get('/system/users'),
+  userList: (params?: { dept_id?: number; role?: string }) =>
+    request.get('/rbac/users', { params }),
   apiLogs: (params: { page: number; page_size: number }): Promise<ApiLogPage> =>
     request.get('/system/logs', { params }),
   apiLogDetail: (id: number): Promise<ApiLog> => request.get(`/system/logs/${id}`)

@@ -8,8 +8,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import case, cast, func, label, select
-from sqlalchemy.dialects.mysql import JSON as MySQLJSON
+from sqlalchemy import func, select
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
@@ -17,16 +16,14 @@ from app.core.response import success
 from app.core.timezone import format_iso as fmt_time
 from app.models.db.api_log import ApiLog
 from app.models.db.knowledge import KnowledgeChunk, KnowledgeDoc
-from app.models.db.session import ChatMessage, ChatSession
+from app.models.db.session import ChatMessage
 from app.models.db.user import User
 
-router = APIRouter(prefix="/rag-observability", tags=["RAG观测看板"])
-
+router = APIRouter(prefix="/rag-observability", tags=["观测看板"])
 
 def _json_extract_first(sqlalchemy_stmt, path: str):
     """JSON 字段第一个元素的 text 提取（MySQL 用 JSON_EXTRACT + JSON_UNQUOTE）。"""
     return func.json_unquote(func.json_extract(sqlalchemy_stmt, path))
-
 
 # --------------------------------------------------------------------------- #
 # 1. 顶部统计卡片：总对话数、平均检索耗时、平均生成耗时、引用覆盖率
@@ -39,10 +36,10 @@ async def rag_overview(
     days: int = Query(default=7, ge=1, le=30, description="统计窗口天数"),
 ):
     since = datetime.now() - timedelta(days=days)
-    # 实际路由挂载在 prefix="/api"（无 /v1），chat stream 路径为 /api/chat/stream
+ # 实际路由挂载在 prefix="/api"（无 /v1），chat stream 路径为 /api/chat/stream
     chat_endpoint = "/api/chat/stream"
 
-    # Chat API 调用统计
+ # Chat API 调用统计
     api_total = await db.scalar(
         select(func.count(ApiLog.id)).where(
             ApiLog.url.like(f"%{chat_endpoint}%"),
@@ -63,7 +60,7 @@ async def rag_overview(
         )
     ) or 0
 
-    # Chat 消息统计（assistant）
+ # Chat 消息统计（assistant）
     msg_total = await db.scalar(
         select(func.count(ChatMessage.id)).where(
             ChatMessage.role == "assistant",
@@ -85,7 +82,7 @@ async def rag_overview(
         )
     )
 
-    # 知识库体量
+ # 知识库体量
     doc_count = await db.scalar(select(func.count(KnowledgeDoc.id)))
     chunk_count = await db.scalar(select(func.count(KnowledgeChunk.id)))
     ready_doc = await db.scalar(
@@ -115,10 +112,9 @@ async def rag_overview(
         }
     )
 
-
 # --------------------------------------------------------------------------- #
 # 2. RAG 各阶段真实耗时（从 ChatMessage.agent_trace JSON 的 detail.duration_ms 提取）
-#    + 质量指标（rerank top_score 分布 / groundedness 分布 / citation 覆盖率）
+# + 质量指标（rerank top_score 分布 / groundedness 分布 / citation 覆盖率）
 # --------------------------------------------------------------------------- #
 
 def _percentile(sorted_vals: list[float], pct: float) -> float:
@@ -129,7 +125,6 @@ def _percentile(sorted_vals: list[float], pct: float) -> float:
         return sorted_vals[0]
     idx = int(round(pct / 100.0 * (len(sorted_vals) - 1)))
     return round(sorted_vals[idx], 2)
-
 
 @router.get("/stage-latency")
 async def rag_stage_latency(
@@ -156,7 +151,7 @@ async def rag_stage_latency(
         ).all()
     )
 
-    # 各阶段耗时收集
+ # 各阶段耗时收集
     stage_durations: dict[str, list[float]] = {}
     rerank_scores: list[float] = []
     groundedness_scores: list[float] = []
@@ -176,22 +171,22 @@ async def rag_stage_latency(
             if not isinstance(detail, dict):
                 continue
 
-            # meta entry 跳过（不是实际 pipeline stage）
+ # meta entry 跳过（不是实际 pipeline stage）
             if node == "meta":
                 continue
 
-            # 耗时
+ # 耗时
             dur = detail.get("duration_ms")
             if dur is not None and isinstance(dur, (int, float)):
                 stage_durations.setdefault(node, []).append(float(dur))
 
-            # rerank top_score
+ # rerank top_score
             if node == "rerank":
                 score = detail.get("top_score")
                 if score is not None and isinstance(score, (int, float)):
                     rerank_scores.append(float(score))
 
-            # groundedness
+ # groundedness
             if node == "groundedness":
                 gscore = detail.get("score")
                 if gscore is not None and isinstance(gscore, (int, float)):
@@ -200,12 +195,12 @@ async def rag_stage_latency(
                     if detail.get("passed"):
                         groundedness_passed_count += 1
 
-        # citation 计数
+ # citation 计数
         if citations_json is not None:
             citation_count += 1
 
-    # 汇总各阶段
-    STAGE_ORDER = ["intent", "retrieve", "rerank", "generate", "groundedness", "tool_call", "slot_filling", "transfer"]
+ # 汇总各阶段
+    STAGE_ORDER = ["planner_agent", "install_agent", "quote_agent", "clarify_agent", "knowledge_agent", "retrieve", "rerank", "generate", "groundedness"]
     stage_summary: list[dict] = []
     for node in STAGE_ORDER:
         vals = sorted(stage_durations.get(node, []))
@@ -221,7 +216,7 @@ async def rag_stage_latency(
             "max_ms": vals[-1],
         })
 
-    # 端到端：各阶段耗时之和（单条消息内）
+ # 端到端：各阶段耗时之和（单条消息内）
     e2e_times: list[float] = []
     for trace, _ in rows:
         if not trace or not isinstance(trace, list):
@@ -239,7 +234,7 @@ async def rag_stage_latency(
             e2e_times.append(total)
     e2e_times.sort()
 
-    # rerank top_score 分布（分桶 + 趋势）
+ # rerank top_score 分布（分桶 + 趋势）
     rerank_buckets = {"<0.5": 0, "0.5-0.7": 0, "0.7-0.9": 0, "0.9-1.0": 0}
     for s in rerank_scores:
         if s < 0.5:
@@ -251,7 +246,7 @@ async def rag_stage_latency(
         else:
             rerank_buckets["0.9-1.0"] += 1
 
-    # 每日趋势：从 ApiLog 取
+ # 每日趋势：从 ApiLog 取
     trend_rows = (
         (
             await db.execute(
@@ -301,7 +296,6 @@ async def rag_stage_latency(
         }
     )
 
-
 # --------------------------------------------------------------------------- #
 # 3. 知识库摄入任务状态
 # --------------------------------------------------------------------------- #
@@ -330,7 +324,7 @@ async def rag_knowledge_jobs(
         ).all()
     )
 
-    # 状态汇总
+ # 状态汇总
     status_rows = (
         (
             await db.execute(
@@ -358,7 +352,6 @@ async def rag_knowledge_jobs(
         }
     )
 
-
 # --------------------------------------------------------------------------- #
 # 4. 日志链路：最近 N 次 Chat API 调用（关联 ApiLog + ChatMessage）
 # --------------------------------------------------------------------------- #
@@ -371,7 +364,7 @@ async def rag_recent_calls(
     size: int = Query(default=20, ge=1, le=100),
     severity: str = Query(default="all", description="异常类型过滤：all/rejected/hallucination/low_recall/slow"),
 ):
-    """RAG 异常调用排查列表（仅显示有问题的对话，正常对话去 Langfuse 看）。
+    """RAG 异常调用排查列表（仅显示有问题的对话，正常对话去 LangSmith 看）。
 
     异常判定（满足任一）：
       - rejected: rerank top_score < 0.5 触发拒答
@@ -379,18 +372,18 @@ async def rag_recent_calls(
       - low_recall: rerank top_score < 0.6 但未拒答（召回质量低）
       - slow: 端到端耗时 > 8000ms
       - failed: 无 generate 节点或 generate 标注 llm_failed
-    每条附带 RAG 层字段：query / top1_rerank_score / groundedness_score / e2e_ms / langfuse_trace_id
+    每条附带 RAG 层字段：query / top1_rerank_score / groundedness_score / e2e_ms
     """
     ALLOWED_SIZES = {10, 20, 50, 100}
     if size not in ALLOWED_SIZES:
         size = 10
 
-    # 异常阈值（与 config.py 阈值对齐）
+ # 异常阈值（与 config.py 阈值对齐）
     LOW_RECALL_THRESHOLD = 0.60
     HALLUCINATION_THRESHOLD = 0.50
     SLOW_MS = 8000.0
 
-    # 扫描最近 300 条 assistant 消息（窗口内，有 agent_trace）
+ # 扫描最近 300 条 assistant 消息（窗口内，有 agent_trace）
     since = datetime.now() - timedelta(days=30)
     scan_rows = (
         (
@@ -422,7 +415,6 @@ async def rag_recent_calls(
         has_generate = False
         llm_failed = False
         e2e_ms = 0.0
-        langfuse_trace_id = None
         for entry in trace or []:
             if not isinstance(entry, dict):
                 continue
@@ -430,9 +422,7 @@ async def rag_recent_calls(
             detail = entry.get("detail") or {}
             if not isinstance(detail, dict):
                 continue
-            if node == "meta":
-                langfuse_trace_id = detail.get("langfuse_trace_id")
-            elif node == "rerank":
+            if node == "rerank":
                 top_score = detail.get("top_score")
                 if isinstance(top_score, (int, float)):
                     top_score = float(top_score)
@@ -456,7 +446,6 @@ async def rag_recent_calls(
             "has_generate": has_generate,
             "llm_failed": llm_failed,
             "e2e_ms": e2e_ms,
-            "langfuse_trace_id": langfuse_trace_id,
         }
 
     abnormal: list[dict] = []
@@ -492,12 +481,11 @@ async def rag_recent_calls(
             "top_score": round(m["top_score"], 4) if m["top_score"] is not None else None,
             "groundedness_score": round(m["groundedness_score"], 4) if m["groundedness_score"] is not None else None,
             "e2e_ms": round(m["e2e_ms"], 1),
-            "langfuse_trace_id": m["langfuse_trace_id"],
             "query": "",  # 下面批量填充
         })
         session_ids.add(row.session_id)
 
-    # 批量查这些 session 的 user 消息，取每条 assistant 之前最近的一条作为 query
+ # 批量查这些 session 的 user 消息，取每条 assistant 之前最近的一条作为 query
     if session_ids:
         user_rows = (
             (
@@ -519,7 +507,7 @@ async def rag_recent_calls(
         for ur in user_rows:
             user_by_session.setdefault(ur.session_id, []).append((ur.content, ur.created_at))
 
-        # assistant 消息按时间拿对应 query
+ # assistant 消息按时间拿对应 query
         for ab in abnormal:
             candidates = user_by_session.get(ab["session_id"], [])
             if candidates:
@@ -539,7 +527,6 @@ async def rag_recent_calls(
             "abnormal_total": total,
         }
     )
-
 
 # --------------------------------------------------------------------------- #
 # 4. RAG 自动健康检查（后台每小时跑一次，读 Redis 缓存；?force=1 触发立即检查）
@@ -572,9 +559,8 @@ async def rag_health(
 
     return success(data=data)
 
-
 # --------------------------------------------------------------------------- #
-# 5. Langfuse 配置状态（前端提示是否启用）— 无需认证，纯公共只读信息
+# 5. LangSmith 配置状态（前端提示是否启用）— 无需认证，纯公共只读信息
 # --------------------------------------------------------------------------- #
 
 @router.get("/config-status")
@@ -583,8 +569,9 @@ async def rag_config_status():
 
     return success(
         data={
-            "langfuse_enabled": settings.LANGFUSE_ENABLED,
-            "langfuse_host": settings.LANGFUSE_HOST,
+            "langsmith_enabled": settings.LANGSMITH_TRACING,
+            "langsmith_project": settings.LANGSMITH_PROJECT,
+            "langgraph_enabled": settings.USE_LANGGRAPH,
             "reranker_provider": settings.RERANKER_PROVIDER,
             "embedding_provider": settings.EMBEDDING_PROVIDER,
             "llm_fallback_enabled": settings.LLM_FALLBACK_ENABLED,
