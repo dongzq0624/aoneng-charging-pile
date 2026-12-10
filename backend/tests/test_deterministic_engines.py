@@ -167,7 +167,12 @@ class TestVariantPlanner:
         assert "summary" in result
 
     def test_variants_power_ascending(self):
-        """方案必须按功率从小到大升序排列（A=最小功率 ... F=最大功率）。"""
+        """方案按 speed 分组（fast → mixed → slow）排列，每组内部功率升序。
+
+        设计契约（variant_planner）：fast 整体先于 mixed/slow，避免小功率 slow
+        把主流快充方案淹没；因此全局功率不一定严格升序，但每个 speed 分组内
+        必须升序，且分组出现顺序固定为 fast → mixed → slow。
+        """
         import asyncio
         result = asyncio.run(generate_variant_plans(
             parking_spots=20,
@@ -175,8 +180,20 @@ class TestVariantPlanner:
             Pother=0,
             max_variants=6,
         ))
-        powers = [v["power_kw"] for v in result["variants"]]
-        assert powers == sorted(powers), f"方案功率未升序: {powers}"
+        variants = result["variants"]
+
+        # 1) 每个 speed 分组内功率必须升序
+        by_speed: dict[str, list[float]] = {}
+        for v in variants:
+            by_speed.setdefault(v["speed"], []).append(v["power_kw"])
+        for sp, pws in by_speed.items():
+            assert pws == sorted(pws), f"{sp} 分组内功率未升序: {pws}"
+
+        # 2) 分组出现顺序必须为 fast → mixed → slow（speed_priority 非降序）
+        priority = {"fast": 0, "mixed": 1, "slow": 2}
+        order = [priority.get(v["speed"], 99) for v in variants]
+        assert order == sorted(order), \
+            f"分组顺序错误（应为 fast→mixed→slow）: {[v['speed'] for v in variants]}"
 
     def test_no_variant_exceeds_capacity(self):
         """所有方案的 p_charge_sum 必须 ≤ p_limit_kw × 1.0（允许极小浮点误差）。"""

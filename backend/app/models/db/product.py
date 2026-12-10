@@ -12,7 +12,10 @@ class Product(Base, TimestampMixin):
     """充电桩产品主表（极简，规格参数独立到 biz_product_spec）。"""
     __tablename__ = "biz_product"
 
-    id: Mapped[int] = mapped_column(BIGINT, primary_key=True, autoincrement=True)
+    # SQLite 仅对 INTEGER PRIMARY KEY 启用 rowid 自增；BIGINT 不会自增，
+    # 会导致插入时 NOT NULL constraint failed: biz_product.id（dev/测试 SQLite 环境）。
+    # MySQL 下 INTEGER 映射为 INT，对产品目录足够。
+    id: Mapped[int] = mapped_column(INTEGER, primary_key=True, autoincrement=True)
     sku: Mapped[str] = mapped_column(VARCHAR(32), unique=True, index=True, nullable=False)
     name: Mapped[str] = mapped_column(VARCHAR(128), nullable=False)
     category: Mapped[str] = mapped_column(VARCHAR(32), nullable=False, index=True)
@@ -41,7 +44,7 @@ class ProductSpec(Base, TimestampMixin):
         Index("ix_ps_group", "group_name"),
     )
 
-    id: Mapped[int] = mapped_column(BIGINT, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(INTEGER, primary_key=True, autoincrement=True)
     product_id: Mapped[int] = mapped_column(BIGINT, ForeignKey("biz_product.id", ondelete="CASCADE"), nullable=False)
 
  # 规格分组：电气系统 / 充电功能 / 安全认证 / 机械环境 / 线缆规格 / 其他

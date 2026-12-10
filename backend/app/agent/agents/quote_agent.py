@@ -60,7 +60,10 @@ class QuoteAgent(SubAgent):
 
         # ── 1. 显式 SKU 快速路径（Round 2 用户直接给 SKU）──
         if not selected_skus:
-            explicit = self._extract_explicit_skus(query)
+            # 优先用 planner 经 clarification_context 合并了历史上下文的 slot_query：
+            # 多轮澄清（上一轮已给 SKU、本轮只补数量）必须靠它命中，否则会把"2台"当成无 SKU 而反复追问。
+            sku_text = state.get("slot_query") or query
+            explicit = self._extract_explicit_skus(sku_text)
             if explicit:
                 logger.info("[quote] 显式 SKU 快速路径: {}", explicit)
                 selected_skus = explicit

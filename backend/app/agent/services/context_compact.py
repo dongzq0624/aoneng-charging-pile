@@ -4,7 +4,7 @@
 交给 LLM 做摘要，替换成一段简短 summary。
 
 收益：长对话 token 成本 -40%，同时保持 context 精简。
-触发时机：resolve_intent_node 初始化 history 后检测。
+触发时机：planner_agent 在 LLM 意图分类前检测。
 """
 from __future__ import annotations
 
@@ -46,14 +46,14 @@ async def maybe_compact_history(history: list[dict]) -> list[dict]:
         if summary:
             return [{"role": "system", "content": f"【之前的对话摘要】{summary}"}] + recent_msgs
     except Exception as exc:  # noqa: BLE001
-        logger.debug("[compaction] skipped: {}", type(exc).__name__)
+        logger.warning("[compaction] skipped: {}", type(exc).__name__)
 
     return history
 
 
 async def _call_compact_llm(old_msgs: list[dict]) -> str:
     """用 LLM 压缩旧对话段（短 prompt + 短超时）。"""
-    from app.llm.langchain_llm import chat_async
+    from app.llm.langchain_llm import langchain_chat_with_fallback
 
  # 构造压缩 prompt
     _parts = []
@@ -74,10 +74,13 @@ async def _call_compact_llm(old_msgs: list[dict]) -> str:
     )
 
     try:
-        summary = await chat_async(compact_prompt, temperature=0.1, max_tokens=300, timeout=5.0)
+        summary = await langchain_chat_with_fallback(
+            [{"role": "user", "content": compact_prompt}],
+            temperature=0.1, max_tokens=300, timeout=5.0,
+        )
         if summary and len(summary) > 10:
             return summary[:MAX_SUMMARY_CHARS]
     except Exception as exc:  # noqa: BLE001
-        logger.debug("[compaction] llm call failed: {}", type(exc).__name__)
+        logger.warning("[compaction] llm call failed: {}", type(exc).__name__)
 
     return ""

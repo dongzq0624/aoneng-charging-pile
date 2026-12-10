@@ -61,6 +61,18 @@ async def _run_via_langgraph(
         "trace": [],
     }
 
+    # 把外部传入的 history 作为图的首轮上下文种子注入（多轮槽位合并 / 澄清追问依赖它）。
+    # 仅当该 thread 的 checkpoint 尚无历史时注入：history 通道是 append reducer，
+    # 已有 checkpoint 历史时再注入会与之叠加造成重复（已用最小脚本验证）。
+    if history:
+        try:
+            snap = await compiled.aget_state(config)
+            prior = (snap.values or {}).get("history") if snap else None
+        except Exception:  # noqa: BLE001
+            prior = None
+        if not prior:
+            initial["history"] = list(history)
+
     yield format_sse({"session_id": session_id}, event="start")
 
     full_state: dict[str, Any] = {}

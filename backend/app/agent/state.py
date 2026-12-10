@@ -32,6 +32,7 @@ class AgentState(TypedDict, total=False):
 
     # ── 槽位（planner_agent 预提取；各 Agent 校验/补充）───────────────
     slots: dict[str, Any]             # { transformer_kva, parking_spots, Pother, device_power_kw, ... }
+    slot_query: str                   # planner 合并 history 后的槽位解析文本（供下游 quote 多轮补槽）
     missing_slots: list[str]          # 缺失槽位名（用于 clarify_node 追问）
 
     # ── InstallAgent 输出：容量评估报告 ─────────────────────────────

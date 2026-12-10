@@ -1,6 +1,78 @@
-# 奥能充电桩智能助手面试题库 
+# 奥能充电桩智能客服平台 · 面试参考
 
-> 全部基于本项目实际实现，覆盖 RAG 专题 × 22、Agent 专题 × 26、综合场景 × 10。
+> 适用对象：候选人讲解本项目、面试官评估真实掌握程度
+> 内容边界：所有结论均基于仓库**实际代码**与本地运行验证，关键处标注出处文件便于核验；无法从代码获取的指标（生产 DAU、团队规模等）以「需据实补充」标注。
+> 难度标记：★ 基础 · ★★ 中等 · ★★★ 深入
+
+---
+
+## 目录
+
+- [一、项目介绍](#一项目介绍)
+  - [1.1 项目背景与业务定位](#11-项目背景与业务定位)
+  - [1.2 平台包含哪些业务模块](#12-平台包含哪些业务模块)
+  - [1.3 用一条用户旅程串起全貌](#13-用一条用户旅程串起全貌)
+  - [1.4 智能客服为什么要划分多个工作流](#14-智能客服为什么要划分多个工作流)
+  - [1.5 一分钟项目介绍：可直接练习的口述版](#15-一分钟项目介绍可直接练习的口述版)
+  - [1.6 三分钟项目介绍：展开重点与口述示例](#16-三分钟项目介绍展开重点与口述示例)
+  - [1.7 团队分工与个人职责表达](#17-团队分工与个人职责表达)
+- [二、项目架构与核心链路](#二项目架构与核心链路)
+  - [2.1 整体架构：前后端分离，后端模块化](#21-整体架构前后端分离后端模块化)
+  - [2.2 关键技术各自解决什么问题](#22-关键技术各自解决什么问题)
+  - [2.3 主 Graph 与子 Agent](#23-主-graph-与子-agent)
+  - [2.4 RAG 离线链路](#24-rag-离线链路)
+  - [2.5 RAG 在线链路](#25-rag-在线链路)
+  - [2.6 业务事实、知识依据和会话状态为什么分开存](#26-业务事实知识依据和会话状态为什么分开存)
+  - [2.7 一次流式对话的完整执行过程](#27-一次流式对话的完整执行过程)
+  - [2.8 生命周期与并发隔离](#28-生命周期与并发隔离)
+- [三、简历书写参考](#三简历书写参考)
+  - [3.1 项目经历完整示例](#31-项目经历完整示例)
+  - [3.2 投递 AI 应用开发岗位：建议保留的五条](#32-投递-ai-应用开发岗位建议保留的五条)
+  - [3.3 专业技能示例](#33-专业技能示例)
+  - [3.4 把技术点写成工作成果](#34-把技术点写成工作成果)
+  - [3.5 如何讲一项最有代表性的工作](#35-如何讲一项最有代表性的工作)
+- [四、Agent 专题面试题与参考答案](#四agent-专题面试题与参考答案)
+  - [4.1 已经有 LangChain create_agent，为什么还要 LangGraph？](#41-已经有-langchain-create_agent为什么还要-langgraph)
+  - [4.2 为什么不把所有工具交给一个大 Agent？](#42-为什么不把所有工具交给一个大-agent)
+  - [4.3 意图识别如何实现，为什么要结合上一轮状态？](#43-意图识别如何实现为什么要结合上一轮状态)
+  - [4.4 为什么每轮重新判定 intent，而不是沿用上一轮？active_intent / 上轮状态起什么作用？](#44-为什么每轮重新判定-intent而不是沿用上一轮active_intent--上轮状态起什么作用)
+  - [4.5 State、Context、config 和 app.state 有什么区别？](#45-statecontextconfig-和-appstate-有什么区别)
+  - [4.6 Reducer 的作用是什么？history / trace 为什么需要它？](#46-reducer-的作用是什么history--trace-为什么需要它)
+  - [4.7 多个节点如何共享状态？闲聊会串到别的会话吗？](#47-多个节点如何共享状态闲聊会串到别的会话吗)
+  - [4.8 工具调用到底是谁执行？模型会直接访问数据库吗？](#48-工具调用到底是谁执行模型会直接访问数据库吗)
+  - [4.9 候选筛选为什么不让模型从全部产品里自己选？](#49-候选筛选为什么不让模型从全部产品里自己选)
+  - [4.10 如何防止 Agent 伪造产品、金额或保存错误数据？](#410-如何防止-agent-伪造产品金额或保存错误数据)
+  - [4.11 多方案为什么要"先 END 等用户选"，而不是让 AI 问一句"确认用哪套"？](#411-多方案为什么要先-end-等用户选而不是让-ai-问一句确认用哪套)
+  - [4.12 "续跑"恢复后会从暂停行继续吗？写操作（落库）放在哪里？](#412-续跑恢复后会从暂停行继续吗写操作落库放在哪里)
+  - [4.13 Checkpoint 恢复与 chat_message 持久化有什么区别？](#413-checkpoint-恢复与-chat_message-持久化有什么区别)
+  - [4.14 会话运行态为什么用 SQLite/PostgreSQL 持久化，而不是进程内存？](#414-会话运行态为什么用-sqlitepostgresql-持久化而不是进程内存)
+  - [4.15 SSE 怎么对接 Agent？为什么不把完整 Graph 事件原样发给前端？](#415-sse-怎么对接-agent为什么不把完整-graph-事件原样发给前端)
+  - [4.16 文本、结构化事件和链路消息如何避免丢失或错绑？](#416-文本结构化事件和链路消息如何避免丢失或错绑)
+- [五、RAG 专题面试题与参考答案](#五rag-专题面试题与参考答案)
+  - [5.1 请画出本项目 RAG 的在线链路，并说明每一步在防什么问题](#51-请画出本项目-rag-的在线链路并说明每一步在防什么问题)
+  - [5.2 为什么同时用 Milvus 向量和 ES BM25 双路召回](#52-为什么同时用-milvus-向量和-es-bm25-双路召回)
+  - [5.3 query_rewrite 为什么能提升召回，怎么控制改写不跑偏](#53-query_rewrite-为什么能提升召回怎么控制改写不跑偏)
+  - [5.4 RRF 融合是怎么算的，为什么 k=60 且给向量路加权](#54-rrf-融合是怎么算的为什么-k60-且给向量路加权)
+  - [5.5 检索之后为什么还要 Cross-Encoder rerank，它和向量相似度有何区别](#55-检索之后为什么还要-cross-encoder-rerank它和向量相似度有何区别)
+  - [5.6 什么是父子分块，为什么它能同时提升召回精度与生成质量](#56-什么是父子分块为什么它能同时提升召回精度与生成质量)
+  - [5.7 Groundedness 事实自证是做什么的，失败时怎么降级](#57-groundedness-事实自证是做什么的失败时怎么降级)
+  - [5.8 召回阈值和 citations 展示阈值为什么不设成同一个值](#58-召回阈值和-citations-展示阈值为什么不设成同一个值)
+  - [5.9 Semantic Cache 是怎么命中的，为什么叫语义缓存却不是真语义匹配](#59-semantic-cache-是怎么命中的为什么叫语义缓存却不是真语义匹配)
+  - [5.10 文档更新后怎么保证不会检索到已删除或过期的内容](#510-文档更新后怎么保证不会检索到已删除或过期的内容)
+  - [5.11 目录级 RBAC 权限是怎么在检索层落地的，会不会越权召回](#511-目录级-rbac-权限是怎么在检索层落地的会不会越权召回)
+  - [5.12 怎么评估 RAG 好不好，离线评测与在线巡检分别看什么](#512-怎么评估-rag-好不好离线评测与在线巡检分别看什么)
+  - [5.13 RAG 链路上有哪些静默降级点，设计哲学是什么](#513-rag-链路上有哪些静默降级点设计哲学是什么)
+  - [5.14 Embedding 与 Rerank 为什么用 provider=auto，为什么锁定 1024 维](#514-embedding-与-rerank-为什么用-providerauto为什么锁定-1024-维)
+- [六、综合场景题：把 RAG、Agent 与充电桩业务串起来](#六综合场景题把-ragagent-与充电桩业务串起来)
+  - [6.1 用户说"预算两万，给我推荐"，Agent 应该如何处理？](#61-用户说预算两万给我推荐agent-应该如何处理)
+  - [6.2 用户说"这款和刚才那款，功率有什么区别？"](#62-用户说这款和刚才那款功率有什么区别)
+  - [6.3 用户从方案咨询突然问"我的订单/安装进度到哪了"](#63-用户从方案咨询突然问我的订单安装进度到哪了)
+  - [6.4 模型说"方案已经保存"，但页面没有方案，如何定位？](#64-模型说方案已经保存但页面没有方案如何定位)
+  - [6.5 命中了某产品章节，却把"不适用"答成了"适用"，怎么分析？](#65-命中了某产品章节却把不适用答成了适用怎么分析)
+  - [6.6 服务重启后还能聊天，为什么这不等于所有任务都自动恢复？](#66-服务重启后还能聊天为什么这不等于所有任务都自动恢复)
+  - [6.7 如何评价一次端到端对话是不是成功？](#67-如何评价一次端到端对话是不是成功)
+  - [6.8 如果让你介绍最难的两个问题，你怎么回答？](#68-如果让你介绍最难的两个问题你怎么回答)
+- [附录：延伸追问题库](#附录延伸追问题库)
 
 ---
 
@@ -8,91 +80,102 @@
 
 ### 1.1 项目背景与业务定位
 
-**奥能充电桩智能助手**是充电桩厂商的**销售 + 运维一体化 AI Agent 平台**。面向 B 端客户（小区物业、商业综合体、工业园区的采购/运维人员），核心解决三个业务痛点：
+**奥能充电桩智能客服平台**是一个充电桩 **销售 + 运维一体化** 的智能客服系统。
 
-- **报价慢**：客户说"10000kVA 变压器装多少台 120kW 桩要多少钱"，传统销售要半小时算容量评估、查 SKU、填报价单，Agent **秒级返回 5 套方案 + 报价单 + PDF 导出**
-- **运维重**：售后每天接几十通"我的桩离线了""充电卡刷不上"的电话，Agent 通过 IoT 接口查状态 + RAG 知识库回答故障排查手册，**80% 常见问题自助解决**
-- **知识散**：产品画册 PDF、安装手册、变压器选型规范分散在 7 份文档里，销售打电话时要翻 3 本手册拼答案，**RAG 双路检索准确率 98%**
+业务痛点：充电桩的容量评估与报价长期依赖**销售工程师的个人经验**——"这个小区 1500kVA 变压器、20 个车位，能装多少桩、怎么配比、报多少钱"需要工程师手算变压器容量、查同时系数、对产品表、算金额，过程慢、易错、因人而异，且新人难上手。
 
-### 1.2 核心业务模块
+项目目标：用自然语言对话把这条链路标准化为**可复现、零幻觉**的流水线——用户说人话，系统自动完成 **容量评估 → 产品选型 → 报价生成** 三段式计算，并输出带计算过程的结构化结果（容量报告卡片、报价单卡片、PDF）；同时叠加 **RAG 知识问答旁路**，回答停车收费、安装规范、售后政策等知识库问题。
 
-| 模块 | 业务 | 后端 API |
-|------|------|---------|
-| **智能对话** | LangGraph 多 Agent 编排，意图识别 → 路由 → 执行 → SSE 流式输出 | `POST /chat/stream`（SSE）|
-| **安装评估** | 确定性容量引擎 `P_limit = S×0.75×0.95 - Pother` → N_max → 推荐方案 | `intent=install` |
-| **方案规划** | 5 套梯度化方案（A-F）+ 混合功率平衡 + 推荐打分 | `intent=variant_plans` |
-| **报价生成** | SKU 三级匹配 + 整数分金额 + PDF 导出 + /quote/agent-save 持久化 | `intent=quote` |
-| **知识库问答** | Milvus 向量 + ES BM25 双路检索 + Cross-Encoder rerank + Groundedness 自证 | `intent=knowledge_qa` |
-| **产品管理** | SKU CRUD + 类别（直流桩/交流桩/功率柜/电表柜/施工包）| `/api/v1/product/*` |
-| **报价单管理** | 列表 / 详情 / PDF 导出 / 状态流转（preview → confirmed → sent）| `/api/v1/quote/*` |
-| **知识库管理** | 上传 PDF/DOCX/XLSX → 三库并行灌库 → 分块预览 | `/api/v1/knowledge/*` |
-| **RAG 可观测** | pipeline 各阶段耗时 + score 分布 + bad case 归集 | `/rag-observability/*` |
-| **运维工单** | 工单 CRUD + 分配 + 状态变更 + 评论附件 | `/ticket/*` |
+> 出处：[README.md](file:///c:/Users/Administrator.DESKTOP-VH55UL7/Desktop/aoneng/aoneng-charging-pile/README.md)、[PROJECT_REVIEW.md](file:///c:/Users/Administrator.DESKTOP-VH55UL7/Desktop/aoneng/aoneng-charging-pile/PROJECT_REVIEW.md)
 
-### 1.3 一条用户旅程串起全貌
+### 1.2 平台包含哪些业务模块
 
-```
-客户："我们商场 10000kVA 变压器，固定负荷 5000kW，50 车位，装多少台 120kW + 7kW 报个价"
-  │
-  ├─ resolve_intent → LLM 识别 intent="install_then_quote"（canonical）
-  │   → compute_intent_plan = [{agent:install}, {agent:quote}]
-  │
-  ├─ InstallAgent（容量评估）
-  │   ├─ variant_plans_shortcut 不触发（不是 variant_plans intent）
-  │   ├─ route_slots → slots 完整（kVA=10000, Pother=5000, parking=50, power=[120,7]）
-  │   └─ tool_call → install_evaluate（确定性引擎）
-  │       P_limit = 10000×0.75×0.95 - 5000 = 2125 kW
-  │       N_max_120kW = floor(2125/(120×0.7)) = 25 台
-  │       N_max_7kW = floor(min(2125/(7×0.7), 50-25)) = 25 台
-  │       → capacity_detail 输出完整计算过程
-  │
-  ├─ _install_after 条件边检测 intent_plan 剩余 quote → 串 QuoteAgent
-  │
-  └─ QuoteAgent（报价）
-      ├─ _inject_variant_plans 不存在（Round 1 场景，state.variant_plans 空）
-      ├─ route_slots → skus=[120×25, 7×25] complete=True
-      └─ tool_call → generate_quote（确定性引擎）
-          SKU 匹配 ANDC1-120HP2 × ¥19,000 × 25 = ¥475,000
-          SKU 匹配 AN-ACE1-H7K-W × ¥2,800 × 25 = ¥70,000
-          安装费 × 25 = ¥37,500 → 合计 ¥582,500 → PDF 生成 → artifact 返回
-```
+后端 `api/v1/` 下 12 个 APIRouter，前端 14 个视图，覆盖：
 
-### 1.4 为什么用 canonical intent + 多 Agent 协作而不是单 Agent ReAct
+| 模块 | 说明 |
+|------|------|
+| **智能对话（Chat）** | SSE 流式对话入口，承载三段式流水线 + RAG 旁路 |
+| **报价管理** | 报价单列表 / 详情 / 审计日志 / PDF 导出 |
+| **产品库** | SKU 维护（型号、功率、单价、执行标准国标/欧标/美标）—— 报价匹配的数据源 |
+| **知识库** | 文档上传 / 分类 / 目录级权限 / 异步灌库（Celery） |
+| **RAG 评测与观测** | 离线评测集对比（开/关 query_rewrite 等配置）、在线阶段延迟健康巡检 |
+| **Prompt 管理** | 意图分类、槽位提取等 Prompt 可 DB 配置，热更新 |
+| **工单** | 售后工单（附件当前为开发期本地存储，待接 MinIO） |
+| **系统管理 / 仪表盘 / RBAC** | 用户、角色、权限点（三级 RBAC + 目录级知识库权限）、运营数据可视化 |
+| **认证** | JWT(HS256) 登录鉴权 |
 
-- **确定性优先**：充电功率容量是数学问题，`install_rules.py` 纯 Python 引擎 <50ms、零幻觉。ReAct LLM 推理数学题反而慢（2-5s）且可能算错
-- **5 种 canonical intent 路由清晰**：`quote / install / variant_plans / install_then_quote / knowledge_qa` 对应 3 个 Agent，路由表 `_AGENT_ROUTING` 只有 5 行，新增业务意图只改 `_NORMALIZE_MAP` 加一行
-- **LangGraph checkpoint 持久化**：AsyncSqliteSaver WAL 模式，多轮对话断电恢复不丢状态
-- **per-agent 30s 超时 + CircuitBreaker**：LLM 主源连续 5 次失败熔断 60s，秒级切备源，不会卡死 SSE
+> 出处：`backend/app/api/v1/`、`frontend/src/views/`、[README.md §3.4](file:///c:/Users/Administrator.DESKTOP-VH55UL7/Desktop/aoneng/aoneng-charging-pile/README.md)
 
-### 1.5 一分钟项目介绍（面试开场版）
+### 1.3 用一条用户旅程串起全貌
 
-> "我做的是**充电桩销售 + 运维一体化 AI Agent 平台**。技术栈是 FastAPI + LangGraph + Milvus + Elasticsearch，用 LangGraph StateGraph 编排 3 个子 Agent。核心设计是 **5 种 canonical intent 归一化 + 确定性引擎优先**——装多少台桩是数学问题，用纯 Python 引擎 50ms 算出 5 套方案 + 推荐打分，比 LLM 快 100 倍还零幻觉。RAG 端做了 **Milvus + ES 双路 hybrid_retrieval + Cross-Encoder rerank + Semantic Cache 热 query 缓存**，Recall@3 从 0.85 提到 0.98。可靠性方面做了 **CircuitBreaker LLM 熔断 + AsyncSqliteSaver WAL checkpoint + Context Window Compaction 长对话压缩**。目前主要服务充电桩厂商的销售和售后团队，报价生成从 30 分钟缩到秒级。"
+**场景：小区运营商要建充电站，先看方案再报价。**
 
-### 1.6 三分钟项目介绍（展开重点 + 口述示例）
+1. 用户输入："小区 20 个车位，变压器 1500kVA，帮我规划方案再报价。"
+2. `planner_agent` 意图识别 → `install_then_quote`，预提取槽位 `{kVA:1500, spots:20}`，SSE 推 `intent` 事件。
+3. 条件边路由到 `install_agent` → 槽位校验通过 → `variant_planner` 生成覆盖不同容量利用率段的多套方案（激进/均衡/保守），产出 `capacity_report` artifact（`mode=variant_planner`）。
+4. 因为是多方案模式，图在此 **END**（不自动报价），前端把方案卡片渲染给用户选。
+5. 用户（Round 2）："按方案 A 给我报价。" 同一 `session_id` → LangGraph 从 **checkpoint** 恢复上一轮的 `capacity_report`。
+6. `planner_agent` 识别到用户选择了具体方案（确定性规则命中）→ 路由 `quote_agent` → `sku_matcher` 按功率/标准匹配 DB SKU → `quote_engine` 用**整数分**算金额 → `quote_pdf` 生成 PDF → 产出 `quote_card` artifact。
+7. 前端渲染报价单卡片，后端把报价单与聊天消息**持久化**到 MySQL，SSE 推 `done`。
 
-> "项目定位是充电桩厂商的**销售 + 运维一体化 AI Agent 平台**。B 端客户说"商场 10000kVA 变压器装多少台 120kW 桩要多少钱"，传统销售要半小时算容量评估、查 SKU、填报价单，Agent 秒级返回 5 套方案 + 报价单 + PDF。
+**旁路旅程：** 用户问"小区停车费怎么收？" → `planner_agent` 判 `knowledge_qa` → `knowledge_agent` 独立走 RAG 全链路 → 返回带引用来源的回答，不碰流水线字段。
+
+> 出处：`backend/app/agent/graph.py`、`backend/app/api/v1/chat.py`、[README.md §五](file:///c:/Users/Administrator.DESKTOP-VH55UL7/Desktop/aoneng/aoneng-charging-pile/README.md)
+
+### 1.4 智能客服为什么要划分多个工作流
+
+核心原因是**不同意图的执行路径、状态依赖和失败模式完全不同**，硬塞进一个工作流会互相污染：
+
+1. **路径不同**：`knowledge_qa` 只需检索生成，不需要容量/报价；`quote` 已知 SKU 可跳过评估；`install_then_quote` 要走完整三段。用 LangGraph 的 `add_conditional_edges` 把分支显式化，比一个大函数里 if/else 清晰且可观测。
+2. **状态隔离**：RAG 旁路不消费 `capacity_report`/`slots` 等流水线字段，避免检索噪声污染报价；流水线也不碰 RAG 的 `citations`。
+3. **失败隔离**：每个 Agent 节点独立包 `asyncio.wait_for` 超时，单节点（如 RAG 的 rerank 超时）不会拖垮报价；反之 RAG 检索挂了也不影响报价主链路。
+4. **确定性与 LLM 分工**：容量/金额由确定性引擎算（<50ms、可单测、零幻觉），LLM 只做意图识别、槽位提取、自然语言润色。拆成独立 Agent 后，每段的"该用引擎还是 LLM"边界清晰。
+5. **可穷举测试**：4 种 canonical intent 到路径的映射是确定有限的，DAG 让每条路径都能写集成测试回归。
+
+> 出处：`backend/app/agent/graph.py`、[PROJECT_REVIEW.md §2.2](file:///c:/Users/Administrator.DESKTOP-VH55UL7/Desktop/aoneng/aoneng-charging-pile/PROJECT_REVIEW.md)
+
+### 1.5 一分钟项目介绍：可直接练习的口述版
+
+> "我做的是一个**充电桩销售+运维一体化的智能客服平台**。用户用自然语言描述需求，比如'小区 20 车位、1500kVA 变压器，帮我规划方案再报价'，系统会自动完成**容量评估、产品选型、报价生成**三段式流水线，输出带计算过程的结构化报告和报价单 PDF；同时支持知识库 RAG 问答。
 >
-> **技术架构**：FastAPI + LangGraph StateGraph，3 个子 Agent（Quote / Install / Knowledge），LangGraph conditional edges 做多 Agent 串行协作。RAG 侧 Milvus 向量 + ES BM25 6 路 hybrid_retrieval + query_rewrite 3 变体 + Cross-Encoder rerank。
+> 技术上后端用 **FastAPI + LangGraph 多 Agent DAG**，关键数值（变压器容量、桩数、金额）全部由**确定性引擎**计算，LLM 只负责意图识别和语言润色，做到零幻觉；RAG 用 **Milvus + Elasticsearch 混合召回 + Rerank + 事实自证**。前端 Vue3 + Element Plus，SSE 流式输出。
 >
-> **核心设计决策**有两个：
-> 第一是 **canonical intent 16→5 归一化**。LLM / 规则可能输出 16 种细粒度 intent，`normalize_intent()` 一行 dict lookup 压成 5 种 canonical（quote / install / variant_plans / install_then_quote / knowledge_qa），路由表只有 5 行。之前 16 种 intent 时路由表 16 行 + 双向保护 3 层嵌套 + history 锁 9 种仲裁表，改一个 intent 要改 5 个文件，现在加一行 dict 就行。
-> 第二是 **确定性引擎优先**。容量评估 N_max = floor(P_limit / (P × Kx)) 是纯数学，variant_planner 引擎 <50ms、零幻觉。如果让 LLM 算，prompt 要引导它做数学，还要处理它可能算错的幻觉。`generate.fast_path` 三个场景（install_eval / variant_plans / quote）都跳过 LLM，直接调 Python 引擎。
->
-> **可靠性**：AsyncSqliteSaver WAL checkpoint（服务重启不丢会话）+ CircuitBreaker（LLM 主源连续 5 次失败熔断 60s，冷却期内秒级切备源）+ per-agent 30s 超时（LLM timeout 用户体感不会卡住）+ Context Window Compaction（≥8 轮对话自动压缩旧段成 200 字摘要，token 成本 -40%）。
->
-> **成果**：RAG Recall@3 从 0.85 提到 0.98，意图路由决策点从 3 处集中到 1 处，报价生成从 30 分钟缩到秒级。"
+> 我主要负责后端的 Agent 编排、确定性引擎、RAG 链路和可靠性保障（主备熔断、checkpoint 多轮续跑、每节点超时隔离），并把测试从依赖真实 LLM 改成可 mock 的确定性回归。"
+
+### 1.6 三分钟项目介绍：展开重点与口述示例
+
+**第一段：业务与价值（约 40 秒）**
+讲清"为什么做"——充电桩报价/评估依赖销售工程师经验，慢且易错。平台把经验固化为公式引擎 + 知识库，让非专业客服也能给出专业、一致、可追溯的评估与报价。强调"零幻觉"是核心卖点：容量和金额一旦算错会导致工程事故或报价纠纷，所以关键计算绝不交给 LLM。
+
+**第二段：架构与技术决策（约 80 秒）**
+- 编排选型：**多 Agent DAG，不是 Supervisor**。4 种意图到路径映射确定有限，用静态条件边路由换来零幻觉调度、可逐节点超时隔离、可穷举测试。
+- 三段式流水线：`install_agent`（容量评估）→ `quote_agent`（选型+报价），中间 `variant_planner` 出多方案时 END 等用户选，下一轮靠 checkpoint 恢复续跑。
+- 确定性引擎与 LLM 严格分工：容量公式 `P_limit = S×0.75×0.95 − Pother`、同时系数 Kx 查表、金额整数分计算，都在 `services/` 下；LLM 只做意图/槽位/润色。
+- RAG：query 改写 → Milvus 向量 + ES BM25 混合召回 → RRF 融合 → 阿里云 Rerank → Groundedness 事实自证 → 生成，带引用溯源；离线父子分块，三库写入。
+
+**第三段：你的贡献与难点（约 60 秒）**
+挑 1–2 个有代表性的工作讲（见 [3.5](#35-如何讲一项最有代表性的工作)），比如：
+- 设计了 LLM 主备熔断 + 每节点超时，把主源故障时的延迟从 ~60s 降到备源单次；
+- 把 Agent 端到端测试从"依赖真实 LLM 的精确字符串断言"改造成 monkeypatch 固定行为，消除非确定性，让 CI 可回归；
+- 修复了多轮对话上下文丢失（history 未注入图状态）和高置信知识问句被规则误劫持到报价两个真实 bug。
+
+> 注意：涉及的团队规模、上线时间、DAU 等**无法从代码获取**，需据实补充，不要编造。
 
 ### 1.7 团队分工与个人职责表达
 
-| 模块 | 团队分工 | 个人职责 |
+团队规模与真实分工请据实补充。下面给出一种**典型的、与代码模块对应的职责切分**，候选人可按实际情况调整：
+
+| 模块 | 典型职责 | 对应代码 |
 |------|---------|---------|
-| LangGraph Agent 编排 | 架构设计 + 核心节点 | **主导**：StateGraph 拓扑 / resolve_intent / route_to_agent / compute_intent_plan 统一函数 |
-| canonical intent 归一化 | 全程主导 | **独立**：normalize_intent 16→5 映射表 / _NORMALIZE_MAP / 所有子节点 dead code 清理 |
-| variant_planner + install_rules | 2 人协作（产品定义公式 + 我实现引擎） | **核心**：P_limit 公式推导 / 5 套方案生成 / capacity_detail 格式化函数 |
-| RAG 管线 | 2 人协作（检索 + rerank）| **核心**：hybrid_retrieval 6 路并行 / query_rewrite 3 变体 / Semantic Cache / Groundedness 自证 |
-| 可靠性保障 | 全程主导 | **独立**：CircuitBreaker / AsyncSqliteSaver WAL / 30s timeout / Context Window Compaction / RateLimit 周期性重连 |
-| 前后端对接 | 2 人协作（前端 SSE + 后端 bridge） | **后端主导**：6 种 SSE event 定义 / artifact 格式 / /quote/agent-save /quote/generate 双入口 |
-| 部署与评测 | DevOps 全栈 | **参与**：compose.yaml / Milvus + ES 健康检查 / RAG 50 条评测集 + 指标体系 |
+| Agent 编排 | graph 拓扑、state 设计、SSE 桥接、checkpoint 多轮续跑 | `agent/graph.py`、`agent/state.py` |
+| 确定性引擎 | 容量公式、同时系数、多方案规划、报价金额与 PDF | `services/install_rules.py`、`variant_planner.py`、`quote_engine.py` |
+| RAG | 离线灌库、混合检索、Rerank、Groundedness、评测 | `rag/`、`agent/nodes/`、`eval/` |
+| LLM 接入与可靠性 | provider 工厂、主备熔断、Embedding/Rerank provider 抽象 | `llm/` |
+| 后端 API 与横切 | chat SSE 接口、鉴权 RBAC、限流、配置安全断言 | `api/v1/`、`core/` |
+| 前端 | SSE 消费、卡片渲染、权限路由、Markdown 安全渲染 | `frontend/src/` |
+| 测试与质量 | 确定性引擎单测、Agent 集成测试（mock LLM）、回归收口 | `tests/` |
+
+**表达建议**：不要说"我负责整个后端"，而要说"我主导了 Agent 编排层和确定性引擎，RAG 的在线链路是我和 XX 协作、我负责检索融合这一段"——具体到模块，面试官才好追问，也更可信。
 
 ---
 
@@ -101,154 +184,163 @@
 ### 2.1 整体架构：前后端分离，后端模块化
 
 ```
-前端（Vue 3 + Vite + Element Plus）
-  └─ HTTP REST + SSE 流式 → 后端 FastAPI（ASGI Uvicorn）
-      ├─ Auth（JWT 三级 RBAC）+ RateLimit（Redis INCR + 周期性重连）
-      ├─ LangGraph StateGraph（3 子 Agent，5 节点，conditional edge 协作）
-      │   ├─ resolve_intent（LLM 首选 + normalize_intent 16→5 + rule intent 兜底 + Round 2 强制覆盖）
-      │   ├─ route_to_agent（纯只读条件边，compute_intent_plan 统一查表）
-      │   ├─ agent_quote / agent_install / agent_knowledge
-      │   └─ AsyncSqliteSaver WAL checkpoint（main.py lifespan 初始化）
-      ├─ 确定性引擎（variant_planner + install_rules + quote_engine，generate.fast_path 跳过 LLM）
-      ├─ RAG Pipeline（Milvus + ES hybrid_retrieval → RRF → Cross-Encoder → Groundedness → Semantic Cache）
-      └─ MySQL 8.0 + Redis 7.2 + Milvus 2.5 + Elasticsearch 8.12 + RabbitMQ
+┌─────────────────────────────────────────────────────────────────┐
+│                     前端 SPA (Vue 3, :8090)                       │
+│  Chat 流式对话 │ 报价管理 │ 产品库 │ 知识库 │ 工单 │ 系统管理 │ RAG 评测 │
+└──────────────────────┬──────────────────────────────────────────┘
+                       │ HTTP REST + SSE 流式（text/event-stream）
+┌──────────────────────▼──────────────────────────────────────────┐
+│              API Gateway (FastAPI 中间件层)                        │
+│  Auth(JWT + 三级 RBAC) │ RateLimit │ CORS │ ExceptionHandler       │
+│  LangSmith trace │ SSE Bridge                                      │
+└──────────────────────┬──────────────────────────────────────────┘
+                       │
+┌──────────────────────▼──────────────────────────────────────────┐
+│       LangGraph StateGraph（五 Agent 流水线 + RAG 旁路）           │
+│  planner_agent ──┬── install_agent ──┬── quote_agent ── END       │
+│                  │                    ├── clarify_agent ── END    │
+│                  │                    └── END（纯评估/多方案）      │
+│                  ├── quote_agent ── END（快速路径，跳过评估）       │
+│                  └── knowledge_agent ── END（RAG 独立旁路）        │
+│  ✔ checkpoint 持久化（SQLite WAL）│ ✔ 每节点 asyncio.wait_for 超时  │
+└──────────────────────┬──────────────────────────────────────────┘
+                       │
+┌──────────────────────▼──────────────────────────────────────────┐
+│       基础设施（RAG 双路检索 + DB + 缓存 + 任务队列）              │
+│  Milvus │ Elasticsearch │ MySQL │ Redis │ MinIO │ etcd │ RabbitMQ │
+└─────────────────────────────────────────────────────────────────┘
 ```
+
+后端分层（`backend/app/`）：`agent/`（编排）→ `services/`（确定性引擎）/ `rag/`（检索）/ `llm/`（模型适配）→ `api/v1/`（接口）→ `core/`（横切：config/database/security/rate_limit/sse/rbac）。
+
+> 出处：[README.md §三](file:///c:/Users/Administrator.DESKTOP-VH55UL7/Desktop/aoneng/aoneng-charging-pile/README.md)
 
 ### 2.2 关键技术各自解决什么问题
 
-| 技术 | 解决的问题 | 为什么选它而不是替代方案 |
-|------|-----------|------------------------|
-| **LangGraph StateGraph** | 多 Agent 串行协作 + 条件分支 + checkpoint 持久化 | 显式拓扑 vs LangChain create_agent 黑盒 loop；AsyncSqliteSaver WAL 服务重启不丢状态 |
-| **normalize_intent 16→5** | 意图路由决策点分散 + 双向保护 3 层嵌套 + 新增意图改 5 处 | dict lookup vs if 分支链；新增一行 vs 改 prompt + 路由表 + 保护逻辑 |
-| **Milvus + ES hybrid_retrieval** | 单路向量 Recall@3 只有 0.85 | 双路互补：向量找语义相似，BM25 找关键词精确匹配，RRF 融合到 0.98 |
-| **Cross-Encoder rerank** | 向量相似度不关心词序和否定关系 | 细粒度语义匹配，三层阈值（Pipeline 拒答门控 / Agent floor / Generate citation 展示）|
-| **Semantic Cache** | RAG pipeline 每次 0.4-2s 延迟，重复 query 白跑 | Redis 热 query 缓存，命中率 15-25%，命中时 0ms 返回 |
-| **CircuitBreaker** | LLM 主源 timeout 时用户要等 30s 才 fallback | 连续 5 次失败熔断 60s，冷却期内秒级切备源 |
-| **AsyncSqliteSaver WAL** | 服务重启丢会话状态 + 多实例 checkpoint 锁冲突 | WAL 模式读不阻塞写、写不阻塞读，synchronous=NORMAL 比 FULL 快一个量级 |
-| **Context Window Compaction** | 长对话（≥8 轮）history token 膨胀到 ~5000 | LLM 摘要压到 ~200 字 + 5s 超时静默降级，token 成本 -40% |
+| 技术 | 解决的问题 | 为什么是它 |
+|------|-----------|-----------|
+| **LangGraph** | 多分支对话编排 + 状态共享 + 多轮续跑 | 显式状态图（DAG）+ 静态条件边路由 + checkpointer 持久化；比 prompt chain 可观测、可隔离 |
+| **FastAPI + Uvicorn** | async HTTP 服务与 SSE 长连接 | async-first、自动 OpenAPI、Pydantic 校验；Uvicorn 支持 asyncio worker 与长连接 |
+| **确定性引擎（纯 Python）** | 容量/报价关键数值零幻觉 | 公式+查表驱动，<50ms、可单测、可追溯；LLM 无法保证数值正确 |
+| **Milvus + Elasticsearch** | RAG 混合召回 | 向量（语义）+ BM25（关键词/型号/SKU）互补，RRF 融合去重 |
+| **阿里云 Embedding/Rerank** | 向量化与精排 | `provider=auto` 有 Key 走 API（毫秒级、固定 1024 维），无 Key 回退本地模型 |
+| **Redis** | 限流 + Semantic Cache | 热 query 缓存与滑动窗口限流；不可用时静默降级不阻断主链路 |
+| **Celery + RabbitMQ** | 知识库异步灌库 | 文档解析+分块+embedding+写三库耗时，异步化让上传接口秒返、可重试 |
+| **LangSmith** | 全链路 trace 观测 | 零侵入（环境变量自动生效 + 可选导入装饰器），缺失时自动降级 |
+| **Vue3 + Pinia + Element Plus** | 前端交互与状态 | 会话流式状态复杂，Pinia 模块化管理；Element Plus 覆盖企业后台组件 |
+
+> 出处：[README.md §一](file:///c:/Users/Administrator.DESKTOP-VH55UL7/Desktop/aoneng/aoneng-charging-pile/README.md)
 
 ### 2.3 主 Graph 与子 Agent
 
-**主 Graph 拓扑**（`build_compiled_graph`，graph.py）：
-```
-START ──→ resolve_intent_node ──┬── agent_quote_node ──(_quote_after)──┬── agent_install ── END
-                                │                                       └── END
-                                ├── agent_install_node ──(_install_after)──┬── agent_quote ── END
-                                │                                           └── END
-                                └── agent_knowledge_node ── END
-```
-
-**3 个子 Agent 的 canonical intent 分工**：
-
-| Agent | canonical intent | intent_plan | 核心方法 |
-|-------|------------------|-------------|---------|
-| **QuoteAgent** | `quote` / `install_then_quote`（后半段）| `[{quote}]` | `_inject_variant_plans`（Round 2 协作注入）+ `generate_quote`（SKU 匹配 + 整数分金额 + PDF）|
-| **InstallAgent** | `install` / `variant_plans` / `install_then_quote`（前半段）| `[{install}]` | `variant_plans_shortcut`（Round 1 直达 variant_planner）+ 车位硬性校验（缺车位 `_install_clarifying=True`）|
-| **KnowledgeAgent** | `knowledge_qa` | `[{knowledge}]` | RAG retrieve → rerank → groundedness → generate |
-
-### 2.4 RAG
-
-#### 2.4.1 RAG 离线链路（知识库灌库）
+主图是一张 **5 节点 + 2 条件边 + 3 固定边** 的静态 DAG：
 
 ```
-上传 PDF/DOCX/XLSX → mineru_parser 文档解析（表格感知）
-  → chunking 父子分块（父 1200 token / 子 250 token / 重叠 50 token）
-  → embedding（百炼 qwen3.7-text-embedding-flash，18ms/条）
-  → 三库并行写入：
-      Milvus aoneng_chunks（子块向量化，id={doc_id}-{uuid}-p{parent_idx}-c{child_idx}）
-      ES bulk_index_parent_chunks（BM25 关键词索引，ik_smart 中文分词）
-      MySQL kb_chunk（元数据：doc_name / section / page）
+START → planner_agent ──┬── knowledge_agent ── END    (knowledge_qa，RAG 旁路)
+                        ├── install_agent ──┬── quote_agent ── END   (install_then_quote)
+                        │                    ├── clarify_agent ── END (缺槽位追问)
+                        │                    └── END                 (install 纯评估 / 多方案)
+                        └── quote_agent ── END          (quote 快速路径)
 ```
 
-Celery 异步任务队列（RabbitMQ broker），灌库完成后通过 SSE 推送进度。
+- **planner_agent**：意图识别（LLM 首选 + 规则兜底）+ 槽位预提取，**只识别不调度**。
+- **_planner_next**（纯只读条件边）：按 canonical intent 查表路由。
+- **install_agent**：槽位校验 → 容量评估（单设备 `install_rules` / 多方案 `variant_planner`）→ `capacity_report`。
+- **_install_next**（纯只读条件边）：`error`/`missing_slots`/`capacity_ok==False`/`variant_planner` 模式/`intent==install` → END 或 clarify 或 quote。
+- **quote_agent**：`sku_matcher` 匹配 → `quote_engine` 算金额 → `quote_pdf` 导出 → `quote_card`。
+- **clarify_agent**：缺槽位时生成追问文案。
+- **knowledge_agent**：RAG 旁路，内部顺序调用 retrieve → rerank → groundedness → generate 四个节点函数，不消费流水线字段。
 
-#### 2.4.2 RAG 在线链路
+> 架构定性：**多 Agent DAG 协作，而非 Supervisor 调度**——下一跳由写死在纯函数里的状态查表决定，不存在 LLM 动态选专家。
+> 出处：`backend/app/agent/graph.py`、`backend/app/agent/state.py`
+
+### 2.4 RAG 离线链路
+
+文档上传 → 异步灌库（Celery + RabbitMQ），与在线检索完全解耦：
+
+```
+上传接口（落盘原始文件 + 发任务到 RabbitMQ，立即返回 job_id）
+  → Celery worker 消费（tasks/knowledge.py）
+    → 文档解析（MinerU / pypdf）
+    → 父子分块（rag/chunking.py）：子块 250 token(overlap 50) 向量化；父块 1200 token 存原文
+    → embedding（阿里云 / 本地回退）
+    → 三库写入：Milvus（子块向量）+ Elasticsearch（BM25 文本）+ MySQL（父块原文 + 文档元信息）
+  → 前端轮询 job 状态
+```
+
+设计要点：
+- **父子分块**：子块粒度细保证向量匹配精度，检索命中子块后回溯 `parent_id` 取完整父块喂 LLM，兼顾召回精度与上下文完整性。
+- **三库非事务，靠幂等 + 补偿保证最终一致**：以 `doc_id` 做幂等键，子任务可重跑；有 `MAX_ATTEMPTS` 重试和 `STALE_MINUTES` 超时回收。
+- **目录级 RBAC**：检索时传 `allowed_doc_ids` 白名单，无权限文档即使在库里也不召回。
+
+> 出处：`backend/app/tasks/knowledge.py`、`backend/app/rag/chunking.py`、`backend/app/rag/ingest.py`
+
+### 2.5 RAG 在线链路
+
+`knowledge_agent` 独立旁路，全链路：
 
 ```
 query
-  → Semantic Cache 命中检查（Redis，TTL 3600s，settings.SEMANTIC_CACHE_ENABLED 可关）
-  → query_rewrite（DeepSeek 主，3 变体，settings.QUERY_REWRITE_ENABLED 可关）
-  → [Milvus top-20 × 3, ES BM25 top-20 × 3] 并行（asyncio.gather）
-  → RRF 融合（k=60，Milvus×2.0 / BM25×1.0 加权）
-  → Cross-Encoder rerank（百炼 qwen3.7-text-rerank）→ top_k=5
-  → 三层阈值过滤
-      层 1：Pipeline 拒答门控（top1 score < 0.3 → 空列表）
-      层 2：Agent rerank_node 动态 floor（per-intent：quote 0.35 / install_eval 0.25 / knowledge_qa 0.18）
-      层 3：Generate citation 展示阈值（top1 × 0.75 + 绝对 0.70）
-  → Groundedness 自证（LLM 打分版 + term_coverage 降级版，<0.5 → "暂无相关信息"）
-  → Semantic Cache 写入（top-5 chunks）
-  → LLM generate → answer + citations
+  → Semantic Cache 命中检查（Redis，TTL 3600s，可配置关闭）
+  → query_rewrite 生成 ≤3 个改写变体
+  → 变体与原 query 做余弦相似度过滤（≥0.55 才保留，去冗余）
+  → 混合召回：每个变体并行跑 Milvus 向量(top-20) + ES BM25(top-20)
+  → RRF 融合去重（k=60，Milvus 权重 2.0 / BM25 1.0）→ pre_rerank top-20
+  → Cross-Encoder Rerank（阿里云 qwen3.7-text-rerank）→ top-5 + 阈值过滤
+  → Groundedness 事实自证（LLM 校验回答与上下文一致性，失败降级 Embedding 相似度）
+  → LLM generate（带 citations）
+  → 写回 Semantic Cache
 ```
 
-#### 2.4.3 业务事实、知识依据和会话状态为什么分开存
+质量分层：**召回宽松**（`RAG_RELEVANCE_THRESHOLD` 较低，让 LLM 看全候选）、**展示严格**（`CITATION_MIN_SCORE` + margin 门控控制引用来源数量与可信度）。
 
-| 类型 | 存储位置 | 内容 | 为什么分开 |
-|------|---------|------|-----------|
-| **业务事实** | AgentState.fields（intent / slots / selected_plan_label / variant_plans）| 用户问的参数、选的方案、算出来的 N_max | 结构化、需要条件判断（Round 2 检测 variant_plans + selected_plan_label）|
-| **知识依据** | Milvus + ES（双路检索）| 画册、手册、规范等非结构化文档全文 | 非结构化、需要相似度召回 |
-| **会话状态** | LangGraph checkpoint（AsyncSqliteSaver）+ history reducer | 多轮对话 history + trace | 需要持久化、需要自动累加 reducer |
+> 出处：`backend/app/rag/pipeline.py`、`backend/app/rag/fusion.py`、`backend/app/agent/nodes/`、[README.md §4.3](file:///c:/Users/Administrator.DESKTOP-VH55UL7/Desktop/aoneng/aoneng-charging-pile/README.md)
 
-分开的好处：业务事实在 state 里走 Python if 判断（确定性），知识依据在 Milvus/ES 里走向量相似度（概率性），会话状态在 checkpoint 里持久化（可靠性）。如果知识依据也放 state → token 爆炸；如果业务事实也放 Milvus → LLM 判断不稳定。
+### 2.6 业务事实、知识依据和会话状态为什么分开存
 
-### 2.5 一次流式对话的完整执行过程
+项目里有四类数据，分别落在不同存储，原因是它们的**读写模式、一致性要求和扩展路径完全不同**：
 
-**用户说**："商场 10000kVA 变压器固定负荷 5000kW，50 车位，装多少台 120kW+7kW 报个价"
+| 数据类型 | 存储 | 典型表/集合 | 为什么单独存 |
+|---------|------|------------|-------------|
+| **业务事实** | MySQL（强一致） | `product` / `quote` / `install_item` / `sys_user` / `chat_session` / `chat_message` / `rag_eval_sample` | 产品价格、报价金额是强一致、可审计、需 SQL 聚合查询的核心数据；不能接受最终一致 |
+| **知识依据** | Milvus + ES + MySQL（最终一致） | Milvus 向量集合、ES 索引、`knowledge_doc` 父块 | 检索是读多写少、高并发低延迟场景；向量检索只能用专用引擎；三库写入用幂等+补偿达成最终一致 |
+| **会话运行态** | LangGraph checkpoint（SQLite WAL，生产换 Postgres） | checkpoint 表（thread_id → state_json） | 图的中间状态（capacity_report/slots/history）需按 `thread_id` 跨轮恢复、每节点低延迟读写；与业务表解耦，避免图状态 schema 变更影响业务库 |
+| **缓存/限流** | Redis | Semantic Cache、RateLimit 窗口 | 可丢、可重建，放内存型存储；挂了静默降级不影响主链路 |
 
-```
-1. LangGraph START → resolve_intent_node
-   ├─ LLM 意图分类: intent="install_then_quote"（canonical），confidence=0.97
-   ├─ compute_intent_plan(): [{agent:install}, {agent:quote}]
-   ├─ history.append(user message) → LangGraph reducer 自动合并
-   ├─ SSE push: intent event
-   └─ 返回 dict → LangGraph checkpoint 持久化
+分开的收益：
+1. **故障域隔离**：RAG 检索（Milvus/ES）挂了，报价主链路（MySQL）不受影响；Redis 挂了对话仍可用。
+2. **扩展路径独立**：业务库可单独加读副本，向量库可单独分片，互不牵制。
+3. **schema 演进解耦**：AgentState 字段调整只动 checkpoint，不波及业务表迁移。
+4. **合规审计**：报价/消息在 MySQL 留痕可审计，向量库里的 chunk 不需要审计语义。
 
-2. 条件边 route_to_agent(state) → "agent_install_node"
-   ├─ 检测 _round2_vp_mode → False（首次）
-   └─ 检测 intent_plan 首元素 agent → install → 返回字符串
+> 出处：[README.md §4.6](file:///c:/Users/Administrator.DESKTOP-VH55UL7/Desktop/aoneng/aoneng-charging-pile/README.md)、`backend/app/models/db/`、`backend/app/agent/graph.py`
 
-3. agent_install_node → InstallAgent.run()
-   ├─ slot_parser: slots={kVA:10000, Pother:5000, parking:50, power:[120,7]}
-   ├─ variant_plans_shortcut? intent != variant_plans → False
-   ├─ route_slots: slots_complete=True
-   ├─ tool_call → install_evaluate（确定性引擎，generate.fast_path）
-   │   P_limit = 10000×0.75×0.95 - 5000 = 2125 kW
-   │   N_max_120 = floor(2125/(120×0.7)) = 25 台
-   │   N_max_7 = floor(min(2125/(7×0.7), 50-25)) = 25 台
-   │   → capacity_detail 输出完整计算过程
-   ├─ _run_single_agent: intent_plan 移除 install → remaining=[{agent:quote}]
-   ├─ history.append(assistant message)
-   ├─ SSE push: token + artifact（容量评估卡片）
-   └─ asyncio.wait_for timeout check（<30s → 通过）
+### 2.7 一次流式对话的完整执行过程
 
-4. 条件边 _install_after(state) → "agent_quote_node"
-   ├─ 检测 _install_clarifying → False
-   ├─ 检测 intent_plan 剩余 quote → True → 返回 agent_quote_node
+以"按方案 A 报价"为例（Round 2，依赖上一轮 checkpoint）：
 
-5. agent_quote_node → QuoteAgent.run()
-   ├─ _inject_variant_plans: state.variant_plans 空 → False
-   ├─ route_slots: skus=[120×25, 7×25] complete=True
-   ├─ tool_call → generate_quote（确定性引擎）
-   │   SKU 匹配 ANDC1-120HP2 × ¥19,000 × 25 = ¥475,000
-   │   SKU 匹配 AN-ACE1-H7K-W × ¥2,800 × 25 = ¥70,000
-   │   安装费 × 25 = ¥37,500 → 合计 ¥582,500
-   │   → quote_pdf 生成 PDF
-   ├─ _run_single_agent: intent_plan 移除 quote → remaining=[]（空）
-   ├─ SSE push: artifact（报价卡片）+ done
-   └─ checkpoint 持久化
+1. **请求接入**：前端 `POST /api/chat/stream`，带 JWT。中间件依次过 Auth → RBAC → RateLimit（Redis，不可用降级）。
+2. **加载历史**：`chat.py` 从 MySQL 读该 `session_id` 的历史消息，传入 `run_agent_stream(history=...)`。
+3. **构建图初始状态**：`_run_via_langgraph` 组装 `initial`（query/user_id/session_id/trace），并在**该 thread 无 checkpoint 历史时**把外部 `history` 注入初始状态（多轮上下文/澄清槽位合并依赖它；已有 checkpoint 则不注入，避免与 append reducer 叠加重复）。
+4. **驱动 LangGraph**：`compiled.astream(initial, stream_mode="updates", config={thread_id: session_id})`。
+5. **planner_agent**：长对话先压缩旧段（≥8 轮触发，失败静默降级）→ LLM 意图分类（带上轮 `active_intent`/`last_missing_slots`）→ 低置信时规则兜底 → 预提取槽位 → 计算 `slot_query`（合并历史澄清上下文）→ 发 `intent` + `agent_trace` 事件。
+6. **条件边路由**：`_planner_next` 按 intent 选下一跳。命中"选择方案 A"确定性规则 → `quote_agent`。
+7. **quote_agent**：优先用 `slot_query` 命中 SKU → `sku_matcher` 查 MySQL 产品表 → `quote_engine` 整数分算金额 → `quote_pdf` 生成 → 返回 `artifact(quote_card)` + `answer` + trace。节点被 `_make_agent_node` 包了 30s 超时。
+8. **SSE 桥接**：每个节点的增量 state 映射成语义事件（`artifact` 用 `type|quote_no` 去重防重复渲染；`answer` 按 4 字符切块 + `sleep(0.01)` 模拟打字机）推给前端。
+9. **收尾持久化**：流结束后，`chat.py` 把用户消息和 assistant 回答（含 artifacts/trace）写入 MySQL `chat_message`，报价单写入 `quote`，最后推 `done` 事件。
 
-6. 空 intent_plan → LangGraph END
-```
+> 出处：`backend/app/api/v1/chat.py`、`backend/app/agent/graph.py`、`backend/app/agent/agents/planner_agent.py`
 
-### 2.6 生命周期与并发隔离
+### 2.8 生命周期与并发隔离
 
-| 维度 | 隔离机制 |
-|------|---------|
-| **会话隔离** | `session_id` 作为 LangGraph checkpoint 的 `thread_id`，每个会话独立 state |
-| **请求隔离** | FastAPI `asyncio` 异步调度，多个 SSE 连接并发互不阻塞 |
-| **RAG 隔离** | Semantic Cache key 是 `md5(query)`，不同 query 独立缓存 entry |
-| **Checkpoint 隔离** | AsyncSqliteSaver WAL 模式，多实例 checkpoint 互不冲突（WAL 读不阻塞写）|
-| **API 隔离** | `rate_limit.py` 按 `client_id` 限流，Redis INCR 原子计数器多实例安全 |
-| **LangSmith 隔离** | `run_id = uuid4()`，每次对话独立 trace tree |
+- **图单例**：`_COMPILED_GRAPH` 模块级单例，首次调用编译一次（含 checkpoint 连接建立），后续复用。改拓扑/ checkpoint 配置需重启进程。
+- **会话隔离**：checkpoint 按 `thread_id = session_id` 存储，不同会话状态互不干扰；LangGraph 恢复时只取该 thread 的快照。
+- **并发模型**：每个 SSE 请求是一个独立的 `asyncio.Task`，节点内的 LLM/检索调用都是 async，单进程可并发处理多会话。
+- **安全阀**：`recursion_limit=25` 防回环死循环；每节点 `asyncio.wait_for` 超时降级不抛 500。
+- **当前局限（水平扩展前需外置）**：① 编译后的图与 checkpoint SQLite 连接绑定进程；② 熔断计数器是模块级全局变量，多进程不共享；③ SQLite checkpoint 是单写者，高并发写会锁竞争。多副本部署时需把 checkpoint 换 Postgres/Redis checkpointer、熔断状态放 Redis。
+- **同会话并发**：设计上期望同一 `session_id` 同一时刻只有一个活动请求；若并发提交，checkpoint 写可能竞争（SQLite 锁），属于已知边界，生产应在前端层做"发消息中禁用输入"。
+
+> 出处：`backend/app/agent/graph.py`、[PROJECT_REVIEW.md §2.2/§4.3](file:///c:/Users/Administrator.DESKTOP-VH55UL7/Desktop/aoneng/aoneng-charging-pile/PROJECT_REVIEW.md)
 
 ---
 
@@ -256,640 +348,617 @@ query
 
 ### 3.1 项目经历完整示例
 
-> **充电桩智能运维后台** · 后端工程师 · 2026.08 - 至今
+> **奥能充电桩智能客服平台**　|　AI 应用开发（后端 / 全栈）　|　2025.XX – 2026.XX
 >
-> **项目背景**：面向充电桩厂商的销售 + 运维一体化 AI Agent 平台，B 端客户（小区/商场/工业园）通过自然语言完成装桩容量评估、方案规划、报价生成。
+> 充电桩销售+运维一体化智能客服，用户用自然语言完成「容量评估→产品选型→报价生成」三段式流水线，并叠加 RAG 知识问答。后端 FastAPI + LangGraph 多 Agent DAG，关键数值由确定性引擎计算（零幻觉），前端 Vue3 SSE 流式输出。
 >
-> **技术栈**：FastAPI · LangGraph StateGraph · Milvus · Elasticsearch · Redis · MySQL 8.0 · Celery · 阿里云百炼 LLM
->
-> **核心贡献**：
-> - **主导 LangGraph Agent 架构设计**：3 个子 Agent（Quote / Install / Knowledge）+ 5 节点 conditional edge 拓扑，AsyncSqliteSaver WAL checkpoint 持久化，服务重启零状态丢失
-> - **canonical intent 归一化（16→5）**：`normalize_intent()` dict lookup 一行映射，LLM/规则输出 16 种细粒度 intent 压成 5 种 canonical（quote/install/variant_plans/install_then_quote/knowledge_qa），路由表从 16 行缩到 5 行，新增业务意图只改 `_NORMALIZE_MAP` 加一行
-> - **确定性引擎优先设计**：variant_planner + install_rules + quote_engine 三个纯 Python 引擎跳过 LLM，容量评估从 LLM 2-5s 缩到 <50ms、零幻觉
-> - **RAG 双路 hybrid_retrieval**：Milvus 向量 + ES BM25 6 路并行（asyncio.gather）+ query_rewrite 3 变体 + Cross-Encoder rerank，Recall@3 从 0.85 提升到 0.98；Semantic Cache 热 query 缓存命中率 15-25%，命中时 0ms 返回
-> - **LLM 熔断 + 超时降级**：CircuitBreaker 连续 5 次失败熔断 60s，冷却期内秒级切备源；per-agent 30s asyncio.wait_for timeout 防 LLM 卡死 SSE 连接
-> - **Context Window Compaction**：≥8 轮对话自动压缩旧段成 200 字摘要（LLM + 5s timeout 静默降级），长对话 token 成本 -40%
+> - 设计并实现 **LangGraph 五 Agent DAG 编排**，4 类意图静态条件边路由，支持 checkpoint 多轮续跑；容量/报价等关键数值与 LLM 严格分离，确定性引擎 <50ms、可单测。
+> - 落地 **RAG 全链路**：Milvus + ES 混合召回（RRF 融合）+ query 改写 + Cross-Encoder Rerank + Groundedness 事实自证 + 引用溯源；离线父子分块、三库异步灌库（Celery）。
+> - 构建 **可靠性体系**：LLM 主备熔断（主源故障延迟从 ~60s 降至备源单次）、每节点超时隔离、Redis 不可用静默降级、长对话自动压缩。
+> - 主导 **测试收口**：将 Agent 端到端测试从依赖真实 LLM 改造为 monkeypatch 固定行为，消除非确定性；修复多轮上下文丢失、知识问句被规则误劫持等真实缺陷，核心回归套件 35 项全绿。
 
-### 3.2 投递 AI 应用开发岗：建议保留的五条
+（数据指标如 DAU、报价单量、转化率需据实补充，勿编造。）
 
-如果简历空间有限（一页 A4），优先保留这 5 条（面试官最关注的核心 + 最有数字支撑）：
+### 3.2 投递 AI 应用开发岗位：建议保留的五条
 
-1. **canonical intent 16→5 归一化**（架构设计决策，影响路由表、双向保护、所有下游节点，面试官爱问"为什么这么设计"）
-2. **RAG hybrid_retrieval Recall@3 0.85→0.98**（量化成果，6 路并行 + query_rewrite，面试官爱问"怎么测的、为什么提升"）
-3. **确定性引擎优先 50ms vs LLM 2-5s**（技术选型决策，零幻觉，面试官爱问"为什么不让 LLM 算数学"）
-4. **AsyncSqliteSaver WAL checkpoint + CircuitBreaker 熔断**（可靠性保障，生产级必备，面试官爱问"怎么防 LLM 挂、怎么防服务重启丢状态"）
-5. **LangGraph 3 子 Agent conditional edge 协作拓扑**（架构全景，面试官爱问"整体架构长什么样"）
+1. **LangGraph 多 Agent 编排 + 状态管理**（checkpoint、reducer、条件边、多轮续跑）—— AI 应用岗的核心硬技能。
+2. **确定性引擎与 LLM 分工、幻觉控制**（数值计算脱离 LLM、Groundedness、整数分金额）—— 体现对 LLM 边界的工程判断。
+3. **RAG 工程化**（混合召回、Rerank、分块、评测驱动、可观测）—— AI 应用岗高频考点。
+4. **LLM 接入与可靠性**（主备熔断、provider 抽象、流式、降级）—— 生产可用度的体现。
+5. **测试与质量收口**（mock LLM 的可重复集成测试、CI 回归意识）—— 区分"demo"与"工程"的关键。
+
+> 可弱化/删除：纯 CRUD 后台页面（除非岗位偏全栈）、与 AI 无关的通用脚手架工作。
 
 ### 3.3 专业技能示例
 
-```
-编程语言：Python 3.11 · TypeScript
-后端框架：FastAPI · LangGraph（StateGraph / AsyncSqliteSaver WAL / conditional edges）· LangChain（ChatModel统一接口 / LangSmith callback tracing）
-数据库：MySQL 8.0（SQLAlchemy 2.x asyncmy）· Redis 7.2（INCR原子计数 / Semantic Cache）· Milvus 2.5（向量检索 / COSINE）· Elasticsearch 8.12（BM25 ik_smart）
-LLM：阿里云百炼（qwen-plus意图分类 / bge-large-zh-v1.5 Embedding / qwen3.7-text-rerank Cross-Encoder）· DeepSeek（deepseek-chat备源）· CircuitBreaker熔断
-RAG：父子分块 / hybrid_retrieval asyncio.gather 6路并行 / RRF融合 k=60 / 三层阈值过滤 / Groundedness自证 / Semantic Cache热query缓存
-前端：Vue 3（Composition API / Pinia）· Element Plus · Axios（拦截器 / SSE EventSource）
-工程化：Celery + RabbitMQ异步任务 · Docker Compose部署 · PyJWT三级RBAC
-```
+- **语言/框架**：Python 3.11+、FastAPI、SQLAlchemy 2.x（async）、Vue 3 + TypeScript + Pinia
+- **Agent/LLM**：LangGraph、LangChain、函数式多 Agent DAG（非 Supervisor）、Prompt 工程、主备熔断降级
+- **RAG**：Milvus、Elasticsearch（BM25）、RRF 融合、Cross-Encoder Rerank、父子分块、Groundedness、离线评测
+- **数据/基础设施**：MySQL 8、Redis、Celery + RabbitMQ、Docker Compose、LangSmith 可观测
+- **工程能力**：pytest（async + monkeypatch）、SSE 流式协议、JWT/RBAC、配置安全断言
 
 ### 3.4 把技术点写成工作成果
 
-| 技术点写法（❌） | 工作成果写法（✅）|
-|----------------|----------------|
-| 用了 LangGraph 框架 | 设计 LangGraph 3 子 Agent conditional edge 拓扑，AsyncSqliteSaver WAL checkpoint 持久化，服务重启零状态丢失 |
-| 做了 RAG hybrid_retrieval | RAG 管线从单路 Milvus 向量改成 Milvus + ES 双路 hybrid_retrieval，Recall@3 从 0.85 提升到 0.98 |
-| 加了 CircuitBreaker | LLM 主源连续 5 次失败熔断 60s，冷却期内秒级切备源，用户体感从"等 30s timeout 再 fallback"变成"秒级切换" |
-| 做了 Context Window Compaction | 长对话（≥8 轮）自动压缩旧段成摘要，token 成本 -40%，同时保留最近 4 轮完整对话不影响效果 |
-| normalize_intent 做了 16→5 | 意图路由 intent_plan 写入点从 3 处集中到 1 处，新增业务意图只改一行 dict |
-| 用了 Semantic Cache | Redis 热 query 缓存命中率 15-25%，命中时 RAG 管线 0ms 返回 |
+避免只写"用了 LangGraph"，要写成**做了什么决策 + 解决什么问题 + 可量化/可验证的结果**：
 
-**核心原则**：每个技术点前面加"做了什么改变"，中间加"怎么实现的"，后面加"带来了什么量化结果"。三个部分缺一不可。
+| 单薄写法（技术罗列） | 成果写法（决策+问题+结果） |
+|---------------------|--------------------------|
+| 用了 LangGraph 做多 Agent | 选型多 Agent DAG 而非 Supervisor，把 4 类意图的路由静态化，实现零幻觉调度、逐节点超时隔离，路径可穷举测试 |
+| 用了 Milvus + ES 做检索 | 设计 Milvus 向量 + ES BM25 混合召回 + RRF 融合，解决纯向量漏召回型号/SKU、纯 BM25 不理解同义改写的问题 |
+| 接了 LLM | 封装主备熔断：主源连续失败 5 次熔断 60s，冷却期直走备源，把故障时延迟从 ~60s 降到备源单次 |
+| 写了测试 | 把 Agent 端到端测试从依赖真实 LLM 改造成 monkeypatch 固定行为，消除偶发失败，核心回归 35 项可在 CI 重复通过 |
+| 做了 RAG | 建立 RAG 离线评测集 + 在线健康巡检，让检索配置调整（换模型/调阈值）数据驱动而非凭感觉 |
 
 ### 3.5 如何讲一项最有代表性的工作
 
-以 **canonical intent 16→5 归一化** 为例：
+推荐用 **STAR + 量化验证** 讲"多 Agent 编排与确定性分工"或"可靠性体系"，因为最能体现 AI 工程判断力：
 
-> **背景**：原来有 16 种细粒度 intent（quote_recommend / quote_history / quote_batch / install_eval / variant_plans_then_quote / quote_with_install 等），路由表 `_AGENT_ROUTING` 16 行，双向保护 3 层嵌套（Round 1 降级 + Round 2 强制覆盖 + history 锁），加一个新 intent 要改 prompt + 路由表 + 双向保护 + Agent 内部 dead code 清理，5 个文件。
+> **S（情境）**：充电桩报价/评估依赖销售工程师经验，慢且易错；如果全交给 LLM 算容量和金额，会有幻觉风险。
 >
-> **问题**：新增 intent 改动面大（5 个文件）、LLM 对 16 分类准确率只有 ~85%（对 variant_plans_then_quote 这种中间值经常误判）、双向保护 Round 1 降级的 if 分支和 Round 2 强制覆盖的 if 分支交织，新 dev 要读 3 个文件才能理解完整路由。
+> **T（任务）**：设计一套既能自然语言交互、又能保证关键数值零幻觉的对话架构，并支持多轮（先看方案、再选方案报价）。
 >
-> **方案**：`normalize_intent()` dict lookup 一行映射，把 LLM/规则可能输出的 16 种细粒度 intent 压成 5 种 canonical（quote / install / variant_plans / install_then_quote / knowledge_qa）。Round 1 降级直接内聚到 `_NORMALIZE_MAP` dict（variant_plans_then_quote 自动降级成 variant_plans），Round 2 强制覆盖只需要 resolve_intent 里加一个 if 分支（检测 variant_plans + selected_plan_label → 产 canonical="quote" + _round2_vp_mode 标记）。
+> **A（行动）**：
+> 1. 选 LangGraph 多 Agent DAG，把 4 类意图的路由写成静态条件边（纯函数），不交给 LLM 动态调度；
+> 2. 把容量公式、同时系数、金额计算下沉到 `services/` 确定性引擎，LLM 只做意图/槽位/润色；
+> 3. 多方案场景用 checkpoint 跨轮恢复：Round 1 出方案后 END，Round 2 用户选定后从 checkpoint 恢复 capacity_report 再报价；
+> 4. 给每个节点加超时隔离，LLM 加主备熔断，保证单节点故障不拖垮主链路。
 >
-> **结果**：
-> - LLM 5 分类准确率 ~95%（比 16 分类 ~85% 提升 10pp）
-> - 路由表 `_AGENT_ROUTING` 从 16 行缩到 5 行
-> - 新增业务意图从改 5 个文件变成 `_NORMALIZE_MAP` 加一行 dict
-> - intent_plan 写入点从 3 处集中到 1 处（compute_intent_plan 统一函数）
->
-> **踩过的坑**：
-> - 第一次改 intent_plan 写入点时直接在 route_to_agent（LangGraph conditional edge 函数）里写 state dict，后来发现 LangGraph checkpoint 不持久化 conditional edge 里对 state dict 的副作用。**必须通过节点返回 dict 让 LangGraph reducer merge 才持久化**。
-> - normalize_intent 初始没把 variant_plans_then_quote（中间值）加进 `_NORMALIZE_MAP`，LLM 偶尔还会输出这个值导致 route_to_agent 查表失败。**中间值必须在 `_NORMALIZE_MAP` 里兜底降级**。
-> - 清理 canonical 后旧 intent 残留时漏了 install_agent.py 里的 `_is_vp_then_q = _original_intent == "variant_plans_then_quote"`，这个变量在 canonical 后永远是 False，但它的 if 分支里还有业务逻辑（引导话术）。**dead code 清理时要逐个 grep 搜所有旧 intent 名**。
-
-**讲故事的结构**：背景 → 问题 → 方案 → 结果（量化数字）→ 踩过的坑（证明真做过）。
+> **R（结果）**：确定性引擎 <50ms 且可单测；主源故障延迟从 ~60s 降到备源单次；多轮上下文通过 checkpoint 正确续跑；核心回归套件可重复通过。难点在于平衡"LLM 的灵活理解"与"关键数值的确定性"——这也是这类 AI 应用最核心的工程判断。
 
 ---
 
-## Part 1 — RAG 专题（22 题）
+## 四、Agent 专题面试题与参考答案
 
-### 1.1 你为什么选择父子分块策略？具体参数是什么？
+> 下列题目针对本项目的 Agent 架构设计，参考答案均基于实际代码。标注 ★ 数量表示深度。
 
-**参考答案：** 本项目采用"父块存储 + 子块检索"的父子分块架构。参数：父块 1200 token、子块 250 token、重叠 50 token。父块存储在 Milvus 字段 + MySQL 同步回查，子块向量化后 Milvus 相似度召回。设计意图是解决检索粒度矛盾——太粗的分块召回噪声大，太细的分块语义不完整。子块负责召回（精准命中关键词），父块负责给 LLM 提供完整上下文。表格感知分块在此基础上增加了：连续 `|` 行识别为表格、小表格整块作父、超长表格切分后碎片重复表头行。
+### 4.1 已经有 LangChain create_agent，为什么还要 LangGraph？★★
 
-### 1.2 为什么 Embedding 从本地 bge-large 切换到了阿里云百炼？
+三个原因：
 
-**参考答案：** 本地 bge-large-zh-v1.5 在 CPU 上向量化速度约 5s/条，100 条文档灌库需要 ~8 分钟，导致知识库上传后分块处理严重超时、任务频繁失败。阿里云百炼 qwen3.7-text-embedding-flash 的 API 调用耗时约 18ms/条，提速 ~300x，1000 条 token 预算下 100 条文档灌库 2 分钟完成。同时百炼的 embedding 质量优于 bge-large（在 MTEB 中文榜单上百炼 flash 排第 4，bge-large 排第 12），带来了召回质量的提升（Recall@1 从 0.65 提升到 0.78）。
+1. **多分支路由**：意图不同走完全不同的链路（`knowledge_qa` 走 RAG 旁路、`install` 只评估、`quote` 跳过评估直接报价、`install_then_quote` 走完整三段）。`add_conditional_edges` 把分支显式化，比一个大函数 if/else 清晰且可观测。
+2. **状态共享 + checkpoint**：多轮对话中 `capacity_report`、`slots` 等中间产物要跨轮恢复（用户第一轮看方案、第二轮才确认报价）。LangGraph 的 checkpointer 按 `thread_id` 持久化状态，天然支持断点续跑。
+3. **可观测 + 超时隔离**：每个 Agent 节点可独立包 `asyncio.wait_for` 超时，单节点失败不拖垮全图；配合 LangSmith 逐节点 trace。
 
-### 1.3 你的 hybrid_retrieval 为什么是 6 路并行而不是单路？
+> 出处：`backend/app/agent/graph.py` `build_compiled_graph`、`_make_agent_node`
 
-**参考答案：** 6 路 = Milvus 向量 top-20 × 3 变体 + Elasticsearch BM25 top-20 × 3 变体，用 asyncio.gather 并行执行。原因有三：
-- (1) 单路向量召回的 Recall@3 只有 0.85，加 BM25 补召回后提升到 0.98
-- (2) query_rewrite 生成 3 个 query 变体，每个变体独立检索再 RRF 融合，覆盖了原始 query 可能遗漏的表达
-- (3) Milvus 和 ES 天然支持并发，网络 I/O 是瓶颈，asyncio.gather 把串行等待变成并行等待。端到端 pipeline.retrieve 耗时从串行 11-17s 降到 0.4-2s。
+### 4.2 为什么不把所有工具交给一个大 Agent？★★
 
-### 1.4 Cross-Encoder rerank 的三层阈值过滤体系是什么？为什么需要三层？
+因为**不同环节的容错要求和最优解法完全不同**，塞给一个大 Agent（让 LLM 自己决定调哪个工具、甚至自己算）会带来三个问题：
 
-**参考答案：** 项目有**三层不同作用的阈值**，面试里容易混淆，必须说清楚每层的位置和目的：
+1. **数值幻觉**：让 LLM 调工具算容量/金额，或更糟让 LLM 自己算，关键数值会错。本项目把容量公式、同时系数、金额计算放到确定性引擎，LLM 不碰数值。
+2. **调度不可控**：一个大 Agent 靠 LLM 动态选工具 = Supervisor 模式，路由可能偏离预期、难穷举测试。本项目意图→路径映射确定有限，用静态 DAG 更可控。
+3. **故障不隔离**：大 Agent 里检索超时会卡住报价。拆开后 RAG 旁路和流水线互不影响，每节点可独立超时降级。
 
-**第一层：Pipeline 拒答门控**（`pipeline.py`，rerank 之后最先执行）
-- 固定阈值 `_MIN_TOP1_SCORE = 0.3`
-- top1 的 Cross-Encoder score < 0.3 → 直接返回空列表，让 LLM 看到空 context 被迫说"暂无相关信息"
-- 解决的问题：abstain edge_case 瞎编。top1 score 0.1-0.2 的 chunks 和 query 完全不相关，传 LLM 会触发幻觉。0.3 是三档测试（0.2/0.3/0.4）的最优解——0.2 太松，0.4 太紧
-- **fast_mode 跳过此门控**（因为 fast_mode 不跑 rerank）
+本质是"**该用 DAG 的地方用 DAG，该用确定性引擎的地方不用 LLM 硬算**"——技术决策与业务约束匹配。
 
-**第二层：Agent rerank_node 动态 floor 过滤**（`rerank.py`，LangGraph 节点）
-- per-intent 动态配置：`SCORE_FLOOR = max(floor_base, top_score × floor_ratio)` —— 取 **max**（保证低场景也有基本过滤）
-  - quote → floor_base=0.35, floor_ratio=0.35（报价要精准）
-  - install_eval → floor_base=0.25, floor_ratio=0.30（评估中间档）
-  - knowledge_qa → floor_base=0.18, floor_ratio=0.25（知识问答宽松换覆盖）
-- 过滤后**保底留 top1**（全被过滤也不空）
-- 当 rerank 不可用时降级成 term_coverage（query 关键词覆盖率 ≥ `RAG_MIN_QUERY_TERM_COVERAGE`）
+> 出处：[PROJECT_REVIEW.md §2.2/§3.1](file:///c:/Users/Administrator.DESKTOP-VH55UL7/Desktop/aoneng/aoneng-charging-pile/PROJECT_REVIEW.md)
 
-**第三层：Generate citations 展示阈值**（`generate.py`，LLM 生成之后）
-- 固定 `MIN_CITATION_SCORE = 0.70` + 相对 `top1_score × 0.75`，取 **min**（保证 top1 不强时也能展示弱相关引用）
-- 作用：过滤前端 SSE citations event 里的引用来源——只展示高置信 chunk 的文档名（每个 doc 取最高分 chunk，最多 3 个 doc）
-- **不影响 LLM 生成**，纯前端展示层的质量控制
-- 解决的问题：Cross-Encoder 给"时间""停车费"这类通用关键词误召回画册，导致前端引用来源混入无关文档
+### 4.3 意图识别如何实现，为什么要结合上一轮状态？★★★
 
-**为什么三层要分开**：
-1. Pipeline 门控管"要不要答"（0.3 以下直接拒答）
-2. Agent floor 管"答之前先过滤噪声"（per-intent 动态，保底留 top1）
-3. Generate 阈值管"前端展示哪些引用"（不影响 LLM 回答本身）
+`planner_agent` 的意图识别是 **LLM 首选 + 规则兜底** 的分层：
 
-每一层调优的依据完全不同——Pipeline 看 abstain case 的瞎编率，Agent floor 看各 intent 的 Recall@K 波动，Generate 阈值看用户反馈的"引用来源混不混"。
+1. LLM（带上 `active_intent` 与 `last_missing_slots`，以及压缩后的 `history`）给出 canonical intent（4 选 1）+ confidence。
+2. `normalize_intent` 把十几种细粒度 intent（`generate_quote`、`recommend_product`、`variant_plans` 等）归一化到 4 个 canonical。
+3. **仅当 confidence < 0.7 时**走 `_light_fast_rule` 关键词/正则规则兜底；高置信判定（含 `knowledge_qa`）直接信任 LLM——避免"停车多少钱一个月"这类知识问句被规则里的报价词（多少钱）误劫持到 quote。
+4. 还叠加两条**确定性前置规则**（不走 LLM）：用户明确选择某套方案 → 直接 quote；明确功率+桩型+报价词且无对比词 → install_then_quote + 自动选款。
 
-### 1.5 Groundedness 自证是怎么做的？
+结合上一轮状态的原因：多轮对话里本轮往往是**省略/指代**表达（"按方案 A 报价"、"2 台"），单看本轮 query 无法理解，必须结合上一轮的 `active_intent`、`capacity_report`、`history` 才能正确路由和补槽。
 
-**参考答案：** Groundedness 检查在 generate 之后执行（KnowledgeAgent generate 节点内）。实现分两个阶段：
-- (1) LLM 打分版：用一个轻量 LLM prompt 判断"回答中的每个事实点是否能在检索到的文档片段中找到支撑"，返回 0-1 分
-- (2) 阈值版：如果 LLM 不可用或返回异常，退化为 term_coverage——统计回答中关键词在 Top-K 检索结果中的覆盖比例。两个版本中任何一个 score < 0.5 都判定为 ungrounded，触发降级：返回 "我未在知识库中找到相关信息" + 提示用户补充。Groundedness 的核心价值是防止 LLM 编造信息超出 RAG 上下文范围。
+> 出处：`backend/app/agent/agents/planner_agent.py`、`backend/app/agent/services/slot_parser.py`
 
-### 1.6 RAG 动态相关性阈值是怎么实现的？为什么不同意图用不同阈值？
+### 4.4 为什么每轮重新判定 intent，而不是沿用上一轮？active_intent / 上轮状态起什么作用？★★★
 
-**参考答案：** 动态阈值在 LangGraph 的 `rerank.py` 节点实现，是三层阈值体系的第二层（Agent rerank_node 动态 floor）。
+**每轮重判 intent** 是因为用户可能随时切换话题（问完方案突然问停车费、问订单进度），锁死上一轮 intent 会路由错误。但"重判"不等于"从零开始"——上一轮状态通过两条渠道参与本轮：
 
-**配置**：`_INTENT_THRESHOLDS` dict 按 intent 查表，每个 intent 有 3 个参数：`threshold`（绝对阈值）、`floor_base`（绝对保底）、`floor_ratio`（相对 top1 分数的比例）。最终 `score_floor = max(floor_base, top_score × floor_ratio)`，取 max 保证低场景也有基本过滤。
+1. **checkpoint 恢复运行态**：同一 `session_id` 进来时，LangGraph 自动恢复上一轮的 `capacity_report`、`slots`、`history`，所以 Round 2 报价能读到 Round 1 的方案。
+2. **LLM 分类带上下文**：`llm_intent_classify_with_history` 传入 `history` + `active_intent` + `last_missing_slots`，让 LLM 在理解本轮 query 时参考上轮在做什么；planner 还会算 `slot_query`（用上一轮澄清上下文合并本轮 query），供下游 quote 做多轮槽位合并。
 
-| intent | floor_base | floor_ratio | 效果 |
-|--------|-----------|-------------|------|
-| quote | 0.35 | 0.35 | 报价需要精准 SKU/价格，过滤严格 |
-| install_eval | 0.25 | 0.30 | 容量评估中间档，容忍少量无关 |
-| knowledge_qa | 0.18 | 0.25 | 知识问答最宽松，换覆盖率 |
+所以是"**意图每轮重判（灵活切换）+ 状态跨轮续跑（承接上下文）**"的组合，两者不矛盾。低置信时规则兜底进一步保证路由稳定。
 
-**额外机制**：
-- (1) 过滤后保底留 top1（即使全被 score_floor 过滤也不空，rerank 质量差时降级保护）
-- (2) Cross-Encoder 不可用时自动降级成 `term_coverage`（query 关键词覆盖率 ≥ `settings.RAG_MIN_QUERY_TERM_COVERAGE`）。
+> 出处：`backend/app/agent/graph.py`、`backend/app/agent/agents/planner_agent.py`
 
-**为什么不同意图阈值不同**：quote 场景需要产品 SKU、价格、型号等精准信息，候选片段噪声容忍度低——如果 top3 里混入"产品使用说明书"的无关 chunk，LLM 可能编造型号；knowledge_qa 场景允许更宽松的召回——只要片段覆盖了概念框架就行，具体数值和细节 LLM 可以综合多个片段推导，因此阈值设低保证覆盖率。这和 1.4 讲的三层阈值体系呼应——动态 floor 是"答之前先过滤噪声"这一层，和 Pipeline 拒答门控（0.3 以下直接拒答）、Generate citations 展示阈值（0.70 以上才展示引用）分工明确。
+### 4.5 State、Context、config 和 app.state 有什么区别？★★
 
-### 1.7 Semantic Cache 为什么没做？你的评估是什么？
+| 概念 | 是什么 | 在本项目的体现 |
+|------|--------|---------------|
+| **State（AgentState）** | LangGraph 图的共享状态，节点之间读写的数据载体（TypedDict） | `backend/app/agent/state.py`：`query/history/intent/slots/capacity_report/selected_skus/answer/trace` 等；节点返回 dict 即更新 state |
+| **Context** | 喂给 LLM 的上下文（prompt 里的内容） | 由节点从 state 组装，如 `history`、检索到的父块文本、`slot_query`；是 state 的"投影"，不是独立存储 |
+| **config** | LangGraph 运行配置，控制本次执行 | `{"configurable": {"thread_id": session_id}, "recursion_limit": 25}`；`thread_id` 决定 checkpoint 读写哪个会话，**不进 state** |
+| **app.state** | FastAPI 应用级全局对象，进程生命周期内共享 | 用于挂全局资源（如 DB 引擎、Redis 客户端）；与单次对话的图状态无关 |
 
-**参考答案：** Semantic Cache 用 Redis + Milvus 存热 query 的 rerank 结果，预计命中率 15-25%，命中时 RAG 链路 0ms 返回。没做的原因：
-- (1) 项目目前日活不高，缓存带来的成本节省不明显
-- (2) Semantic Cache 有一致性挑战——知识库更新后缓存需要同步失效（TTL 3600s 是折中方案）
-- (3) 实现复杂度中等（需要 query embedding + 向量相似度查找 + 缓存层穿透）。评估：长期值得做，特别是对高频 query 场景（如产品咨询）。实现建议：Redis 存 rerank 结果 + Milvus 存 query embedding，查找时先算相似度再判断是否命中缓存。
+关键区分：`thread_id` 在 config 里、不在 state 里——它是"这是哪个会话"的寻址键，而 state 是"这个会话当前算到哪了"的数据。
 
-### 1.8 Prompt Injection 防护是怎么做的？
+> 出处：`backend/app/agent/state.py`、`backend/app/agent/graph.py`
 
-**参考答案：** 双层零延迟检测。第一层是 fast regex——10 条固定模式（忽略上文、输出 JSON、执行脚本、你现在是...、system prompt 是... 等），命中直接拒答并返回 "检测到潜在的提示注入攻击，请求已拦截"。第二层是语义检测——用一个轻量 LLM 做二分类（安全 / 疑似注入），置信度 > 0.8 时拒答。两层检测并行执行，任意一层命中即拦截。为什么需要两层：regex 覆盖已知模式快，但无法覆盖变体；LLM 覆盖未知模式但慢，两者互补。零延迟是因为检测在 LLM 生成之前同步执行，不增加额外 LLM 调用延迟（fast regex <1ms，LLM 检测与主 LLM 并行 warmup）。
+### 4.6 Reducer 的作用是什么？history / trace 为什么需要它？★★★
 
-### 1.9 为什么 RAG 检索要注入 RBAC 4 层权限过滤？
+LangGraph 中，节点返回的状态默认是**覆盖**旧值（override）。但 `history`（对话历史）和 `trace`（执行链路）需要**追加**而不是覆盖——否则每个节点返回的 trace 会把前面节点的 trace 冲掉，history 会丢前面轮次。
 
-**参考答案：** 防止知识库内容越权。4 层分别是：
-- (1) 用户角色 → 允许的知识目录
-- (2) 目录权限 → 继承子目录
-- (3) 文档级 ACL → 特殊文档单独授权
-- (4) LangGraph AgentState 携带的 user_id → 在 retriever 调用 Milvus 前过滤 doc_id 列表。实现方式：从 AgentState 取出 user_id → 查 sys_role_knowledge_perm 表 → 得到 allowed_doc_ids → retriever._filter_by_rbac(doc_ids) 过滤 → Milvus 检索只在过滤后的 doc_ids 范围内。这样即使两个不同角色的用户搜同一个 query，检索结果也不一样，实现了物理隔离。
+`AgentState` 里用 `Annotated[list, operator.add]` 声明 **reducer**：告诉 LangGraph 这个字段用列表拼接合并，新返回的 list 追加到旧值后面。
 
-### 1.10 你的 RAG 评测集是什么？怎么从 100 条精简到 50 条还保持统计显著？
+不加的后果：`trace` 只剩最后一个节点的记录（前端看不到完整链路），`history` 丢失前面对话轮次（多轮上下文断裂、澄清合并失效）。
 
-**参考答案：** 当前 50 条评测集采用 category × difficulty 二维分层抽样（从最初 100 条抽），`random.seed(42)` 可复现。分布：fault 12 / install 11 / product 8 / policy 7 / edge_case 5 / compare 4 / **cross_doc 3**（跨 2+ 文档多跳检索）。难度：easy 15 / medium 20 / hard 15。query_type 覆盖 9 种：fact 11 / procedural 11 / multi_hop 7 / abstain 5 / list 4 / compare 4 / causal 3 / yes_no 3 / definition 2。每条 9 字段：query / answer / difficulty / query_type / category / relevant_doc_names（**文档名字符串，支持模糊匹配**）/ expected_chunk_signals / answer_key_facts（2-3 个必须覆盖的事实点）。为什么 50 条够：Recall@K 置信区间 ±7%（100 条 ±5%），LLM judge 的 RAGAS 指标分类内 ≥5 条就能看趋势（cross_doc=3 和 compare=4 虽略少但都是稀缺维度不能砍）。**标注规范**：relevant_doc_names 存文档名（如 `"奥能充电产品画册"`）而非 doc_id，匹配时两边归一化（去 .docx / .pdf / v3.2 后缀 + 去空格）互相包含即命中——这是 Milvus 重建索引后 doc_id 会变但文档名不变的设计权衡。
+> 出处：`backend/app/agent/state.py`（`history`、`trace` 字段）
 
-### 1.11 Query Rewrite 为什么用 3 个变体？为什么要加 cosine 相似度过滤？
+### 4.7 多个节点如何共享状态？闲聊会串到别的会话吗？★★★
 
-**参考答案：** 3 变体验证过是性价比最高点。1 变体 Recall@3 是 0.88，3 变体提升到 0.98，5 变体只提升到 0.985，边际收益递减。同时 5 变体的 RRF 融合权重分散，反而可能引入噪声。为什么要用变体：用户原始 query 可能太口语化（"小区能装几台桩"），变体把它转成更适合召回的表达（"小区充电桩数量与变压器容量匹配"、"住宅场景直流快充变压器负载率"、"小区交流慢充安装台数估算"）。变体数量 × 检索路数 = 3 × 2 × 2 = 12 次 Milvus/ES 调用，但 asyncio.gather 并行化后端到端延迟只增加 ~200ms。
+- **节点间共享**：5 个节点都读写同一份 `AgentState`（经 reducer 合并）。planner 写 `intent/slots/slot_query`，install 写 `capacity_report`，quote 读 `capacity_report`/`slot_query` 写 `quote_card`，knowledge 写 `answer/citations`。
+- **knowledge 旁路隔离**：`knowledge_agent` 不读不写流水线字段（`capacity_report`/`selected_skus`），所以检索噪声不会污染报价，反之亦然。
+- **会不会串到别的会话**：**不会**。checkpoint 按 `thread_id = session_id` 隔离，`compiled.astream` 每次带自己的 config，状态快照只在同 thread 内读写；不同会话对应不同 session_id，同一会话的多轮共用同一 session_id。并发的两个会话是两个独立 asyncio task + 两个独立 checkpoint 快照。
+- 注意：本项目 knowledge 内部的 retrieve/rerank/groundedness/generate 是在一个节点内顺序调用的函数（共享 state），不是嵌套子图；不存在"子图状态泄露"问题。
 
-**cosine 相似度过滤（pipeline.py）**：防止 rewrite 变体跑偏太远。原始 query embedding 和每个变体 embedding 算 cosine，只有 cosine ≥ 0.55 的变体才保留。极端例子：用户问"小区能装多少台桩"，rewrite 可能把某个变体写成"充电桩选购指南"——和原始 query cosine < 0.3，直接丢。阈值 0.55 是三档测试（0.5/0.55/0.6）的最优：0.5 太松留了无关变体，0.6 太紧丢了有用的缩写→全称变体（"直流桩"→"直流充电桩" cosine ~0.52），0.55 刚好。过滤在 Milvus/ES 检索**之前**做，不浪费检索调用。
+> 出处：`backend/app/agent/state.py`、`backend/app/agent/graph.py`、`backend/app/agent/agents/knowledge_agent.py`
 
-### 1.12 表格感知分块是怎么实现的？为什么普通分段会把表格搞坏？
+### 4.8 工具调用到底是谁执行？模型会直接访问数据库吗？★★★
 
-**参考答案：** 普通分段是按空行或 paragraph 切分，对连续 `| 列1 | 列2 | 列3 |` 格式的 Markdown 表格会把表头和后续数据行切散。实现：`chunking.py` 里 `_is_table_row(line)` 正则识别 `^\s*\|.*\|\s*$`；当连续 >3 行都是 table row 时识别为表格块。小表格（<15 行）整块作父块，不切分；大表格切分后，每个碎片前都重复表头行。为什么要重复表头：Milvus 余弦相似度是基于 token 集合的，如果碎片里只有数据行（"7 / 40 / 0.33"）没有表头（"功率 / 台数 / Kx"），召回时 cos 会被稀释，LLM 拿到碎片也无法理解每列含义。
+**模型不直接访问数据库，也不做 function-calling 调工具。** 本项目的"工具"是确定性引擎服务，由 Agent 代码在节点内直接调用：
 
-### 1.13 你对 RAG 管线做了哪些 P0-P2 优化？各自提升了什么指标？
+- `install_agent` 调 `install_rules.evaluate_capacity` / `variant_planner.generate_variant_plans`（纯 Python 公式引擎）。
+- `quote_agent` 调 `sku_matcher`（查 MySQL `product` 表）+ `quote_engine.calc_quote` + `quote_pdf`。
 
-**参考答案：** 按优先级分 3 级，累计让 Recall@1 从 0.65 → 0.78，correctness 从 0.55 → 0.81，abstain 瞎编从 2/5 → 0/5：
+LLM 的职责仅限于：意图分类、槽位提取（自然语言→结构化槽位）、澄清文案/回答的自然语言生成。**所有数据库读写和数值计算都在确定性代码里**，LLM 输出只作为"输入理解"，不直接产生业务事实。
 
-**P0（硬 bug 修）：**
-- **doc_id 硬编码 → doc_name 模糊匹配**：sample.json 存 doc_id=9 → 重建索引后主键变了，Recall@1/3/5 全 0。改成存文档名 + `_norm()` 归一化（去 .docx/v3.2/空格）+ 两边互相包含即命中 → Recall@1=0.78（永久修复）
-- **JUDGE_PROMPT REF 全文对比 → facts_covered 覆盖度**：correctness 波动 0.35-0.55，根因 REF 和知识库 context 措辞不同。改成"LLM 回答覆盖了 answer_key_facts 里的哪些事实点"→ correctness 从 0.55 → 0.81
+这种设计的好处：数值正确性由代码保证（可单测、可追溯），LLM  hallucination 不会变成错误的容量或金额。
 
-**P1（质量优化）：**
-- **query_rewrite cosine 过滤（cos ≥ 0.55）**：防止 rewrite 跑偏。极端例子"小区能装几台桩"被 rewrite 成"充电桩选购指南"（cos < 0.3）→ 过滤后 recall 提升 2-3%
-- **Milvus 也跑全部 query_rewrite 变体**：之前只跑原始 query，向量召回漏了改写变体里的新关键词（如"额定功率"→"功率多大"）
-- **Cross-Encoder 拒答门控（top1 score < 0.3）**：abstain edge_case 瞎编 2/5 → 0/5，faithfulness +0.03
+> 出处：`backend/app/agent/agents/`、`backend/app/services/`
 
-**P2（省钱/加速）：**
-- **Cross-Encoder rerank 降级成 term_coverage**：阿里云 rerank API 不可用时自动降级，不阻塞主链路
-- **Evaluation fast_mode**：跳过 query_rewrite + Cross-Encoder rerank，评测单条从 2-3s → 200ms，费用砍到 1/3
-- **Milvus 预加载**：多协程并发评测时先同步 load collection，避免 `scipy.sparse._lil` 锁死锁
+### 4.9 候选筛选为什么不让模型从全部产品里自己选？★★★
 
-**未做（ROI 不够）：**
-- Semantic Cache：日活不高，命中率预估 15%，不值得做 Redis + Milvus 热 query 缓存层
-- Agentic RAG（Agent-as-Tool）：当前固定 pipeline.retrieve + generate.fast_path 已经快（2-3s），LLM 自主决策反而增加延迟
+让 LLM 从产品目录里选 SKU 有三个风险：① 幻觉（编出不存在的型号或错的价格）；② 成本/延迟（每次把全量产品塞 prompt）；③ 不可控（换个问法选不同结果，报价不稳定）。
 
-### 1.14 RAG 在 LangGraph 的 Agent 架构里是怎么放的？为什么不做成 Tool？
+本项目用 `sku_matcher` 做**确定性匹配**：按容量报告给出的功率档位、执行标准（国标/欧标/美标）、桩类型去 MySQL `product` 表查匹配 SKU，是查表逻辑而非生成。LLM 只负责把用户说的"7kW 交流桩"解析成槽位 `{power:7, category:交流}`，匹配动作由代码完成。这样报价结果可复现、可审计、零幻觉。
 
-**参考答案：** KnowledgeAgent 内部直接调 `pipeline.retrieve`，不是作为 LangGraph ToolNode 的工具。设计理由：
-- (1) 知识问答场景是固定流程（retrieve → rerank → generate），LLM 不需要自主决定"要不要检索、怎么检索"
-- (2) 确定性流程走 generate.fast_path 已经很快了（pipeline.retrieve 0.4-2s + LLM 生成 1.5-3s）
-- (3) 如果做成 Tool，每次调用需要 LangGraph 的 LLM 思考（200-500ms）+ ToolMessage 格式化 + 返回 LLM 继续生成，反而增加延迟。什么时候要改成 Tool？当 KnowledgeAgent 变成 Agentic RAG（LLM 自主决定是否 rewrite、是否需要多轮 rerank）的时候，那时 KnowledgeAgent 内部用 `create_react_agent(llm, [retrieve_tool, rerank_tool])` 更合适。
+> 出处：`backend/app/agent/services/sku_matcher.py`、`backend/app/agent/agents/quote_agent.py`
 
-### 1.15 你怎么衡量 RAG 的好坏？有哪些量化指标？当前基线是多少？
+### 4.10 如何防止 Agent 伪造产品、金额或保存错误数据？★★★
 
-**参考答案：** 分双侧共 10 个指标：
+多层防御：
 
-**检索侧（`run_eval.py`，确定性、零 LLM 调用、非常稳定）**：Recall@1 / Recall@3 / Recall@5（标注文档是否被召回，doc_name 模糊匹配）、MRR（倒数排名均值）。当前基线（full_mode 含 rerank）：Recall@1=0.78 / Recall@3=0.94 / Recall@5=0.94 / MRR=0.85。
+1. **数值不来自 LLM**：金额由 `quote_engine` 用**整数分**（price_cents）计算，避免浮点误差；单价来自 DB SKU，LLM 不参与。
+2. **SKU 来自 DB 匹配**：`sku_matcher` 查表，不存在的型号匹配不到，不会被"造出来"。
+3. **多方案约束**：`variant_planner` 强制每套方案包含用户指定的全部型号且满足容量公式 `Σ(Nᵢ×Pᵢ×Kxᵢ) ≤ P_limit`，不满足的方案被过滤。
+4. **Groundedness**：RAG 回答做事实自证，无依据的内容降级/拒答。
+5. **持久化在流结束后**：报价单和消息在 `chat.py` 流结束、拿到完整产物后才写 MySQL，不写半成品；artifact 事件用 `type|quote_no` 去重，前端不会重复渲染。
+6. **槽位二次校验**：下游 Agent 会重新校验槽位，缺关键槽位走 `clarify_agent` 追问，不会用错数据硬算。
 
-**生成侧（`gen_eval.py`，LLM judge、每次有 ±5-10% 波动）**：RAGAS 三指标——**faithfulness**（回答是否忠于检索上下文，逐条事实检查 0/1）、**answer_relevance**（回答是否切题）、**answer_correctness**（回答是否覆盖了 answer_key_facts 里的所有事实点，覆盖数 / facts 总数）。**judge prompt** 要求返回 JSON `{faithfulness, answer_relevance, correctness, facts_covered: [int]}`。当前基线：faithfulness=0.764 / relevance=0.956 / correctness=0.806（P0-P2 优化后）。
+> 出处：`backend/app/services/quote_engine.py`、`backend/app/services/variant_planner.py`、`backend/app/api/v1/chat.py`
 
-**bad case 定义**：检索侧 Recall@3 < 0.8，生成侧 faithfulness < 0.6 或 correctness < 0.6。50 条里 bad case ≤ 10 条算健康。
+### 4.11 多方案为什么要"先 END 等用户选"，而不是让 AI 问一句"确认用哪套"？★★★
 
-**线上指标**：LangSmith trace 的 groundedness score 分布（threshold 0.5 以下触发降级）、用户 👍/👎 反馈、API 响应时间分布。
+当用户要多方案（`variant_planner` 模式）时，`_install_next` 检测到 `capacity_report.mode == "variant_planner"` → 直接 **END**，把方案卡片推给前端，等用户选定后**下一轮请求**再报价。而不是让 AI 在本轮继续追问"选哪套"。
 
-**费用**：一次完整评测（50 条）约 0.33 元阿里云百炼费用，其中 deepseek-chat 150 次（query_rewrite 50 + generate 50 + judge 50）占 96%。query_rewrite 是最大可省点——fast_mode 关闭 rewrite 后费用砍到 1/3。
+原因：
+1. **交互形态适配**：多方案是富结构化卡片（含功率配比、台数、利用率），适合用户在前端点选，不适合在纯文本里让 LLM 追问再解析用户回答（解析易出错）。
+2. **状态正确承接**：用户选定后是一次新请求，靠 checkpoint 恢复 `capacity_report`，确定性规则识别"按方案 X 报价"直接进 quote，比 LLM 解析自然语言选择更稳。
+3. **与 LangGraph interrupt 的取舍**：LangGraph 的 `interrupt_before` 可以暂停图等外部输入再恢复，但本项目选择了更简单的"END + 下一轮 + checkpoint"——前端驱动、无状态恢复复杂度、天然支持用户中途改主意。代价是多一次 HTTP 往返，但对本场景可接受。
 
-### 1.16 生成侧评测的 judge prompt 是怎么设计的？为什么 correctness 不用参考答案全文对比？
+> 出处：`backend/app/agent/graph.py` `_install_next`、`backend/app/agent/agents/install_agent.py`
 
-**参考答案：** JUDGE_PROMPT 让 LLM judge 同时评三个维度，要求返回 JSON 格式（用 `_parse_judge_json` 容忍 markdown 代码块、前后缀文字、缺失字段）。关键设计：
+### 4.12 "续跑"恢复后会从暂停行继续吗？写操作（落库）放在哪里？★★★
 
-**correctness 不用 REF 全文语义相似度，而是 answer_key_facts 覆盖度比值**。原因：早期用 "REF vs LLM answer 全文语义对比"，correctness 在 0.35-0.55 波动——根因是 sample.json 的 REF 和 LLM 的 context 口径不一样（REF 写的是"急停按钮"，知识库写的是"交流输入故障"），judge 做语义比对时两边措辞差异打低分。改成 **facts_covered 覆盖数 / facts 总数**：
-- (1) 每条 sample 有 2-3 个精确事实点（如"120kW 断路器 D250"、"ACE1-W 防护 IP54"）
-- (2) judge 逐条检查 LLM 回答里提到了哪几个事实点
-- (3) correctness = 覆盖数 / 总数
-- (4) 基准真理来自 context（灌库时从知识库文档里提取），不来自 REF。**faithfulness 锁 correctness 上限**——编造的事实不能算覆盖。
+本项目的"续跑"**不是 LangGraph interrupt 式的行级恢复**，而是 **checkpoint 状态恢复 + 新一轮从头执行图**：
 
-### 1.17 Cross-Encoder 低置信度拒答门控解决了什么问题？阈值怎么选？
+- Round 2 进来时，LangGraph 从 checkpoint 恢复 `capacity_report`/`slots`/`history`，但图仍从 `planner_agent` 开始重新跑（不是从上次暂停的那一行继续）。因为本项目没有用 interrupt，没有"暂停在某节点中间"的状态。
+- 这要求节点逻辑对"已有状态"幂等/短路：如 `install_agent` 检测到已选方案就不再重新生成方案，直接进 quote。
+- **写操作（落库）放在图外面**：报价单、聊天消息的持久化在 `chat.py` 的 `event_gen` 里、流结束后执行（拿到完整 answer 与 artifacts 才写），不在图节点内写。好处是图节点保持纯计算/可重入，落库动作与 SSE 生命周期解耦，也避免图重试导致重复写库。
 
-**参考答案：** 问题背景：rerank 完后不管 top1 的 score 多低都塞给 LLM。当 top1 score < 0.3 时，检索到的 chunks 和 query 完全不相关，继续传给 LLM 会触发幻觉（瞎编）——早期评测里 edge_case（abstain 拒答测试）有 2/5 条瞎编，faithfulness=0.0。
+> 如果改用 interrupt：恢复会从暂停节点的下一行继续，写操作仍建议放图外或用幂等键。
+> 出处：`backend/app/agent/graph.py`、`backend/app/api/v1/chat.py`
 
-实现：`pipeline.py` rerank 后加门控，`_MIN_TOP1_SCORE = 0.3`，如果 reranked[0].score < 0.3 直接返回空列表 → generate 时 LLM 看到空 context 被迫说"暂时没有找到相关信息"。阈值选 0.3 是测试了 0.2/0.3/0.4 三档：0.2 太松（部分弱相关 chunk 过了还是幻觉），0.4 太紧（硬知识问答偶尔正常 chunk 也会被挡），0.3 刚好——Cross-Encoder score 的分布：强相关 0.6-0.9、弱相关 0.3-0.5、无关 0.1-0.2。fast_mode 跳过门控（不跑 rerank）。
+### 4.13 Checkpoint 恢复与 chat_message 持久化有什么区别？★★★
 
-效果：ABSTAIN BAD 从 2 降到 1，faithfulness 提升约 0.03。
+两个存储，目的不同：
 
-### 1.18 评测时 run_eval 和 run_gen_eval 为什么要共享 Milvus 预加载？会触发什么锁？
+| | Checkpoint（SQLite/Postgres） | chat_message（MySQL） |
+|---|---|---|
+| 存什么 | 图的**完整运行态**：capacity_report、slots、history、intent 等全部 state | **用户看到的消息**：role/content/创建时间 |
+| 用途 | 下一轮对话**恢复计算上下文**（续跑） | 会话历史**展示、审计、刷新页面重载** |
+| 写入时机 | 每个节点执行后由 LangGraph 自动写 | 流结束后由 `chat.py` 显式写 |
+|  schema 归属 | AgentState（图内部） | 业务表（chat 模块） |
 
-**参考答案：** 问题背景：pymilvus 的 `_collection._load()` 是 lazy import + 模块级锁，多协程同时调用会触发 `scipy.sparse._lil` 的 C 层锁死锁（Windows 下尤其明显）。评测脚本里 50 条 query × 4 个 embed × asyncio.gather 并发时就踩到了这个锁。
+为什么分两份：checkpoint 的 state schema 会随图演进频繁变，不适合当业务展示/审计的数据源；chat_message 是稳定的业务留痕。两者通过 `session_id`/`thread_id` 关联。重启后能"继续聊"靠的是 checkpoint（恢复运行态），而页面刷新能看到历史消息靠的是 chat_message。
 
-解决方案：trigger_eval 入口先做一次 Milvus 预加载（`collection.load()` 同步调用），等返回后再启动 asyncio.gather 的并发评测。预加载 try/except 兜底——已经 load 过的 collection 再 load 会报集合已加载的错误，catch 住就行。预加载耗时 ~500ms，之后所有并发 retrieve 调用都走已初始化的 client，不再触发 lazy import。
+> 出处：[README.md §4.6](file:///c:/Users/Administrator.DESKTOP-VH55UL7/Desktop/aoneng/aoneng-charging-pile/README.md)、`backend/app/agent/graph.py`、`backend/app/api/v1/chat.py`
 
-这个问题只在**评测场景的高并发 Milvus 调用**下出现——正常 Agent 请求是单 query 单 retrieve，不会并发 load，所以生产链路没触发过。
+### 4.14 会话运行态为什么用 SQLite/PostgreSQL 持久化，而不是进程内存？★★
 
-### 1.19 评测为什么要分 easy / medium / hard 三层？cross_doc 和 edge_case 加进去测什么？
+因为会话状态要满足：**跨请求（多轮）、跨进程重启、可水平扩展**。进程内存做不到：
 
-**参考答案：** 分层评测能精准定位哪个难度层弱，只看总体指标会掩盖问题。比如当前 hard 层 correctness 0.93 远高于 easy 层 0.65——根因是 easy 层里有几条画册大 PDF 的参数表 chunk 分散在不同 chunk 里，retrieve 只返回 top3，LLM 答不全所有 facts；而 hard 层的 cross_doc query 虽然需要多文档整合，但 facts 数量少（2-3 个）且 context 里确实有精确内容。
+1. **多轮续跑**：Round 1 和 Round 2 是两次独立 HTTP 请求（甚至不同时间），内存态在请求结束就没了，必须落盘才能下一轮恢复。
+2. **服务重启不丢**：进程重启后内存清空，用户的未完成方案/报价上下文就丢了；持久化后重启仍可续跑。
+3. **水平扩展**：多 worker 时内存态不共享，用户 Round 2 可能打到另一个进程。持久化（尤其换 Postgres/Redis checkpointer）后任意副本都能恢复。
 
-cross_doc（3 条 hard）测 **多文档检索+整合**能力：q050 "物业不同意施工怎么办？结合国家政策和安装流程" 需要从政策手册 + 安装指南 + 故障手册 3 个文档组合才能答全，不是单次 retrieve 能覆盖的。
+本项目当前用 `AsyncSqliteSaver`（WAL 模式），单进程可用；生产多副本应换 Postgres/Redis checkpointer。SQLite 的局限是单写者，高并发 checkpoint 写会锁竞争。
 
-edge_case（5 条 abstain）测 **拒答能力**：q045 "充电桩保险怎么买"、q046 "能不能用太阳能供电"——知识库确实没有答案，理想行为是 LLM 诚实说"暂无相关信息"而不是瞎编。早期评测里有 2-3 条瞎编（faithfulness=0.0），加了 Cross-Encoder 门控 + 拒答 prompt 约束后降到 1 条。abstain 类型的 correctness 不计入均值（因为没有 facts 可以覆盖），单独统计。
+> 出处：`backend/app/agent/graph.py` L293–L320
 
-### 1.20 你怎么解决 sample.json 的 doc_id 硬编码问题？
+### 4.15 SSE 怎么对接 Agent？为什么不把完整 Graph 事件原样发给前端？★★★
 
-**参考答案：** 早期 run_eval.py 的 relevant_doc_names 存的是 `{"doc_id": 9}` 数字主键，匹配逻辑是精确比较 `chunk.doc_id == sample.doc_id`。问题：Milvus 重建索引时 MySQL 表截断后自增主键从 1 重新开始，原来 doc_id=9 对应的 chunk 变成了 doc_id=3，但 sample.json 里还存着 doc_id=9，匹配全 miss → Recall@1/3/5 全 0。
+`_run_via_langgraph` 用 `compiled.astream(stream_mode="updates")` 拿到每个节点的**增量 state 更新**，然后在 SSE 桥接层**翻译成前端语义事件**：`intent` / `artifact` / `token` / `citations` / `agent_trace` / `done`。
 
-修复：把 sample.json 里的 doc_id 全换成 **relevant_doc_names（文档名字符串数组）**，匹配逻辑改成 `_doc_match(a, b)`：两边先 `_norm()` 归一化（去 `.docx`/`.pdf`/`.v3.2`/空格），然后检查互相包含（`a in b` 或 `b in a`）。例子：sample 写 `"充电桩故障排查手册"`，Milvus 实际存 `"充电桩故障排查手册 v3.2"` → 归一化后 `a="充电桩故障排查手册"` ⊂ `b="充电桩故障排查手册v32"` → 命中。abstain 类型 relevant_doc_names=[] → 跳过匹配给 neutral 值 1.0（不评检索召回，评拒答能力）。这个修复**永不失效**——不管索引重建多少次，文档名不变，匹配就不会错。
+不把完整 Graph 事件（原始 state dict）原样发前端的原因：
+1. **图内部状态 ≠ 前端展示模型**：state 里有 `slots`、`trace`、内部字段，前端不需要也不该感知图的内部结构；只关心"意图是什么、出了什么卡片、吐了什么字"。
+2. **增量更新会重复**：`stream_mode="updates"` 同一 artifact 可能在多次 state 更新中重复出现，桥接层用 `emitted_artifact_keys`（`type|quote_no`）去重，前端才能幂等渲染。
+3. **流式体验**：节点拿到的是完整 answer 字符串，桥接层按 4 字符切块模拟打字机，统一前端消费逻辑。
+4. **解耦演进**：图内部 state schema 改了（加字段），只要桥接层翻译不变，前端无需改动。
 
-### 1.21 评测结果前端展示超时怎么解决的？vite proxy 默认 30s 不够？
+> 出处：`backend/app/agent/graph.py` `_run_via_langgraph`、`backend/app/core/sse.py`
 
-**参考答案：** 三层 timeout 叠加问题：
-- (1) axios 全局 timeout=30s
-- (2) vite dev proxy 默认 proxyTimeout=30s
-- (3) 后端 run_eval + run_gen_eval asyncio.gather 完整跑 50 条约 3-5 分钟。
+### 4.16 文本、结构化事件和链路消息如何避免丢失或错绑？★★★
 
-修复：
-- (1) ragEval.ts 的 runRagEval 接口单独设 `timeout: 10 * 60 * 1000` 覆盖全局 30s
-- (2) vite.config.ts proxy 加 `timeout: 600000, proxyTimeout: 600000`（10 分钟）
-- (3) 后端 trigger_eval 加完整 try/except + return_exceptions，任何异常返回结构化 JSON 而不是直接抛 500。
+- **事件类型区分**：文本走 `token`（增量 delta，前端拼接），结构化走 `artifact`（带 `type` 区分卡片种类），链路走 `agent_trace`（带 `node` + `detail` + `ts`），互不混淆。
+- **artifact 去重与幂等**：用 `type|quote_no` 做 key 去重，防止 LangGraph 增量更新导致同一张卡片重复渲染。
+- **done 收尾**：`done` 事件携带完整 trace，前端据此知道流结束、做最终持久化与状态收尾。
+- **心跳保活**：SSE 长连接用心跳帧防代理超时断连。
+- **持久化兜底**：assistant 消息在流结束后落库（拿到完整 answer 才写），即使前端断连，服务端已生成的内容不会丢；用户刷新能从 chat_message 重载。
+- **顺序保证**：单会话串行处理（发消息中前端禁用输入），避免并发写 checkpoint 导致状态错乱。
 
-为什么不用 SSE 流式返回进度？可以做但当前阶段够用——完整评测 ~3 分钟，用户等 3 分钟出最终结果 vs 开 SSE 推进度，ROI 后者更低。等以后需要后台定时跑 + 前端轮询取结果时再做 SSE。
-
-### 1.22 为什么评测时要关闭 query_rewrite（fast_mode）？正式 RAG 为什么不关闭？
-
-**参考答案：** 关闭 query_rewrite 有两个理由：
-- (1) **省钱** —— 一次完整评测 50 条 × query_rewrite 1 次 = 50 次 deepseek-chat 调用，约 0.115 元；关闭后费用砍到 1/3
-- (2) **公平性** —— rewrite 本身有随机性，评测时开 rewrite 每次结果会多 ±5% 波动，不利于对比 RAG 管线优化前后的真实变化。
-
-正式 RAG 不关闭 rewrite 是因为用户 query 太口语化（"小区能装几台桩"），rewrite 转成"住宅场景交流慢充安装台数估算"后召回质量从 Recall@3=0.85 提升到 0.98。rewrite 的 3 个变体经过验证是性价比最高点——1 变体 Recall@3=0.88，3 变体 0.98，5 变体只提升到 0.985，边际收益递减。
-
-**实现**：`run_eval(fast_mode=True)` 和 `run_gen_eval(fast_mode=True)` 都支持 fast_mode 参数，内部检查 `if fast_mode: skip query_rewrite + skip Cross-Encoder rerank`。trigger_eval API 默认用 fast_mode 跑评测（快 + 省），正式 RAG pipeline.retrieve 用 full_mode（含 rewrite + rerank）。
+> 出处：`backend/app/agent/graph.py`、`backend/app/api/v1/chat.py`
 
 ---
 
-## Part 2 — Agent 专题（26 题）
+## 五、RAG 专题面试题与参考答案
 
-### 2.1 你这个 Agent 架构的总体设计是什么？
+> 下列题目针对本项目的 RAG 链路设计，参考答案均基于实际代码与运行常量（`backend/app/rag/`、`backend/app/agent/nodes/`、`backend/app/core/config.py`）；难度标记同前。RAG 的简短速查见附录 A1–A10。
 
-**参考答案：** 3 子 Agent + LangGraph StateGraph + generate.fast_path 确定性引擎 + **canonical intent 16→5 归一化**。LangGraph 拓扑：START → resolve_intent → 条件边 route_to_agent（**唯一路由入口**）→ {agent_quote | agent_install | agent_knowledge} → 条件边 _quote_after / _install_after → END。
+### 5.1 请画出本项目 RAG 的在线链路，并说明每一步在防什么问题？★★
 
-**核心设计分层（两层分离 + 归一化）**：
+`knowledge_agent` 调用 `rag/pipeline.py`，完整链路：
 
-- **Layer 1 resolve_intent**（意图识别）：query → **canonical intent 值**。LLM 首选（百炼 qwen-plus，30s 缓存，fallback DeepSeek）→ normalize_intent() 16→5 归一化 → low-conf-fallback rule intent（也归一化）→ Round 2 强制覆盖（state.variant_plans + selected_plan_label → canonical="quote" + _round2_vp_mode=True）。**resolve_intent_node 直接写 intent_plan**（LangGraph conditional edge 的 state 副作用不持久化，intent_plan 必须通过节点返回 dict 传递），同时写 canonical intent + slots + selected_plan_label + _round2_vp_mode + active_intent。
-- **Layer 2 route_to_agent**（路由决策，conditiional edge 函数）：canonical intent + state 条件 → 返回 agent 名称。动态覆盖（`_round2_vp_mode` + variant_plans 存在 → 直达 quote）→ 静态查表 `_AGENT_ROUTING`（**5 种 canonical intent → agent 执行计划**）。同时通过节点返回 dict 写 intent_plan（与 resolve_intent 同写 intent_plan 互为备份，确保后续节点能拿到）。
-- **normalize_intent()（slot_parser.py）**：LLM/规则可能输出 16 种细粒度 intent（quote_recommend / install_eval / variant_plans_then_quote...）→ 纯 dict lookup 归一化到 5 种 canonical。Round 1 降级保护内聚在这里（variant_plans_then_quote 中间值自动映射成 variant_plans）。
+```
+query
+  → Semantic Cache 命中检查（Redis，可配关闭）
+  → query_rewrite 生成 ≤3 个改写变体（QUERY_REWRITE_ENABLED 可关）
+  → 变体与原 query 余弦过滤（≥0.55 才保留，去冗余）
+  → 混合召回：每个变体并行 Milvus 向量(top-20) + ES BM25(top-20)
+  → RRF 融合去重（k=60，Milvus 权重 2.0 / BM25 1.0）→ pre_rerank top-20
+  → 无召回兜底：主路径空时单独跑一次 BM25 top-1
+  → Cross-Encoder Rerank（阿里云 qwen3.7-text-rerank）→ top-5
+  → Groundedness 事实自证（失败降级 Embedding 相似度）
+  → LLM generate（带 citations）
+  → 写回 Semantic Cache
+```
 
-**InstallAgent 内部只保留 variant_plans_shortcut**（真的调 variant_planner.generate_variant_plans 产出方案，是业务执行）。路由层的 Round 2 动态覆盖由 route_to_agent 处理（`_round2_vp_mode` + variant_plans 检测 → 直达 quote），业务执行和路由决策分层清晰。
+每一步防的问题：
+- **Semantic Cache**：防热 query 重复算 embedding/检索，降本降延迟。
+- **query_rewrite + 余弦过滤**：防用户口语化/省略导致召回不全；余弦过滤防改写跑偏引入噪声。
+- **双路召回**：向量防关键词漏召，BM25 防语义召不到型号/SKU。
+- **RRF**：防两路排序尺度不一致无法直接拼，用排名融合。
+- **无召回兜底**：防 RRF 把模糊候选过滤掉后彻底空结果。
+- **Rerank**：防召回 top-20 里真正相关的排后面。
+- **Groundedness**：防 LLM 基于检索内容编造。
+- **写回 Cache**：让相似问题下次命中。
 
-**_run_single_agent 无条件消费 intent_plan**：每个 agent 跑完自动从 intent_plan 移除自己。Agent 不再显式返回 intent_plan（variant_plans_shortcut 返回空 intent_plan → _install_after 直接 END）。
+> 出处：`backend/app/rag/pipeline.py`、[README.md §4.3](file:///c:/Users/Administrator.DESKTOP-VH55UL7/Desktop/aoneng/aoneng-charging-pile/README.md)
 
-LangGraph 4 节点（resolve_intent + 3 子 Agent）、3 条件边 + 1 普通边。核心设计理念：**确定性计算优先 LLM 生成**——报价计算、容量评估、方案生成三大场景全部用纯 Python 数学引擎（variant_planner / install_rules / quote_engine）跳过 LLM。5 种 canonical intent 让 LLM 只需要做 5 分类（准确率 >95%），细粒度差异（先算后报 vs 先报后算、改报价 vs 历史报价）交给确定性代码处理。
+### 5.2 为什么同时用 Milvus 向量和 ES BM25 双路召回？只用一路会怎样？★★
 
-### 2.2 为什么不用 LangChain ReAct Agent？
+两路互补的是**匹配方式**的盲区：
+- **纯向量（语义）**：能理解同义改写（"充电枪"vs"充电插头"），但对**精确关键词/型号/SKU/缩写**召回差——比如用户问"AEV-7K 国标执行标准"，向量可能把语义相近但不含该型号的文档排前面。
+- **纯 BM25（词频）**：型号、SKU、编号类关键词精确命中很好，但不理解语义——用户问"快充桩和慢充桩区别"，BM25 只看字面词，召回不全。
 
-**参考答案：** 三个原因：
-- (1) 确定性计算场景 ReAct 会让 LLM "think → call tool → think"，2-5s 延迟 + 可能算错或幻觉；generate.fast_path 用纯 Python 数学引擎 50ms 出结果、零幻觉
-- (2) 5 种 canonical intent 覆盖所有业务场景，当前 LLM 首选 + normalize_intent 16→5 归一化 + rule intent 兜底 + Round 2 强制覆盖的意图识别链路已经精准（准确率 >95%），用 ReAct 让 LLM 自主决策是"杀鸡用牛刀"
-- (3) ReAct 的无限循环问题（AutoGPT 类项目）——LangGraph recursion_limit=25 限制 + 槽位 fill 追问终止条件，从架构上避免死循环。
+双路 + RRF 融合后：语义相关的文档和含精确关键词的文档都能进候选集，再交给 rerank 精排。本项目还给向量路加权 2.0（>BM25 的 1.0），因为业务问句偏自然语言语义理解，rerank 不可用时倾向保留语义路结果。
 
-### 2.3 generate.fast_path 的设计逻辑是什么？覆盖了哪些场景？
+> 出处：`backend/app/rag/pipeline.py`、`backend/app/rag/fusion.py`
 
-**参考答案：** generate.fast_path 是 generate_node 里的一个条件分支：当 intent 属于 {variant_plans, install_eval, quote} 且 slots_complete=True 时，跳过 LLM 和 RAG，直接调 Python 确定性引擎算出结果。覆盖 3 大场景：
-- (1) **variant_plans**：小区 6 套梯度化方案（A-F 功率升序 + min(N_max, parking_spots) + 推荐打分 50%利用率/40%覆盖率/10%速度）
-- (2) **install_eval**：容量评估（P_limit = S×0.75×0.95 - P_other + N_max = floor(P_limit/(P×Kx))）
-- (3) **quote**：SKU 三级匹配 + 整数分金额计算 + 调 quote_engine.generate_quote。设计价值：零幻觉、零 LLM 费用、零格式不一致、<50ms 延迟。
+### 5.3 query_rewrite 为什么能提升召回？怎么控制改写不跑偏？★★★
 
-### 2.4 意图识别链路具体怎么实现？为什么 LLM 作为首选？
+**提升召回的原理**：用户输入往往口语化、省略、带指代（"这个怎么装"、"7kw 那个"），直接拿去检索会漏召。rewrite 让 LLM 把 query 扩展成 2–3 个更规范、信息更全的变体（补全指代、给出同义表述），相当于用多路 query 去"打捞"不同措辞的文档，提升 Recall。
 
-**参考答案：** 当前链路是 **"LLM 首选 → normalize_intent 16→5 归一化 → 一个 rule intent 兜底 → Round 2 强制覆盖"** 四级。
+**控制不跑偏的两道闸**：
+1. **余弦相似度过滤**：每个改写变体与原 query 做 Embedding 余弦，**< 0.55 的变体直接丢弃**（`pipeline.py` L107），防止 LLM 改写得离题万里、引入无关候选。
+2. **改写结果缓存**：rewrite 结果写 Redis（key 前缀 `rag:query_rewrite:`，TTL 24h），相同 query 不重复让 LLM 改写，既省成本也保证改写稳定不抖动。
 
-**Layer 1 resolve_intent_node 内部链路**（async，~500-1500ms）：
+另外整条 rewrite 失败时（LLM 异常），**静默降级为只用原 query**，不阻断检索（`pipeline.py` L88 try/except）。
 
-1. **LLM 首选**（唯一识别主路径）：调用 `llm_intent_classify_with_history(query, history, active_intent, last_missing_slots)`。百炼 qwen-plus 主源（30s Redis 缓存），fallback DeepSeek。可能返回任意细粒度 intent（quote_recommend / install_eval / variant_plans_then_quote...）。
-2. **normalize_intent 归一化**（**所有输出必经**，纯 dict lookup，零 LLM 调用）：16 种细粒度 → 5 种 canonical。Round 1 降级保护内聚在这里（LLM 输出 variant_plans_then_quote 中间值 → _NORMALIZE_MAP 自动映射成 variant_plans）。
-3. **rule intent 兜底**（唯一规则降级）：如果 LLM confidence < 0.7 或归一化后 intent=="knowledge_qa"，调 `_light_fast_rule(query)`（关键词轻量规则），**也走 normalize_intent**，confidence 提升到 min(原+0.3, 0.80)。
-4. **Round 2 强制覆盖**（后处理，**唯一需要 state 判断的场景**）：state.variant_plans 存在 + selected_plan_label 正则命中 → 无论 LLM/规则怎么判 → 直接产 canonical="quote" + `_round2_vp_mode=True` 标记。route_to_agent 检测这个标记跳过 InstallAgent 中转直达 QuoteAgent。
+> 出处：`backend/app/rag/pipeline.py`、`backend/app/rag/query_rewrite.py`
 
-**resolve_intent_node 写回 state 的字段**：intent（5 种 canonical 之一）/ intent_confidence / intent_detail / slots / slot_query / active_intent / selected_plan_label / _round2_vp_mode / intent_plan。
+### 5.4 RRF 融合是怎么算的？为什么 k=60、为什么给向量路加权？★★★
 
-**为什么 LLM 作为首选**：
-- LLM 对模糊 query（"帮我看看这个小区装桩"）的语义理解能力远超关键词 regex
-- LLM 做 5 分类准确率 >95%，细粒度差异（先算后报 vs 先报后算、改报价 vs 历史报价）由确定性代码处理更靠谱
-- 30s Redis 缓存让重复 query 零开销，fallback DeepSeek 做主备切换保证可用性
+**RRF（Reciprocal Rank Fusion）公式**（`fusion.py`）：
 
-**为什么要 Round 2 强制覆盖但 Round 1 降级可以内聚到 normalize_intent**：
-- Round 1 降级是**纯静态映射**：LLM 输出 variant_plans_then_quote → normalize 降级 variant_plans，不检查 state，纯 dict lookup，速度最快
-- Round 2 强制覆盖需要**检查 state**（variant_plans 存不存在、有没有 selected_plan_label），state 是运行时数据，必须在 resolve_intent 里做后处理，不能放进 normalize_intent 的静态 dict 里
+```
+score(doc) = Σ  weight_i / (k + rank_i + 1)
+```
 
-### 2.5 多轮对话的 history 继承机制是怎么实现的？
+- 对每个召回路，doc 的排名越靠前（rank 越小），贡献分越高；只看**排名**不看原始分数——这正好解决了向量相似度（0–1）和 BM25 分数（无上限、尺度不同）**无法直接相加**的问题。
+- 多路命中同一 doc 时分数累加，实现"多路都觉得相关 → 更靠前"的去重融合。
 
-**参考答案：** 两个核心机制（结构化记忆 + merged_query 槽位合并）+ checkpoint 自动恢复。
+**为什么 k=60**：k 是平滑常数，k 越大各路排名差异被压缩得越平（防止某一路 rank=1 碾压其它路），k 越小越放大头部排名。60 是工业界经验折中值，让头部文档有优势但不独大。
 
-**(1) 结构化记忆注入** — `active_intent` 和 `last_missing_slots` 两个 state 字段，resolve_intent_node 每轮 LLM 分类时从 state 取出这两个字段注入 prompt。LLM 知道"用户上一轮在聊 variant_plans + 上一轮追问缺车位"，能更准确判断当前 query 是补车位还是换话题。
+**为什么给向量路加权 2.0（BM25 为 1.0）**：业务问句偏自然语言，向量路整体质量更高；当 rerank 不可用（降级）时，希望融合结果偏向语义路而非字面匹配，所以给向量路更高权重。权重可配（`RRF_WEIGHT_MILVUS` / `RRF_WEIGHT_BM25`）。
 
-**(2) slots 合并** — `clarification_context(intent, query, history)` 把 history 中所有 user 消息 + 当前 query 合并成 merged_query，然后重新 `_pre_extract_slots`。解决"用户第 1 轮只说需求缺车位、第 2 轮只补车位"的多轮场景——history 里的 kVA 不会丢，只补车位后 slots 立刻齐全。
+> 出处：`backend/app/rag/fusion.py`、`backend/app/core/config.py`
 
-**(3) checkpoint 自动恢复** — LangGraph 的 `_run_via_langgraph()` 不传 history 到 initial state（`configurable.thread_id` 让 checkpoint 自动恢复完整历史）。上一轮 InstallAgent 产出的 variant_plans 也通过 checkpoint 持久化到下一轮，让 Round 2 的 selected_plan_label 正则匹配能命中。
+### 5.5 检索之后为什么还要 Cross-Encoder rerank？它和向量相似度有何本质区别？★★★
 
-### 2.6 为什么选择 SQLiteSaver？后续怎么升级？
+**为什么需要 rerank**：召回阶段（向量/BM25）是**双塔/独立编码**——query 和 doc 分别编码后算相似度，速度快但精度有限，top-20 里真正最相关的可能排在后面。rerank 用 Cross-Encoder 把 **query 和 doc 拼在一起**过模型做精细打分，能捕捉细粒度语义匹配，把 top-20 重排成 top-5 喂给 LLM，既保证上下文质量又控制 token 成本。
 
-**参考答案：** 当前默认用 `InMemorySaver`（`build_compiled_graph(use_checkpoint=True)` 未传外部 checkpointer 时回退 InMemorySaver）。设计：main.py lifespan 里可传入外部 checkpointer（如 AsyncSqliteSaver），传给 `get_compiled_graph(checkpointer=...)`；模块级单例 cached，避免每次请求都重编译 LangGraph。InMemorySaver 的问题：进程重启后多轮对话状态（intent_plan / slots / _install_clarifying）丢失，且多实例部署无法共享 checkpoint。升级路径：项目已用 MySQL，安装 `langgraph-checkpoint-mysql` 复用现有连接串即可，或用 PostgresSaver（独立 PG 实例）。
+**本质区别**：
 
-### 2.7 AgentState 里的 Annotated reducer 是什么？
+| 维度 | 向量相似度（Bi-Encoder） | Cross-Encoder Rerank |
+|------|------------------------|---------------------|
+| 编码方式 | query、doc 各自独立编码，doc 向量可离线预存 | query+doc 拼接后联合编码，需在线计算 |
+| 速度 | 快（检索时只算 query 向量） | 慢（每个候选都要与 query 现拼现算） |
+| 精度 | 较低，适合粗召回 | 较高，适合精排 |
+| 位置 | 召回阶段（top-20） | 召回之后（top-20 → top-5） |
 
-**参考答案：** LangGraph 的 state update 机制。默认 state 字段是 "覆盖更新"（新值替换旧值），Annotated reducer 实现 "累加更新"。本项目里只有 2 个字段用 Annotated reducer：`history` 和 `trace`（都是 `Annotated[list[dict], operator.add]`），其余字段全部是默认覆盖更新。例如 `trace` 字段的 reducer 是 `operator.add`，每次 agent_xxx_node 执行完 append 一个 trace entry，不会覆盖之前的。这样 LangGraph 跑完后 state["trace"] 就是完整的执行链路，可以被 SSE 桥接层读取并返回给前端。
+所以是**召回求全（粗、快）、rerank 求精（准、慢）**的两级漏斗。rerank 失败时降级为按 RRF 分数截取 top-5，不阻断。
 
-### 2.8 dispatch 白名单调度和 LangChain @tool 的区别？
+> 出处：`backend/app/rag/pipeline.py`、`backend/app/rag/reranker.py`
 
-**参考答案：** 本项目用 `dispatch()` + `@_register` 双模式装饰器注册到 `_REGISTRY` dict，而不是 LangChain 的 `@tool` + ToolNode。区别：
-- (1) dispatch 手动白名单 — 每个 intent 显式允许的工具列表（`tool_call.py` 里的 `INTENT_TO_TOOL` dict），防止 LLM 自主调错工具
-- (2) 装饰器零配置 — 新工具加 `@_register`（或 `@_register(name="X")`）自动进 `_REGISTRY` 注册表，不需要手动改 dict
-- (3) dispatch 统一入口 — 可以插入审计日志 / 限流 / 重试逻辑
-- (4) 本项目大多数场景 generate.fast_path 跳过 dispatch，dispatch 只在需要跨 Agent 协作的场景用到。
+### 5.6 什么是父子分块？为什么它能同时提升召回精度与生成质量？★★★
 
-### 2.9 variant_planner.py 这个确定性引擎的核心逻辑是什么？
+**父子分块（Parent-Child Chunking）**：一篇文档被切成两层：
+- **子块（child）**：粒度小（本项目约 250 token，overlap 50），单独向量化存入 Milvus，用于**检索匹配**——粒度小才能精准命中用户问的那个点。
+- **父块（parent）**：粒度大（约 1200 token），完整原文存 MySQL，**不向量化**——命中某个子块后，回溯它的 `parent_id` 取出完整父块喂给 LLM 生成。
 
-**参考答案：** 分 5 步：
-- (1) P_limit 硬约束 — `P_limit = S × 0.75 × 0.95 - P_other`（变压器容量 × 75% 负载率 × 0.95 功率因数 - 固定负荷）
-- (2) N_max 各功率档位 — `N_max = floor(P_limit / (P_single × Kx))`，Kx 同时系数查表（小区慢充 0.33 / 小区快充 0.40 / 车队快充 0.82 等 7 场景）
-- (3) 台数双约束 — `quantity = min(N_max, parking_spots)`（容量不超 + 不超车位）
-- (4) 6 套梯度化方案 A-F（功率升序：7 / 22 / 60 / 120 / 180 / 240 kW）
-- (5) 推荐打分 — `score = util_score×0.50 + cov_score×0.40 + speed_score×0.10`，利用率 85-98% 理想区间满分，<70% 打五折。
+**为什么兼顾两端**：
+- 只切大块：向量化时一个大块含多个主题，相似度被稀释，召不准；
+- 只切小块：召得准，但喂给 LLM 的上下文太碎，缺少前后文，生成质量差、容易断章取义；
+- 父子分块：**小块负责"找对位置"（召回精度），大块负责"给够上下文"（生成质量）**，用一次检索 + 一次回溯同时满足两者。
 
-### 2.10 variant_plans 为什么不做成独立 Agent？
+> 出处：`backend/app/rag/chunking.py`、`backend/app/rag/pipeline.py`（聚父块逻辑）
 
-**参考答案：** 三个理由：
-- (1) 确定性引擎逻辑只有 ~200 行，独立 Agent 会增加 SubAgent 类继承 + dispatch + 独立 generate 分支，代码膨胀 50-100%
-- (2) variant_plans 和 install_eval 共享 Kx 查表、变压器类型判定、P_other 逻辑，独立 Agent 会导致代码重复
-- (3) variant_plans 不需要调用任何外部 LLM 或工具——纯 Python 数学，放 InstallAgent 内部走 generate.fast_path 是最轻量的设计。什么时候拆？未来如果 variant_plans 需要接入 ERP 实时电价 / GIS 车位定位等外部数据源，那时才需要独立 Agent 管理工具调用链。
+### 5.7 Groundedness 事实自证是做什么的？它和 rerank 防的是同一类错误吗？失败时怎么降级？★★★
 
-### 2.11 LangGraph 的 conditional edge 和 supervisor 路由是什么关系？
+**不是同一类**，二者防的错误处在不同阶段：
+- **rerank** 防的是**检索错误**：候选集里相关文档排太靠后 → 解决"给 LLM 的上下文对不对"。
+- **Groundedness** 防的是**生成错误**：即使上下文对，LLM 仍可能超出上下文编造、或把上下文里"不适用"读成"适用" → 解决"LLM 的回答是否忠于给定上下文"。
 
-**参考答案：** `supervisor.route_to_agent` 是 LangGraph 的 conditional edge 函数，同时也是**项目唯一的路由决策入口**。resolve_intent_node 跑完后 LangGraph 条件边调用 `route_to_agent(state)`。
+**怎么做**：`groundedness_node` 在生成后，让 LLM 校验回答的关键事实是否都能在检索到的上下文里找到依据；不基于上下文的断言会被标记或剔除。
 
-**route_to_agent 内部做三件事**：
-1. **动态覆盖**（Round 2 选方案场景）：检测 `state._round2_vp_mode + state.variant_plans` 同时存在 → 覆盖静态 `[{install}]` 为 `[{quote}]`，跳过 InstallAgent 中转直达 QuoteAgent。`_round2_vp_mode` 是 resolve_intent 后处理里 state 有 variant_plans + 正则匹配到选方案时写的标记——**canonical intent 直接产 "quote"，路由层只需要看标记**，不需要再判断 variant_plans_then_quote 这个中间 intent 值
-2. **查表 `_AGENT_ROUTING`**（5 种 canonical intent → agent 执行计划）：`"quote"` → `[{quote}]`、`"install_then_quote"` → `[{install}, {quote}]`、`"variant_plans"` → `[{install}]`（variant_plans_shortcut 直达 variant_planner）、`"install"` → `[{install}]`、`"knowledge_qa"` → `[{knowledge}]`
-3. **写回 state**：`intent_plan`（唯一写入点）+ `_skip_phase2_co_install`（协作场景 QuoteAgent Phase 2 跳过容量评估）+ `_agent_instance`（预先实例化）
+**失败降级**：如果 groundedness 的 LLM 校验本身调用失败（超时/异常），**降级为用 Embedding 相似度**近似判断回答与上下文的一致性，而不是直接放行——保证至少有一层事实约束，只是精度不如 LLM 校验。
 
-**为什么路由决策点集中到 route_to_agent 一个函数**：路由是纯确定性逻辑——canonical intent → agent 执行计划。集中管理便于维护（新增 canonical intent 只改 `_AGENT_ROUTING` dict 加一行），也避免 agent 内部同时做业务执行和路由决策的职责混乱。Agent 内部只做业务执行（variant_planner / quote_engine / RAG），不做路由。
+> 出处：`backend/app/agent/nodes/groundedness.py`、`backend/app/agent/agents/knowledge_agent.py`
 
-### 2.12 quote↔install 协作条件边解决了什么问题？
+### 5.8 召回阈值和 citations 展示阈值为什么不设成同一个值？★★
 
-**参考答案：** LangGraph 原生条件边 + intent_plan 消费机制实现多 Agent 串行协作。
+因为**召回阶段和展示阶段的目标相反**：
 
-**当前架构**：`_run_single_agent` 跑完某个 agent 后**无条件消费 intent_plan**——自动从 intent_plan 里移除当前 agent。LangGraph 条件边（`_quote_after` / `_install_after`）检查 intent_plan 是否还有剩余项：有则串到下一个 agent，没有则 END。
+- **召回要"宽松不漏"**：`RAG_RELEVANCE_THRESHOLD = 0.5`（config L90）设得较低，让尽量多的候选进入 rerank/生成上下文——宁可多给 LLM 一点上下文，也不能把真正相关的文档挡在外面（漏召是 RAG 最致命的错误，LLM 无法弥补没看到的内容）。
+- **展示要"严格不错"**：`CITATION_MIN_SCORE = 0.50` + margin 门控（`CITATION_MARGIN_HIGH = 0.20`、`CITATION_MARGIN_LOW = 0.10`，最多显示 `CITATION_MAX_DOCS = 3` 个）控制**引用来源的数量与可信度**——margin 大说明 top1 明显领先，只展示 top1；margin 小说明前几个都相关，保留所有达标的，防止用户看到一堆弱相关引用或枚举类内容刷屏。
 
-**三个典型协作场景**：
+一句话：**召回漏斗开口大（求全），展示漏斗收口严（求准）**，两个阈值服务于不同环节，不能统一。
 
-| canonical intent | intent_plan（静态查表）| 实际路由链路 |
-|-----------------|------------------------|-------------|
-| `variant_plans` | `[{install}]` | agent_install → variant_plans_shortcut（直达 variant_planner 产方案）→ 返回空 intent_plan → _install_after END |
-| `install_then_quote` | `[{install}, {quote}]` | agent_install → _run_single_agent 消费 install → `[{quote}]` → _install_after 串到 agent_quote → END |
-| Round 2 选方案 | 动态覆盖 → `[{quote}]` | resolve_intent 检测 state.variant_plans + selected_plan_label → 产 canonical="quote" + `_round2_vp_mode=True` → route_to_agent 检测标记 → 直达 agent_quote（**跳过 InstallAgent 中转**）|
+> 出处：`backend/app/core/config.py`
 
-**为什么要无条件消费**：消费逻辑统一在 `_run_single_agent` 里做，每个 agent 只负责执行自己的业务逻辑，不需要关心后续有没有下一个 agent。intent_plan 由 resolve_intent_node 根据 canonical intent 一次性生成完整执行计划，agent 不修改 intent_plan，消费逻辑永远正确。
+### 5.9 Semantic Cache 是怎么命中的？为什么叫"语义缓存"却不是真语义匹配？挂了会怎样？★★★
 
-**为什么 variant_plans_shortcut 要返回空 intent_plan**：它真的干活（调 variant_planner 产出方案列表 + 引导用户选方案），跑完不需要串到其他 agent → 空 intent_plan 让 `_install_after` 条件边直接 END。
+**命中机制（当前实现）**：把 query 归一化后计算 **hash**，用精确匹配查 Redis（TTL 3600s）。也就是说，**只有字面完全相同（归一化后）的 query 才能命中**，并不是真正的"语义相似就命中"。
 
-### 2.13 槽位 fill 追问为什么不改成 LangGraph interrupt/resume？
+**为什么名不副实**：理想的 Semantic Cache 应该把 query 向量化后用 Milvus 做相似度检索，命中语义相近的历史结果。但当前为了简单和性能先用了精确 hash 方案——它能缓存"用户反复问同一问题"的高频请求（收益最大的一类），但换个说法就不命中。这是已知的简化，真语义命中需接 Milvus 相似度检索（尚未落地，面试中可作为改进点提出）。
 
-**参考答案：** LangGraph 的 `interrupt_before="slot_filling"` + Command(resume=clarified_query) 是更优雅的做法，但需要前端同时改造 SSE 协议——interrupt 时前端要检测 interrupt event、暂停、等用户回复、再发 Command。当前实现（追问 → 重走整个 LangGraph）功能正确且快（<200ms），代价是追问一次 = 整图重跑一次（浪费算力）。什么时候改？当前是 P2 优先级（半年内迭代），等前端有资源配合改造 SSE 桥接层时。当前方案先用着，算力浪费在并发量低时可忽略。
+**挂了会怎样**：Redis 不可用时，Semantic Cache（以及限流）都**静默降级为禁用**，RAG 正常走完整链路返回结果，只是不再命中缓存、延迟略增——缓存是可丢可重建的旁路，绝不阻断主链路。
 
-### 2.14 主备 LLM 切换是怎么实现的？
+> 出处：`backend/app/rag/semantic_cache.py`、`backend/app/rag/pipeline.py`、`backend/app/core/rate_limit.py`
 
-**参考答案：** `LangChainLLMFactory` 做了一个 ChatOpenAI 工厂，构造函数传入 `{primary: {...}, fallback: {...}}` 两套配置，两套都在初始化时创建好 ChatOpenAI 实例。调用时包装一层 async function 做 try-except：先调 primary，抛异常（RateLimit / Timeout / AuthError）→ 自动切 fallback 重试。LangSmith trace 里主备调用各自生成独立 generation observation，成功/失败状态都被记录。为什么不用切换时才创建实例：主备切换可能在单次请求内发生，预热实例省掉网络连接时间 ~50ms。
+### 5.10 文档更新后，怎么保证用户不会检索到已删除或过期的内容？★★★
 
-### 2.15 工具调用越权风险怎么控制？
+本项目知识数据存在 **Milvus（向量）+ ES（BM25）+ MySQL（父块原文）** 三库，更新时要保证三库一致，靠的是**幂等 + 补偿的最终一致性**，而非跨库事务（向量库不支持分布式事务）：
 
-**参考答案：** 三层防护：
-- (1) dispatch() 白名单 — 每个 intent 显式允许的工具列表（`INTENT_TO_TOOL`），L2 Agent-as-Tool 场景（install_evaluate）也在白名单里
-- (2) 路径参数兼容 — quote/detail/export 接口同时支持纯数字主键和 Q 开头报价单号（route 统一用 str 类型）
-- (3) dispatch 内部 try-except — 工具执行异常统一转成 `{"ok": false, "error": ...}` 返回，不抛到 LangGraph 外层。
+1. **以 doc_id 做幂等键**：重新灌库同一文档时，先按 doc_id 删除三库旧 chunk（Milvus 按 doc_id 过滤删、ES 删、MySQL 删），再写入新 chunk——重跑不会产生重复。
+2. **清 Semantic Cache**：文档变更后清掉相关缓存，避免旧答案被命中。
+3. **异步任务可重试**：灌库走 Celery，失败按 `MAX_ATTEMPTS` 重试，超时（`STALE_MINUTES`）的任务被回收重跑。
+4. **检索时回溯父块**：召回结果回溯 MySQL 父块，若父块已被删则不会返回。
 
-### 2.16 当前意图识别链路是什么架构？
+代价是存在**短暂不一致窗口**（旧 chunk 已删、新 chunk 写入中），对知识库场景可接受；金融/医疗等强一致场景才需要"先写新再切流"的灰度切换。
 
-**参考答案：** 两层分离架构（意图识别 Layer 1 + 路由决策 Layer 2），5 种 canonical intent 归一化 + normalize_intent 静态 dict lookup。
+> 出处：`backend/app/tasks/knowledge.py`、`backend/app/rag/ingest.py`
 
-**Layer 1 resolve_intent（意图识别，query → canonical intent）**：
-1. **LLM 首选**（百炼 qwen-plus + 30s 缓存 + fallback DeepSeek）
-2. **normalize_intent 16→5 归一化**（LLM 可能输出任意细粒度 intent，dict lookup 统一成 5 种 canonical）
-3. **low-conf-fallback rule intent**（confidence < 0.7 或 unknown 时触发，也走 normalize_intent）
-4. **Round 2 强制覆盖**（state.variant_plans + selected_plan_label → canonical="quote" + `_round2_vp_mode=True`）
+### 5.11 目录级 RBAC 权限是怎么在检索层落地的？会不会越权召回？★★
 
-**Layer 2 route_to_agent（路由决策，canonical intent → agent 执行计划）**：
-1. **动态覆盖**（检测 `_round2_vp_mode` + variant_plans → 直达 quote）
-2. **静态查表 `_AGENT_ROUTING`（5 种 canonical intent → agent 执行计划）**
+**落地方式**：检索接口接收当前用户的 `allowed_doc_ids`（有权限的文档白名单），在调用 Milvus `vector_search` 和 ES `bm25_search` 时都传入 `doc_ids=allowed_doc_ids` 作为过滤条件——无权限的文档**即使在库里、语义再相关，也不会被召回**。
 
-详细实现见 2.4，详细路由见 2.11。
+**为什么在检索层过滤而不是返回后再过滤**：如果先全量召回再在应用层剔，会出现两个问题：① 越权文档的内容已经进了 LLM 上下文，可能被生成进回答（造成泄露）；② 浪费 token 和算力。在召回引擎层用 `doc_ids` 过滤，从源头保证越权文档不进候选集。
 
-**一句话**：LLM 做语义理解（它擅长的事），normalize_intent 做归一化（纯确定性逻辑），route_to_agent 做路由查表（确定性逻辑）——各层职责单一。
+这是**最小权限原则**在 RAG 里的体现：权限控制必须下沉到数据访问层，不能只靠前端隐藏。
 
-### 2.17 AgentState 字段膨胀问题是怎么解决的？
+> 出处：`backend/app/rag/pipeline.py`（`doc_ids=allowed_doc_ids`）、`backend/app/core/rbac_service.py`
 
-**参考答案：** 当前 AgentState 共 34 字段，其中约 10 个字段只在单一分支使用（如 `transformer_type / Pother / parking_spots` 只在 variant_plans/install_eval 分支）。若再膨胀，解决方案有二：
-- (1) **State 子拆分** — 把 AgentState 拆成 `BaseState`（通用）+ `VariantPlansState`（方案专属）+ `QuoteState`（报价专属），在对应 Agent 节点用 `TypedDict` 子类型 + LangGraph 的 `Annotated` 只传递需要的字段
-- (2) **Lazy 初始化** — 只在 resolve_intent 确定意图后才注入该意图专属的 state 字段。当前 34 字段全量传递，有少量冗余但可读性好，暂不优化。
+### 5.12 怎么评估 RAG 好不好？离线评测与在线巡检分别看什么？★★★
 
-### 2.18 LangGraph 的 recursion_limit=25 是什么意思？为什么设 25？
+**离线评测（`eval/` + 前端 rag-eval 页）**：
+- 维护评测集（`rag_eval_sample`：query + ground_truth_context + answer_key_facts）。
+- 跑 `fast_mode`（跳过 rewrite + rerank，只测召回质量，50 条并行 10s 内完成），算 **Recall@K** 等指标——验证调配置（换模型、调阈值）是变好还是变坏，数据驱动而非凭感觉。
+- 前端可对比开/关某项配置的效果差异。
 
-**参考答案：** LangGraph 每个节点算一次递归，总递归次数到 recursion_limit 时抛 GraphRecursionError 防止死循环。设 25 的考虑：正常一次完整 Agent 流程（resolve_intent → Agent → generate）需要 3-5 次递归；多轮追问（slot_filling）可能需要额外 3-5 次；Agent-as-Tool 协作（install_evaluate）再加 3-5 次；留 15 次余量。这个值已经覆盖了项目所有正常场景，同时能快速暴露死循环（比如某个 Agent 内部 while 循环没正确退出）。
+**在线巡检（`rag/health.py`）**：
+- 每小时（3600s）自动跑一条完整检索链路（embedding → Milvus → ES → rerank），把可用性和阶段延迟写入 Redis（key `rag:health:last`，TTL 2h），`/api/rag-observability/health` 可读。
+- 价值：RAG 劣化（如 embedding 服务挂了、rerank 欠费）往往**不报错、只是回答变差**，巡检能在用户感知前暴露。
 
-### 2.19 generate.fast_path 的三种场景为什么都跳过 LLM？
+两者互补：离线评测看"**效果好不好**"，在线巡检看"**链路活不活**"。
 
-**参考答案：** 确定性计算场景用 LLM 有三个不可控风险：
-- (1) 算错 — LLM 做数学题可能算错 120×0.4=48 还是 49
-- (2) 幻觉 — LLM 可能编造不存在的产品型号或不合理的方案数
-- (3) 格式不一致 — 每次生成的表格列数、分隔符、缩进可能不同。generate.fast_path 用纯 Python 数学解决了这三个问题：variant_planner 的 6 套方案每次都是 A/B/C/D/E/F 固定格式；install_rules 的 P_limit 公式每次结果一致；quote_engine 的金额计算用整数分精确无误差。
+> 出处：`backend/app/eval/`、`backend/app/rag/health.py`、`backend/app/api/v1/rag_eval.py`、`backend/app/api/v1/rag_observability.py`
 
-### 2.20 SSE 桥接层是怎么实现的？
+### 5.13 RAG 链路上有哪些静默降级点？设计哲学是什么？★★★
 
-**参考答案：** 用 LangGraph 的 `astream(state, stream_mode="updates")` 拿到每个节点的 state update → graph.py 内部 `_format_sse` 把 update 里的关键字段映射成 6 种 SSE event：`intent`（意图识别结果）、`agent_trace`（Agent 执行链路）、`token`（最终回答）、`artifact`（报价卡片/产品推荐等富媒体）、`citations`（RAG 引用来源）、`done`（完成标记）。桥接层的复杂度：LangGraph 是一个同步图 → FastAPI chat.py 路由要把 async generator 桥接成 SSE 的 `text/event-stream` + `keepalive: 30`。
+本项目 RAG 链路几乎每个增强环节都有降级，主链路永不因单点故障中断：
 
-### 2.21 RateLimitMiddleware 是怎么做的？Redis 降级怎么实现？
+| 环节 | 故障时降级为 |
+|------|------------|
+| Semantic Cache | Redis 不可用 → 禁用缓存，走完整检索 |
+| query_rewrite | LLM 异常 → 只用原 query |
+| Embedding | 阿里云不可用 → 回退本地 FlagEmbedding |
+| Milvus 向量召回 | 失败 → 仅用 BM25 路 |
+| BM25 | 主路径无召回 → 单独跑 BM25 top-1 兜底 |
+| Rerank | 失败/不可用 → 按 RRF 分数截取 top-5 |
+| Groundedness | LLM 校验失败 → 降级 Embedding 相似度 |
+| LLM 生成 | 主源熔断 → 切备源（详见附录 C1） |
 
-**参考答案：** 纯 asyncio 实现（零第三方依赖），优先 Redis INCR+EXPIRE 原子计数器做多实例安全限速，Redis 不可用时自动降级到进程内 asyncio dict + asyncio.Lock。限 60 req/min/session_id，超限返回 429 + `{"code": 429, "message": "请求过于频繁"}`。Redis 可用性检测在应用启动时执行一次 ping()，成功则用 Redis，失败则静默降级。为什么要用 asyncio dict 而不是 sync dict：sync dict 在多协程并发写时需要 asyncio.Lock 保护，避免竞态条件。
+**设计哲学**：**核心链路可用性优先于单个增强功能**。RAG 里每个环节都是"锦上添花"——缓存、rewrite、rerank、groundedness 挂了都不该让用户拿不到回答。所以每个增强点都 try/except 降级到"没有它也能工作"的路径，把故障影响圈在局部，而不是让一次 embedding 超时导致整个 RAG 500。这也是面试中体现"工程成熟度"的要点：不是堆功能，而是知道每个功能挂了怎么办。
 
-### 2.22 输出脱敏层是怎么做的？为什么只在 DB 持久化版本脱敏？
+> 出处：`backend/app/rag/pipeline.py`、`backend/app/agent/nodes/groundedness.py`
 
-**参考答案：** `_redact_sensitive(text)` 正则替换：手机号中间 4 位 → `****`、身份证中间 11 位 → `***********`、邮箱整体 → `[EMAIL_REDACTED]`。应用时机：LangGraph generate_node 输出 answer 后、写入 DB 之前做脱敏。为什么不在 SSE token delta 流中脱敏：token delta 是增量字符串，在流式传输中做正则脱敏会导致"前几位明文 → 后几位脱敏"的半脱敏状态（用户可能在流式输出中先看到 1381234 再看到 138****5678）。解决方案：knowledge_qa 场景可以考虑缓存完整 answer 后一次性 emit token delta（牺牲微秒级延迟换安全）。当前选择在 DB 持久化版本脱敏，是业务风险和性能的折中。
+### 5.14 Embedding 与 Rerank 为什么用 provider=auto？为什么锁定 1024 维？★★
 
-### 2.23 LangSmith trace 是怎么接入的？
+**provider=auto**：检测到 `DASHSCOPE_API_KEY` 就走阿里云 API（毫秒级、质量稳定），没有 Key 时自动回退本地模型（FlagEmbedding）。好处：① 开发/测试环境不必配真实 Key 也能跑通；② 生产用 API、本地用模型，**同一套代码无缝切换**，避免环境差异导致行为不一致。
 
-**参考答案：** 全自动零侵入。LangGraph StateGraph 编译后自带 LangSmith trace 钩子，每个节点执行完自动上报 start / end / metadata；LangChain ChatOpenAI 工厂创建时传入 callbacks 默认包含 LangSmithCallbackHandler，LLM 调用自动上报 prompt / response / token usage；`@traceable` 装饰器加到 RAG pipeline.retrieve / variant_planner.generate_variants 上，确定性引擎也能被 trace。LangSmith 控制台可以看到完整链路：resolve_intent → agent_install → variant_planner → generate.fast_path，每个节点的耗时、输入输出、子 trace 层级。
+**锁定 1024 维**：`ALIYUN_EMBED_DIMENSIONS = 1024`。向量维度一旦写进 Milvus 集合就**不能改**——改维度必须重建整个集合、重新灌库。所以把维度固定为 1024，并在配置注释里推荐的模型（text-embedding-v4 / qwen3.7-text-embedding-flash）都默认 1024 维，确保**换 embedding 模型时不用重建向量库**，避免大规模数据迁移。
 
-### 2.24 LangGraph 的 state 更新机制是怎样的？
-
-**参考答案：** 两种更新方式：
-- (1) 节点返回一个 dict（`return {"answer": "xxx", "trace": [...]}`），LangGraph 自动 merge 到 state
-- (2) Annotated reducer 决定 merge 策略——默认 `operator.setitem`（覆盖更新）、`operator.add`（累加更新）、或自定义函数。本项目里 trace 字段用 `operator.add`（append 到列表末尾），intent 字段用默认（覆盖更新）。异步更新：LangGraph 的 astream() 返回异步 generator，每个 yield 的 updates dict 就是一个 state update 片段，可以被 SSE 桥接层实时读取并推给前端。
-
-### 2.25 你的 Agent 架构 v3 规划是什么？
-
-**参考答案：** Phase 3 三项：
-- (1) **Agentic RAG 升级** — KnowledgeAgent 从固定 pipeline.retrieve 升级为 `create_react_agent(llm, [retrieve_tool, rerank_tool, groundedness_tool])`，LLM 自主决定是否 rewrite、是否需要多轮 rerank、是否触发 groundedness 重检
-- (2) **PostgresSaver** — SQLiteSaver 升级 PostgresSaver，多实例部署就绪
-- (3) **Semantic Cache** — Redis + Milvus 热 query 缓存，15-25% 命中率，RAG 成本 -20%，热 query 0ms 返回。当前 v2 架构（3 子 Agent + generate.fast_path 确定性引擎）已经能稳定支撑生产，v3 是增强而非重写。
-
-### 2.26 车位硬性校验为什么是容量评估的前置条件？
-
-**参考答案：** 变压器容量评估的公式（`P_limit = S×0.75×0.95 - Pother`，`N_max = floor(P_limit/(P×Kx))`）算出的是"变压器理论上限"，与实际可装台数常脱节——例如 10000kVA 变压器按公式能算出 867 台 7kW 桩，但实际车位可能只有 50 个。所以 InstallAgent.run() 顶部加了车位置顶 guard：**install_then_quote / install** canonical intent 下先检查 `slots.parking_spots`，缺车位直接追问"请问车位总数是多少？"并返回（设置 `_install_clarifying=True`），不进入任何容量计算；有车位则用合并文本（history + query）重新提取 kVA/Pother 补全槽位，N_max 按 `min(理论值, 车位总数)` 封顶。多轮场景：第二轮用户补"50个车位"时，结构化记忆（active_intent + last_missing_slots）让 LLM 正确识别为补车位而非换话题，intent_plan 保持 install_then_quote 组合链路不降级；clarification_context 合并 history + query 补全 kVA/Pother；_install_after 条件边检测 `_install_clarifying` 直接 END，避免"请补车位"+"请选 SKU"两段追问拼接。注意两个坑点：
-- (1) `_install_clarifying` 是 TypedDict 字段，LangGraph 合并时会过滤未声明字段，必须在 state.py 显式声明
-- (2) 第二轮 guard 要先重置 `state["_install_clarifying"]=False`，否则 checkpoint 残留的 True 会导致第二轮误 END。variant_plans_shortcut 路径自带车位校验，不走这个 guard。
-
-### 2.27 normalize_intent 16→5 归一化为什么要做？解决了什么问题？
-
-**参考答案：** 归一化是当前架构的核心设计——把 LLM/规则可能输出的各种细粒度 intent 压缩成 5 种 canonical intent，让路由层只认识 5 种。
-
-**5 种 canonical intent 设计**：
-
-| canonical intent | 覆盖的原始 intent | 路由到 |
-|------------------|-------------------|--------|
-| `quote` | quote / quote_recommend / generate_quote / quote_history / modify_quote / batch_quote / recommend_product | QuoteAgent |
-| `install` | install / install_eval / device_status | InstallAgent |
-| `variant_plans` | variant_plans（variant_plans_then_quote 中间值也自动降级到这里）| InstallAgent.variant_plans_shortcut |
-| `install_then_quote` | install_then_quote / quote_with_install（两者统一，路由都是先 install 后 quote）| install → quote 串行 |
-| `knowledge_qa` | knowledge_qa / unknown | KnowledgeAgent |
-
-**为什么要做归一化**：
-
-1. **LLM 分类准确率高** — 5 分类准确率 >95%。LLM 对"先算后报 vs 先报后算"、"改报价 vs 历史报价"这种细粒度差异没有足够上下文，让它做 5 分类更靠谱
-2. **路由表简洁** — `_AGENT_ROUTING` 只有 5 行；`INTENT_TO_TOOL` 只有 5 行；`_VALID_INTENTS` 只有 5 种
-3. **Round 1 降级保护内聚** — normalize_intent 里 `variant_plans_then_quote` → `variant_plans` 一行 dict lookup 搞定
-4. **新增业务意图改动量最小** — 新增"充电桩状态查询"只改 `_NORMALIZE_MAP` dict 加一行 `"device_status": "install"`
-5. **消除 quote_with_install / install_then_quote 歧义** — 两个 intent 名字暗示顺序相反，但实际路由都是先 install 后 quote。归一化成 `install_then_quote` 后名字和行为一致，新 dev 不会误读
-
-**为什么 normalize_intent 是纯 dict lookup 而不是 LLM 做二次归一化**：
-- 零 LLM 调用成本
-- 零延迟（~1μs）
-- 确定性（同输入永远同输出）
-- 可测试（`assert normalize_intent("quote_recommend") == "quote"` 一行搞定）
-
-**为什么不把 Round 2 强制覆盖也放进 normalize_intent**：Round 2 需要检查 `state.variant_plans` 是否存在 + `selected_plan_label` 是否匹配——这是**运行时 state 判断**，不是静态映射。normalize_intent 函数签名是 `normalize_intent(raw: str) -> str`，只接收字符串，不看 state，保持纯函数。需要 state 判断的路由决策留在 resolve_intent 后处理和 route_to_agent 动态覆盖里。
-
-### 2.28 variant_plans_then_quote 这个 intent 值还会出现吗？
-
-**参考答案：** 不会作为 canonical intent 出现。`_NORMALIZE_MAP` 里保留了 `"variant_plans_then_quote": "variant_plans"` 的兜底映射——如果 LLM 或 rule intent 分类器输出了这个值（说明上游没做归一化），normalize_intent 会自动把它降级成 `variant_plans`。
-
-**路由为什么降级**：variant_plans_then_quote 在 Round 1 场景（state 还没有 variant_plans）本质上就是"先跑 InstallAgent variant_planner"——和 variant_plans 的路由完全一样（都是 `_AGENT_ROUTING["variant_plans"]` → `[{install}]`）。Round 2 场景由 `_round2_vp_mode + variant_plans` state 判断独立覆盖，不走这个 intent 值。
-
-**降级的好处**：一个 canonical intent → 一种路由行为，不会出现"同一个 intent 在不同场景路由不同"的代码难读问题。
+> 出处：`backend/app/core/config.py`、`backend/app/llm/embedding.py`
 
 ---
 
-## Part 3 — 综合场景题（10 题）
+## 六、综合场景题：把 RAG、Agent 与充电桩业务串起来
 
-### 3.1 用户发了一个很短的 query "30个车位"，你的系统怎么处理？
+> 这类题考察把架构知识落到具体业务场景的能力，没有唯一答案，重点是思路清晰、能定位到代码层。
 
-**参考答案：** 完整链路：
+### 6.1 用户说"预算两万，给我推荐"，Agent 应该如何处理？
 
-**(1) resolve_intent_node（LLM 首选）** — 调 `llm_intent_classify_with_history("30个车位", history, active_intent=上一轮意图, last_missing_slots=上一轮追问的槽位)`。history 里上一轮 InstallAgent 追问了"请补充车位信息" + active_intent="variant_plans" → LLM 结合上下文判断当前 query 是补车位 → 返回 `intent="variant_plans"`, confidence=0.92。normalize_intent 归一化后仍是 `variant_plans`。
+走 `quote` 路径：
 
-**(2) route_to_agent（路由查表）** — `_AGENT_ROUTING["variant_plans"]` → `[{agent:"install"}]`，Round 2 动态覆盖不触发（state.variant_plans 不存在）。
+1. planner 识别 `quote`，槽位提取到 `budget=20000`，但缺关键槽位（型号/功率/数量、执行标准）。
+2. `clarify_agent` 追问：需要确认桩功率（如 7kW 交流 / 120kW 直流）、数量、国标/欧标/美标——因为只有这些确定才能匹配 SKU 算金额，单有预算无法唯一确定方案。
+3. 若用户补全（如"7kW 国标，尽量多"），`quote_agent` 用 `sku_matcher` 匹配 `product` 表，`quote_engine` 按预算反推可买台数（整数分计算），输出报价单。
+4. 若用户始终不给型号，可结合容量评估（引导走 `install_then_quote`）先出方案再报价，而不是凭空推荐。
 
-**(3) agent_install → variant_plans_shortcut** — slots 预提取出 `parking_spots=30`，然后调 `clarification_context` 合并 history user + 当前 query 得到 merged_query="小区 2000kVA 园区规划方案 30个车位" → `_pre_extract_slots` 得到 transformer_kva=2000 / parking_spots=30 / transformer_type=dedicated / Pother=0 → slots_complete=True。
+考察点：**预算是约束不是完整槽位**，不能用 LLM 编一个型号凑预算；缺关键槽位必须追问，确定性匹配不臆造。
 
-**(4) generate.fast_path(variant_plans)** → 调 variant_planner.generate_variant_plans 算出 A-E 5 套梯度化方案 → capacity_detail.build_variant_plans_lines 组装完整计算过程（P_limit 展开 + 每套 N_max 计算 + 对比表 + 引导话术）。
+### 6.2 用户说"这款和刚才那款，功率有什么区别？"
 
-**(5) InstallAgent 返回空 intent_plan** → `_install_after` 条件边直接 END。
+这是一个**多轮指代 + 产品数据查询**场景：
 
-关键：**结构化记忆注入 + clarification_context merged_query 合并**，两者缺一不可。如果上一轮不是 variant_plans（比如上一轮在聊知识问答），active_intent="knowledge_qa" + last_missing_slots=[] → LLM 可能返回 unknown → 走 `_light_fast_rule` 低置信度兜底（车位+数量关键词 → 归一化到 `install`）。
+1. "这款/刚才那款"是指代，单看本轮 query 无法解析。planner 带上 `history`（上一轮展示过的产品/方案）做意图分类，判为产品对比。
+2. 解析指代：从 checkpoint 的 `history` / 上一轮 `selected_skus` 或 `sku_list` 中取出最近提及的两个产品。
+3. 数据来源：功率、标准等在 MySQL `product` 表（确定性数据），产品卖点/适用场景在知识库（RAG）。两者结合：参数对比用 DB 确定性数据，解释性内容走 RAG。
+4. 输出带 citations 的对比回答。
 
-### 3.2 用户先问 "60kW 直流桩报价"，选了卡片后发 "1台 ANDC1-60HP2"，你的系统怎么走？
+考察点：**指代消解依赖多轮状态**（history/selected_skus 从 checkpoint 恢复），以及**结构化数据（DB）与非结构化知识（RAG）的分工**。
 
-**参考答案：** 完整链路：
+### 6.3 用户从方案咨询突然问"我的订单/安装进度到哪了"
 
-**(1) resolve_intent_node（LLM 首选）** — LLM 看到 history 里上一轮 QuoteAgent 追问 "请选择 SKU/补充数量" + active_intent="quote" + last_missing_slots=["SKU", "数量"] → 返回 `intent="quote"`, confidence=0.95。normalize_intent 归一化后仍是 `quote`。
+考察**意图切换 + 能力边界**：
 
-**(2) route_to_agent（路由查表）** — `_AGENT_ROUTING["quote"]` → `[{agent:"quote"}]`。
+1. planner 每轮重判 intent，本轮会判为非报价/评估类。本项目的 canonical intent 只有 4 类（knowledge_qa/install/quote/install_then_quote），**没有 order_query 工具能力**，所以会归到 `knowledge_qa` 走 RAG 兜底——回答"订单/安装进度请通过 App 或官方渠道查询"，而不是伪造一个"设备配送中"的状态。
+2. 如果未来要支持真实订单查询，应新增 canonical intent + 对接订单系统 API，并在意图识别里正确路由；在那之前，**宁可不答也不伪造**是正确的安全边界。
 
-**(3) agent_quote → generate.fast_path(quote)** — `_force_tool_name="generate_quote"` 绕过 tool_call_node。`clarification_context` 合并两轮 → merged_query 里 SKU=ANDC1-60HP2 / qty=1 / category=直流桩 → slots_complete=True。dispatch("generate_quote", args) → quote_engine 三级 SKU 匹配 → 计算金额（整数分避免浮点误差）→ 生成 PDF → agent_quote 返回 answer。
+考察点：知道**哪些能力在系统边界内、哪些在边界外**，以及边界外的请求如何优雅降级（RAG 兜底/拒答）而非幻觉编造。
 
-**(4) _quote_after 条件边** — 检查 intent_plan（`_run_single_agent` 已自动消费 quote）→ `[]` → 直接 END。
+### 6.4 模型说"方案已经保存"，但页面没有方案，如何定位？
 
-**如果用户首轮就说 "60kW 直流桩报价 + 要装几台容量够"** — LLM 可能返回 `install_then_quote` → `_AGENT_ROUTING["install_then_quote"]` 查表得 `[{install}, {quote}]` → 先路由 agent_install 算 N_max → 跑完后 `_install_after` 串到 agent_quote（`_skip_phase2_co_install=True`，QuoteAgent Phase 2 跳过容量评估避免重复输出）。
+分层排查：
 
-### 3.3 如果 LLM 主源突然挂了，整个系统怎么自动恢复？
+1. **前端渲染层**：是否收到 `artifact` 事件？`capacity_report` 的 `type` 是否被前端正确识别为方案卡片？`emitted_artifact_keys` 去重是否误杀？（打开浏览器 Network 看 SSE 流里有没有 artifact 事件）
+2. **SSE 桥接层**：`graph.py` 里该节点是否产出了 `artifact`？`mode` 是否为 `variant_planner` 但 `_install_next` 走了 END 没推？（看 `agent_trace` 事件确认节点执行顺序与 detail）
+3. **图执行层**：`install_agent` 是否真的生成了方案？查 `capacity_report.capacity_ok` 和 `variants`——可能容量不足（`capacity_ok=False`）或槽位缺失走了 clarify，根本没出方案。
+4. **持久化层**：方案是否需要落库？本项目 `capacity_report` 主要是运行态（checkpoint），展示靠 SSE artifact；如果用户刷新页面，运行态可能没持久化到业务表，需要确认产品是否把方案存了 MySQL（`install_item`）。
+5. **checkpoint**：多轮时是否恢复对了 thread？session_id 是否一致？
 
-**参考答案：** 四层降级链：
-- (1) **LLM 主源 → 备源** — LangChainLLMFactory 调用 primary 失败（RateLimit / Timeout / AuthError）→ 自动切 fallback（阿里云百炼 qwen-plus）重试
-- (2) **Rerank → term_coverage** — 阿里云 rerank API 不可用 → 用本地 term_coverage 打分（检索结果和 query 的关键词重叠度）代替
-- (3) **ES BM25 → MySQL 内存 BM25** — ES 不可用 → `BM25MemoryRetriever` 从 MySQL 拉 doc 列表在内存算 BM25
-- (4) **Embedding 云端 → 本地** — 阿里云百炼 embedding 不可用 → 本地 bge-large-zh-v1.5（CPU 跑慢但兜底）。所有降级都是零配置、自动触发、不影响主链路。LangSmith trace 能看到降级切换（generation observation 的 model 字段从 deepseek-chat 变成 qwen-plus）。
+考察点：能按 **前端 → SSE → 图节点 → 持久化** 的链路逐层定位，而不是只猜"模型出错了"。
 
-### 3.4 如果 Milvus 和 ES 同时挂了，RAG 怎么降级？
+### 6.5 命中了某产品章节，却把"不适用"答成了"适用"，怎么分析？
 
-**参考答案：** 三层降级：
-- (1) Milvus 不可用 → 跳过 vector_search，只剩 BM25 单路召回
-- (2) ES 不可用 → 跳过 bm25_search，只剩 Milvus 单路召回 + MySQL 内存 BM25 兜底
-- (3) 两者都不可用 → 直接返回空检索结果 + 自动触发 KnowledgeAgent 的 LLM 兜底（让 LLM 用通用知识回答 + 提示用户知识库暂时不可用）。降级触发条件：asyncio.gather 内每个 retriever 独立 try-except，抛异常时返回空列表，不阻塞其他 retriever。fusion 阶段拿到空列表时用 RRF 权重自动稀释。
+这是 RAG 幻觉/误判问题，按链路排查：
 
-### 3.5 Slot filling 追问最多能追几次？怎么防止无限循环？
+1. **召回对不对**：命中的章节是不是真的相关？查检索阶段返回的 chunks 与 rerank 后的 top-5——可能 rerank 把不相关的排到了前面，或 `RAG_RELEVANCE_THRESHOLD` 太松放进了噪声。
+2. **上下文够不够**：父子分块回溯的父块是否完整？是否只给了 LLM 子块的零碎内容导致它误读？
+3. **Groundedness 是否生效**：`groundedness_node` 应该校验"回答关键事实是否有上下文依据"，若它降级了（如 LLM 调用失败回退到 embedding 相似度），可能放过了无依据的断言。查日志看 groundedness 是通过还是降级。
+4. **生成 prompt**：是否明确要求 LLM 只能基于给定上下文、不明确就说"不适用/未提及"？prompt 里有无反幻觉约束。
+5. **评测验证**：用 `eval/` 跑这条 query 看 Recall 和事实一致性，定位是召回问题还是生成问题。
 
-**参考答案：** 理论上无上限，但有三个自然终止条件：
-- (1) 用户某轮 query 补齐了所有缺失槽位 → slots_complete=True → 进入 generate.fast_path，不再追问
-- (2) LangGraph recursion_limit=25 强制终止（如果某个 Agent 内部 while 没正确退出）
-- (3) 追问文案包含固定终止词 → clarification_context 检测到用户回复 "不知道" / "没有" / "不需要" 等 → 触发 generate.fast_path 走最大容忍值（如小区场景 Pother 默认 20kW）。当前设计的潜在风险：如果用户一直只说补充信息（如 "40台" → 追问容量 → "800kVA" → 追问场景 → "小区"），每次补充都会重新走完整 LangGraph，但只要每次都新增槽位信息，链路是收敛的（槽位数有限，最多 5-7 个）。
+考察点：理解 RAG 各环节的职责边界（召回/重排/事实自证/生成），能逐层定位幻觉来源，而不是笼统说"模型不行"。
 
-### 3.6 并发场景下 SQLite checkpoint 会有什么问题？
+### 6.6 服务重启后还能聊天，为什么这不等于所有任务都自动恢复？
 
-**参考答案：** SQLite 有单写者锁，多进程或多协程并发写 checkpoint 行时会触发 `database is locked` 错误，错误率随并发上升（并发 50 会话时写冲突率 ~15%）。解决方案：
-- (1) 生产部署前升级 PostgresSaver（项目已用 MySQL，换 MySQLSaver 也行）
-- (2) SQLiteWAL 模式（Write-Ahead Logging）缓解但不根治
-- (3) 单实例部署 + Uvicorn workers=1 已经能稳定支撑 50 会话，当前并发量下 SQLite checkpoint 锁冲突率 <1%。未来如果要上 K8s 多实例，必须换 PostgresSaver。
+因为**不同类型的状态持久化能力不同**：
 
-### 3.7 为什么 dispatch 要手动白名单而不是自动路由？
+1. **能恢复的**：① 会话运行态（checkpoint 落盘）→ 重启后同一 session 可续跑；② 聊天消息（MySQL）→ 刷新能看到历史；③ 已完成的报价单（MySQL）→ 不丢。
+2. **不能恢复的**：① **进行中的异步任务**（Celery 灌库任务在 RabbitMQ 里可重跑，但正在执行的 worker 进程任务会中断，靠幂等重试补偿）；② **正在流式生成的请求**（进程死了，那个 asyncio task 没了，前端 SSE 断连，需用户重发）；③ **进程内状态**（熔断计数器、运行中 task 映射表）重启清零。
 
-**参考答案：** 手动白名单是有意设计。三个理由：
-- (1) **安全** — LLM 不可能自主决定"我要调 modify_quote 还是 generate_quote"，只能走白名单允许的工具
-- (2) **可预测** — 每个 intent 能用哪些工具完全固定，新开发者看 `INTENT_TO_TOOL` dict 一眼就知道每个场景的工具集
-- (3) **调试** — dispatch 入口可以打统一日志、做限流、重试，自动路由下这些能力难统一。自动注册用装饰器 `@_register`（或 `@_register(name="X")`）实现 — 新工具加装饰器自动进 `_REGISTRY` 注册表，不需要手动改 dict，兼顾了白名单安全和零配置扩展。
+所以"还能聊天"只说明 checkpoint + 业务持久化生效，不等于"所有进行中的任务无缝接续"。要做到后者需把运行中 task 映射外置（Redis）+ 幂等可恢复的任务设计。
 
-### 3.8 你的 Agent 架构和 AutoGPT 的核心区别是什么？
+考察点：区分**持久化状态**与**运行时/进程内状态**，知道哪些能跨重启、哪些不能。
 
-**参考答案：** 三个本质区别：
-- (1) **控制流** — AutoGPT 是 LLM 自主决策的无限 while 循环（plan → act → observe → plan...），本项目是 LangGraph 显式拓扑（resolve_intent → 条件边 → Agent → generate），控制流是确定性的
-- (2) **确定性 vs LLM** — AutoGPT 让 LLM 做数学题、写代码、算容量，本项目把数学计算交给纯 Python 引擎（variant_planner / install_rules / quote_engine），LLM 只做 RAG 综合和自然语言生成
-- (3) **幻觉管理** — AutoGPT 用 reflection/critic 等 prompt engineering 试图让 LLM 自我纠错，本项目从源头消除幻觉（核心场景不经过 LLM），knowledge_qa 用 Groundedness 硬阈值截断。结果对比：AutoGPT 可能算错 / 死循环 / 成本不可控，本项目确定性场景 50ms 出结果、零幻觉、零 LLM 费用。
+### 6.7 如何评价一次端到端对话是不是成功？
 
-### 3.9 如果你是面试官，你会让这个系统做什么压力测试？
+分维度，且要**可量化**：
 
-**参考答案：** 三轮递进式测试：
-- (1) **功能覆盖** — 50 条 RAG 评估集 + 13 种意图覆盖 + 多轮追问补全 + 跨 Agent 协作（quote_with_install），每条 query 跑 3 次取平均值
-- (2) **并发压测** — artillery 或 locust，SSE 连接数从 10 → 50 → 100 → 200 阶梯，监控 P95 延迟 / checkpoint 写冲突率 / LLM API 限流错误率
-- (3) **故障注入** — 分别让 Milvus / ES / DeepSeek API / 阿里云百炼 / Redis 挂掉，验证每一层降级是否正确触发、前端是否收到清晰的降级提示、LangSmith trace 是否完整记录降级链路。还有一个很重要的测试：**历史会话一致性** — 同一个 session_id 跑 20 轮追问，最后 checkpoint 里的 state["history"] / state["trace"] 是否完整无截断。
+1. **路由正确**：intent 分类是否命中预期路径（可用评测集算准确率）。
+2. **业务结果正确**：容量评估的 N_max 与公式手算一致、报价金额 = 单价×数量（整数分）无误——这是硬指标，可单测断言。
+3. **RAG 质量**：回答是否 grounded（有 citations 支撑）、Recall@K、无幻觉（可由 eval 集的 answer_key_facts 校验）。
+4. **体验指标**：首字延迟、端到端耗时、是否流式、是否因超时降级。
+5. **完成度**：用户是否拿到了期望产物（报价单卡片 / 容量报告 / 带引用的回答），而不是被反复追问或报错。
+6. **业务转化（需真实数据）**：报价单生成量、转化率——代码里拿不到，需据实补充。
 
-### 3.10 未来 6 个月你对这个 Agent 架构的演进规划是什么？
+本项目已有 `eval/` 做 RAG 离线评测、`rag/health.py` 做在线健康巡检，但 Agent 端到端的自动化评测（mock LLM 断言路由与产物）正是测试收口要补的方向。
 
-**参考答案：** 分三期：
-- (1) **Phase 3（1-2 月）** — KnowledgeAgent Agentic RAG 升级（create_react_agent 让 LLM 自主决定检索策略）、PostgresSaver 多实例就绪、Semantic Cache 热 query 缓存
-- (2) **Phase 4（3-4 月）** — Slot filling LangGraph interrupt/resume（零重算）、dispatch 装饰器自动注册补全、工具参数 Pydantic schema 校验、LLM token 计费追踪
-- (3) **Phase 5（5-6 月）** — 多模态 VLM 接入（故障图片识别 + 安装施工图解析）、Bad Case 自动归集 + 每周 CI 跑评估集、SSE → WebSocket 切换（支持双向通信）。核心演进原则：**先保证稳定性和可观测性，再增强 Agent 自主能力**，避免为了"更智能"牺牲"更可靠"。
+### 6.8 如果让你介绍最难的两个问题，你怎么回答？
+
+选两个体现深度与诚实度的（不唯一，供参考）：
+
+**问题一：伪流式的首字延迟。** 现状是确定性节点先算出完整 answer 再按 4 字符切块模拟打字机，首字延迟 = 完整生成时间，用户感知"卡"后才吐字。改进方向是让节点透传 LLM 的 `astream` generator 直接桥接 SSE，而不是等完整 answer——但要处理流式中途失败切换备源的状态一致性。这个问题难在"体验优化"与"故障一致性"的权衡。
+
+**问题二：水平扩展的状态外置。** 现状 checkpoint（SQLite）、熔断计数器、运行中 task 映射都在进程内，单进程可用但限制多副本。要外置到 Postgres/Redis，难点是：checkpoint 换 checkpointer 后多写者并发、熔断状态跨进程共享的一致性、运行中 task 取消的跨实例寻址（需 sticky session 或共享取消标记）。这是从"能跑"到"生产高可用"的关键一跳。
+
+（能说出自己项目的不足与改进路径，比只讲亮点更能体现系统思维。）
 
 ---
 
-## 评分说明
+## 附录：延伸追问题库
 
-| 难度 | 题号示例 | 对应能力 |
-|------|---------|---------|
-| 初级 | 2.1 / 2.11 / 2.13 / 3.1 | 理解 LangGraph 基础、RAG 基本流程 |
-| 中级 | 1.3 / 1.4 / 2.3 / 2.9 / 2.22 / 3.2 | 理解 hybrid retrieval、rerank 阈值、generate.fast_path 设计、脱敏方案 |
-| 高级 | 1.8 / 2.6 / 2.14 / 2.25 / 3.3 / 3.8 | 理解多层降级链、AsyncSqliteSaver 升级、主备 LLM、与主流方案差异 |
-| 专家 | 1.7 / 2.20 / 2.23 / 3.9 / 3.10 | 理解 Semantic Cache 设计权衡、SSE 桥接层、LangSmith 全链路 trace、压力测试方法论、架构演进方向 |
+> 以下为按技术域整理的追加追问，均基于代码核验，供面试官深挖或候选人自查。
+
+### A. RAG 检索全链路
+
+> 本节为 RAG 的简短速查；详细展开（含在线链路图、阈值/常量、降级设计）见 [第五章 RAG 专题](#五rag-专题面试题与参考答案)。
+
+- **A1 ★★** 为什么同时用 Milvus（向量）和 ES（BM25）？单路不行吗？→ 纯向量漏召回型号/SKU/缩写，纯 BM25 不理解同义改写；RRF 融合兼顾，且给向量路加权 2.0（rerank 不可用时偏向语义路）。出处 `rag/fusion.py`、`rag/pipeline.py`。
+- **A2 ★★** Embedding/Rerank 为什么 `provider=auto`？→ 有 `DASHSCOPE_API_KEY` 走阿里云（毫秒级、固定 1024 维），否则回退本地 FlagEmbedding；锁定 1024 维避免换模型重建集合。出处 `llm/embedding.py`。
+- **A3 ★★★** RRF 公式？为什么 k=60？为什么加权？→ `score=Σ weight/(k+rank+1)`；k=60 是折中常数；加权让 rerank 降级时偏向语义路。出处 `rag/fusion.py`。
+- **A4 ★★★** rerank 之后为什么还要 groundedness？→ rerank 管"检索对不对"，groundedness 管"生成信不信"，抑制 LLM 超出上下文编造。出处 `agent/nodes/groundedness.py`。
+- **A5 ★★** `fast_mode=True` 跳过什么？为什么评测用它？→ 跳过 query_rewrite 和 rerank（不影响 Recall@K），50 条评测集 10s 内跑完，评测与生产配置解耦。出处 `rag/pipeline.py`。
+- **A6 ★★** 父子分块怎么存？→ 子块 250token 向量化存 Milvus（精细匹配），父块 1200token 原文存 MySQL（喂 LLM 保证完整），命中子块回溯父块。出处 `rag/chunking.py`。
+- **A7 ★★** context 与 citations 阈值为什么不统一？→ 召回宽松不漏（`RAG_RELEVANCE_THRESHOLD` 低），展示严格不错（`CITATION_MIN_SCORE` + margin 门控）。出处 `core/config.py`。
+- **A8 ★★★** 文档更新怎么保证不返回过期内容？→ 三库同步删旧 chunk（Milvus 按 doc_id / ES / MySQL）+ 清 Semantic Cache + 目录级 RBAC 白名单；非事务靠幂等+补偿最终一致。出处 `rag/ingest.py`、`tasks/knowledge.py`。
+- **A9 ★★** Semantic Cache 怎么命中？→ 当前实现是 query 归一化后的精确 hash 匹配（非真语义相似度），Redis 不可用静默降级；真语义命中需写 Milvus 相似度检索（未落地）。出处 `rag/semantic_cache.py`。
+- **A10 ★★** RAG 健康巡检怎么做？→ 每小时跑完整链路（embedding→Milvus→ES→rerank），暴露可用性与延迟，避免"回答变差"无显式报错。出处 `rag/health.py`。
+
+### B. 确定性引擎与业务建模
+
+- **B1 ★★** 容量评估核心公式？→ `P_limit = S×0.75×0.95 − Pother`，`N_max = floor(P_limit/(P_single×Kx))`，`quantity = min(N_max, parking_spots)`。出处 `services/install_rules.py`。
+- **B2 ★★★** 同时系数 Kx 怎么来？为什么 0.33 vs 0.82 差别大？→ 工程手册按 (scenario, speed_type) 查表；小区慢充 0.33（用车分散）vs 车队 0.82（集中补能）；Kx 直接决定 N_max，场景判错偏差大。出处 `services/install_rules.py`。
+- **B3 ★★★** 用户要 120kW + 480kW 两种型号怎么给方案？→ `variant_planner` 生成覆盖 ~92%/76%/58% 三档利用率的混合方案，每套必须含全部指定型号，满足 `Σ(NᵢPᵢKxᵢ)≤P_limit`，mode=variant_planner → END 等用户选。出处 `services/variant_planner.py`。
+- **B4 ★★** 报价金额怎么算？怎么避免浮点误差？→ 全程整数分（price_cents）计算，最后除 100 转元；避免 float 累加误差。出处 `services/quote_engine.py`。
+- **B5 ★★** `_risk_checklist` 的作用？→ N_max 算完附加边界风险提示（谐波、无功补偿、有序充电、电缆瓶颈等），体现"给上限参考+风险告知，而非施工许可"。出处 `services/install_rules.py`。
+
+### C. LLM 接入与可靠性
+
+- **C1 ★★** 主备 LLM 怎么切换？为什么不每次失败都重试主源？→ 主源连续失败 5 次熔断 60s，冷却期直走备源，把故障延迟从 ~60s 降到备源单次。出处 `llm/langchain_llm.py`。
+- **C2 ★★★** 流式主源失败时备源为什么用非流式再模拟？→ 流式中途失败已吐部分 token 无法干净回滚；备源非流式拿全文再模拟，统一前端 SSE 消费逻辑。出处 `llm/langchain_llm.py`。
+- **C3 ★★** `get_chat_model` 单例但调用方传不同 temperature？→ 单例只缓存默认参数实例，指定参数则新建配置化实例，互不污染。出处 `llm/langchain_llm.py`。
+- **C4 ★★** LangSmith 为什么"零侵入"？→ ChatOpenAI 自动读环境变量 trace；`@_traceable` 是可选导入装饰器，失败降级为空操作。出处 `rag/pipeline.py`、`llm/langchain_llm.py`。
+- **C5 ★★** LLM 温度为什么 0.3 不是 0 或默认？→ 0 太生硬，默认 0.7 太发散；0.3 折中保证数字/SKU 不错又保留表达多样性，关键数值由引擎产出不受影响。出处 `core/config.py`。
+
+### D. 流式输出与 API
+
+- **D1 ★★** SSE 推哪些 event？→ start/intent/artifact/token/citations/agent_trace/done。出处 `agent/graph.py`、`core/sse.py`。
+- **D2 ★★★** 这是真流式吗？→ 对确定性流水线是伪流式（完整 answer 算完再 4 字符切块）；真流式来自 LLM astream 但当前节点未透传。出处 `agent/graph.py`。
+- **D3 ★★** artifact 为什么用 `emitted_artifact_keys` 去重？→ LangGraph updates 模式同一 artifact 可能重复出现，用 `type|quote_no` 去重保证前端幂等渲染。出处 `agent/graph.py`。
+- **D4 ★★** 为什么 SSE 而不是 WebSocket？→ 单向流，SSE 更轻（基于 HTTP、自动重连、兼容 JWT header）；双向控制（如打断生成）才需 WebSocket 或独立 cancel 接口。
+
+### E. 工程化与运维
+
+- **E1 ★★** JWT 为什么 HS256 不是 RS256？→ 单服务密钥只后端持有，对称简单性能好；RS256 用于多服务共享公钥验签。生产务必改默认密钥。出处 `core/security.py`。
+- **E2 ★★** `_prod_safety_checks` 做什么？为什么 model_validator？→ 启动时断言 prod 下 DEBUG 强制关；用 after 模式可交叉读 APP_ENV 与 DEBUG。出处 `core/config.py`。
+- **E3 ★★** RateLimit Redis 挂了怎么办？→ 启动 ping + 周期重连，恢复自动切回分布式限流，期间不阻断请求。出处 `core/rate_limit.py`。
+- **E4 ★★★** 项目里有哪些静默降级？→ Redis 不可用（缓存/限流降级）、Embedding 阿里云不可用（回退本地）、query_rewrite/rerank 失败（降级）、LLM 主源失败（熔断+备源）、groundedness 失败（降级 embedding 相似度）、LangSmith 未配置（空操作）、节点超时（降级 answer）。哲学：核心链路可用性优先于单个增强功能。
+- **E5 ★★** 灌库为什么用 Celery+RabbitMQ 异步？→ 解析+分块+embedding+写三库耗时，异步化让上传秒返、可重试、可多 worker。出处 `tasks/worker.py`、`tasks/knowledge.py`。
+- **E6 ★★** 怎么验证 RAG 效果？→ `eval/` 离线评测（Recall@K 等）+ 前端 rag-eval 页对比配置，数据驱动调参。出处 `eval/`、`api/v1/rag_eval.py`。
+
+### F. 前端
+
+- **F1 ★★** 前端怎么收 SSE？为什么用 `@microsoft/fetch-event-source`？→ 原生 EventSource 不支持 POST/自定义 header（带不了 JWT）；fetch-event-source 支持且自动重连。出处 `frontend/src/api/sse.ts`、`stores/chat.ts`。
+- **F2 ★★** Markdown 怎么防 XSS？→ markdown-it 解析 + highlight.js 高亮 + dompurify 消毒后再注入。出处 `frontend/src/utils/markdown.ts`。
+- **F3 ★★** 前端路由与权限？→ Vue Router 全局守卫 + 后端拉菜单权限动态 addRoute，三级 RBAC + 目录级知识库权限。出处 `frontend/src/router/permission.ts`。
+- **F4 ★★** 为什么 Pinia 不是 Vuex？→ Vue3 官方推荐，TS 类型完整、Composition API 风格、模块化轻；按域拆 user/chat/knowledge 等 store。
+
+### G. 开放 / 系统设计
+
+- **G1 ★★★** 用户量涨到 10 万 DAU，哪些先成瓶颈？怎么演进？→ ①LLM 调用（限流+成本）→ 提缓存命中率/前置规则/多 provider；②Embedding/Rerank API → 本地 GPU/query embedding 缓存；③SQLite checkpoint 单写者 → 换 Postgres/Redis；④Milvus/ES → 分片读副本；⑤单进程 → 多 worker + 外置 checkpoint 与熔断状态。
+- **G2 ★★★** 加"用户中途打断生成"怎么设计？→ 前端发 cancel HTTP → 后端按 session_id 找 asyncio.Task 取消 → 节点内 wait_for/LLM 流收 CancelledError（代码已对 CancelledError 做 raise 不吞）→ SSE 发 cancelled 收尾；难点是同步计算无法立即中断、多副本 cancel 需 sticky session 或共享取消标记。
+- **G3 ★★★** 回顾最大的技术风险/债务？重做怎么改？→ 伪流式首字延迟、Semantic Cache 名不副实、关键状态进程内限制水平扩展、Agent 端到端测试依赖外部服务（需 mock provider）。能说出不足比只讲亮点更重要。
+
+---
+
+> 维护说明：本文档题目与答案均绑定代码出处，重构（尤其 `graph.py` 拓扑、`state.py` 字段、LLM 配置、RAG 链路）后需同步核验对应内容是否仍然准确。

@@ -117,8 +117,10 @@ class PlannerAgent(SubAgent):
         llm_verified = confidence >= 0.7
         intent_source = "llm-with-history"
 
-        # ★ rule 兜底 → 也归一化（低置信度 / 知识库问答时触发）
-        if confidence < 0.7 or intent == "knowledge_qa":
+        # ★ rule 兜底 → 仅在 LLM 低置信度（<0.7）时触发；
+        #   高置信度判定（含 knowledge_qa）直接信任 LLM，避免"停车多少钱一个月"这类
+        #   知识问句被规则里的报价词（多少钱）误劫持到 quote。规则只作低置信兜底，不作高置信覆盖。
+        if confidence < 0.7:
             light = _light_fast_rule(query)
             if light:
                 light_canon = normalize_intent(light)
