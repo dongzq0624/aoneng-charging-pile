@@ -230,7 +230,7 @@ const quickModules = ref([
   { path: '/quote/order',   icon: 'List',           title: '报价订单',   desc: '历史订单查询',     theme: 'theme-sky' },
   { path: '/ticket',        icon: 'Tickets',        title: '工单中心',   desc: '客户工单处理',     theme: 'theme-amber' },
   { path: '/knowledge',     icon: 'FolderOpened',   title: '知识库',     desc: '语料文档管理',     theme: 'theme-rose' },
-  { path: '/rag-observability', icon: 'DataAnalysis', title: '观测看板', desc: '链路追踪/统计',    theme: 'theme-violet' },
+  { path: '/observability/rag', icon: 'DataAnalysis', title: '运行观测', desc: '链路追踪/统计',    theme: 'theme-violet' },
   { path: '/rag-eval',      icon: 'Histogram',      title: '评测中心',   desc: '离线评估集',       theme: 'theme-teal' },
 ])
 

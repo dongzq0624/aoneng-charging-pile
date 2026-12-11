@@ -56,10 +56,10 @@ def _mock_knowledge_pipeline(monkeypatch, answer: str, intent: str = "knowledge_
 
     真实知识链路依赖 ES / Embedding（本环境阿里云欠费会降级，慢且输出不稳定），
     契约测试只需验证“路由到 knowledge + 产出知识式回答”这一约定。
-    groundedness_node 在 generate 之前执行、此时 answer 为空，会提前返回，无需 mock。
+    groundedness 已改为在 generate 之后执行（校验最终 answer），这里一并 mock 掉避免真实 LLM 调用。
     """
     from app.agent.agents import planner_agent
-    from app.agent.nodes import generate, rerank, retrieve
+    from app.agent.nodes import generate, groundedness, rerank, retrieve
 
     async def fake_classify(query, history=None, active_intent="", last_missing_slots=None):
         return {"intent": intent, "confidence": confidence, "is_slot_fill": False, "reason": "mock"}
@@ -73,17 +73,24 @@ def _mock_knowledge_pipeline(monkeypatch, answer: str, intent: str = "knowledge_
     async def fake_generate(state):
         return {"answer": answer, "citations": [], "trace": state.get("trace", [])}
 
+    async def fake_groundedness(state):
+        return {
+            "groundedness_score": 1.0, "groundedness_passed": True, "groundedness_method": "mock",
+            "trace": [{"node": "groundedness", "detail": {"score": 1.0, "passed": True, "method": "mock", "duration_ms": 1.0}}],
+        }
+
     monkeypatch.setattr(planner_agent, "llm_intent_classify_with_history", fake_classify)
     monkeypatch.setattr(retrieve, "retrieve_node", fake_retrieve)
     monkeypatch.setattr(rerank, "rerank_node", fake_rerank)
     monkeypatch.setattr(generate, "generate_node", fake_generate)
+    monkeypatch.setattr(groundedness, "groundedness_node", fake_groundedness)
 
 
 @pytest.mark.asyncio
 async def test_knowledge_mode_does_not_autoroute_parking_price_to_quote(monkeypatch):
     """知识问句式的“多少钱”不应被规则劫持到 quote；应走 knowledge RAG 链路。"""
     from app.agent.agents import planner_agent
-    from app.agent.nodes import generate, rerank, retrieve
+    from app.agent.nodes import generate, groundedness, rerank, retrieve
 
     seen = {"retrieve": False}
 
@@ -104,10 +111,17 @@ async def test_knowledge_mode_does_not_autoroute_parking_price_to_quote(monkeypa
     async def fake_generate(state):
         return {"answer": "停车费用请以员工指引为准。", "citations": [], "trace": state.get("trace", [])}
 
+    async def fake_groundedness(state):
+        return {
+            "groundedness_score": 1.0, "groundedness_passed": True, "groundedness_method": "mock",
+            "trace": [{"node": "groundedness", "detail": {"score": 1.0, "passed": True, "method": "mock", "duration_ms": 1.0}}],
+        }
+
     monkeypatch.setattr(planner_agent, "llm_intent_classify_with_history", fake_classify)
     monkeypatch.setattr(retrieve, "retrieve_node", fake_retrieve)
     monkeypatch.setattr(rerank, "rerank_node", fake_rerank)
     monkeypatch.setattr(generate, "generate_node", fake_generate)
+    monkeypatch.setattr(groundedness, "groundedness_node", fake_groundedness)
 
     events = await _collect("停车多少钱一个月？", "knowledge_qa")
 

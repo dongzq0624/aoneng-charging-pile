@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 from typing import AsyncIterator
 
 from app.agent.state import AgentState
@@ -12,6 +13,94 @@ from app.llm.prompts.default import (
 )
 
 REJECT_ANSWER = "知识库暂无此信息。"
+
+# ── 充电桩场景引用有效性校验：硬信息正则 ──
+# 优先级从高到低（匹配到就记下来）：金额 > 功率 > 电容 > 电压 > 台数 > 标准号
+# 每个正则提取到的"硬信息 token"会和 citations[i].excerpt 做精确包含匹配
+_HARD_NUMBER_PATTERNS: list[tuple[re.Pattern, str]] = [
+    # 金额：¥xxx / xxx元 / xxx万元 / x.xxk / x.xxK
+    (re.compile(r"[¥￥]?\s*\d{1,3}(?:,\d{3})+(?:\.\d+)?\s*(?:元|万元)?"), "amount"),
+    (re.compile(r"[¥￥]?\s*\d+(?:\.\d+)?\s*(?:万元|亿元)"), "amount"),
+    (re.compile(r"\b\d{1,5}(?:\.\d+)?[kK]\b"), "amount"),  # 120k / 1.5k 简写
+    # 功率：120kW / 120 kW / 120千瓦 / 120kW·h（注意和电容区分）
+    (re.compile(r"\b\d+(?:\.\d+)?\s*(?:kW|kw|千瓦)\b(?!\s*·?\s*(?:h|H|时))"), "power_kw"),
+    # 电容/电量：60kWh / 60 kWh / 60千瓦时 / 60kW·h
+    (re.compile(r"\b\d+(?:\.\d+)?\s*(?:kWh|kwh|千瓦时|kW\s*·\s*h|kW·h)\b"), "capacity_kwh"),
+    # 电压：380V / 220 V / 380伏
+    (re.compile(r"\b\d{3}\s*[Vv伏]\b"), "voltage_v"),
+    # 台数：120 台 / 120台
+    (re.compile(r"\d+\s*台"), "quantity"),
+    # 标准号：GB/T xxxx / GB xxxx
+    (re.compile(r"GB\s*/\s*T?\s*\d+(?:\.\d+)?"), "standard_no"),
+]
+
+
+def _extract_hard_facts(answer: str) -> list[tuple[str, str]]:
+    """从回答里提取充电桩场景的硬信息数字片段。
+    返回 [(type, matched_token), ...]，token 做 strip+空白归一化便于后续精确匹配。"""
+    if not answer:
+        return []
+    facts: list[tuple[str, str]] = []
+    for pattern, ftype in _HARD_NUMBER_PATTERNS:
+        for m in pattern.finditer(answer):
+            token = re.sub(r"\s+", "", m.group(0)).lower()
+            facts.append((ftype, token))
+    # 去重（同类型 + 同 token 只留一个）
+    seen: set[tuple[str, str]] = set()
+    uniq: list[tuple[str, str]] = []
+    for t, tok in facts:
+        key = (t, tok)
+        if key not in seen:
+            seen.add(key)
+            uniq.append((t, tok))
+    return uniq
+
+
+def _validate_citation_effectiveness(
+    answer: str,
+    citations: list[dict],
+) -> dict:
+    """引用有效性校验：对比 answer 里的硬信息数字和 citations 的 excerpt。
+
+    返回 dict:
+      hard_numbers_total:  回答中提取到的硬信息条数（0 = 这条回答没有硬数字，跳过校验）
+      hard_numbers_matched: 至少有一个 citation excerpt 精确包含该硬信息的条数
+      effective_rate:     匹配率（hard_numbers_matched / hard_numbers_total），total=0 时置 None
+      matched_detail:     [(fact_type, token, matched), ...] 方便 trace 查看
+    """
+    facts = _extract_hard_facts(answer)
+    if not facts:
+        # 没有硬数字 → 这条回答是开放式问答（如安装建议、场景描述），不做有效引用率判断
+        return {
+            "hard_numbers_total": 0,
+            "hard_numbers_matched": 0,
+            "effective_rate": None,
+            "matched_detail": [],
+            "skip_reason": "no_hard_numbers",
+        }
+
+    excerpts: list[str] = []
+    for c in citations:
+        ex = c.get("excerpt") or ""
+        if ex:
+            excerpts.append(re.sub(r"\s+", "", ex).lower())
+
+    matched_cnt = 0
+    detail: list[dict] = []
+    for ftype, token in facts:
+        matched = any(token in ex for ex in excerpts)
+        if matched:
+            matched_cnt += 1
+        detail.append({"type": ftype, "token": token, "matched": matched})
+
+    return {
+        "hard_numbers_total": len(facts),
+        "hard_numbers_matched": matched_cnt,
+        "effective_rate": round(matched_cnt / len(facts), 4) if facts else None,
+        "matched_detail": detail,
+        "skip_reason": None,
+    }
+
 
 # ── 输出脱敏层：防止 LLM 输出含敏感信息 ──
 _SENSITIVE_PATTERNS: list[tuple[re.Pattern, str]] = [
@@ -52,7 +141,7 @@ async def prepare_generation(state: AgentState, db=None) -> dict:
     if isinstance(tool_result, dict) and tool_result.get("ok") and tool_result.get("artifact"):
         art = tool_result["artifact"]
         artifact_type = art.get("type", "")
-        trace = state.get("trace", [])
+        trace: list[dict] = []
         trace.append({"node": "generate.fast_path", "detail": {"artifact_type": artifact_type}})
         if artifact_type == "quote_card":
  # 报价单成功生成 → 简洁确认 + 让 tool_result.artifact 路径 emit（graph.py 2a）
@@ -157,7 +246,7 @@ async def prepare_generation(state: AgentState, db=None) -> dict:
                 lines.append(f"  · {w}")
 
         answer = "\n".join(lines)
-        trace = state.get("trace", [])
+        trace: list[dict] = []
         trace.append({"node": "generate.fast_path", "detail": {"path": "install_eval", "N_max": N_max}})
         return {
             "answer": answer,
@@ -295,7 +384,7 @@ async def prepare_generation(state: AgentState, db=None) -> dict:
                         "**👆 请选择您倾向的方案编号**，我会按选中的方案为您匹配产品型号并生成报价单。",
                     ]
 
-            trace = state.get("trace", [])
+            trace: list[dict] = []
             trace.append({"node": "generate.fast_path", "detail": {"path": "variant_plans", "count": len(variants)}})
 
  # ★ variant_plans_then_quote 协作路径：把 variants 完整注入 state
@@ -331,7 +420,7 @@ async def prepare_generation(state: AgentState, db=None) -> dict:
                 "variant_plans": state_variant_plans,  # ★ 协作路径注入
             }
 
-    trace = state.get("trace", [])
+    trace: list[dict] = []
     chunks = state.get("reranked_chunks") or []
     has_degraded = any(c.get("degraded") for c in chunks)
 
@@ -375,11 +464,22 @@ async def prepare_generation(state: AgentState, db=None) -> dict:
 
  # 按最高分排序，最多保留 3 个最相关 doc
     citations_sorted = sorted(doc_best.values(), key=lambda x: x[0], reverse=True)[:3]
+
+    def _safe_excerpt(c: dict) -> str:
+        """从 chunk 里取一个 ≤200 字符的上下文片段做引用有效性校验基准。
+        优先父块完整章节（context），其次子块碎片（content）。"""
+        txt = c.get("context") or c.get("content") or c.get("highlight") or ""
+        txt = txt.strip().replace("\n", " ")
+        if len(txt) > 200:
+            txt = txt[:200] + "…"
+        return txt
+
     citations = [
         {
             "doc": c.get("doc", "未知文档"),
             "section": c.get("section", ""),
             "page": c.get("page", 0),
+            "excerpt": _safe_excerpt(c),
         }
         for _, c in citations_sorted
     ]
@@ -390,6 +490,7 @@ async def prepare_generation(state: AgentState, db=None) -> dict:
                 "doc": c.get("doc", "未知文档"),
                 "section": c.get("section", ""),
                 "page": c.get("page", 0),
+                "excerpt": _safe_excerpt(c),
             }
             for c in chunks[:2]
         ]
@@ -490,9 +591,20 @@ async def prepare_generation(state: AgentState, db=None) -> dict:
 
     return {"messages": messages, "citations": citations, "trace": trace}
 
+def _stamp_generate_duration(prepared: dict, node_t0: float) -> None:
+    """给 prepare_generation 产出的 generate 系列 trace 条目补上 duration_ms（观测埋点）。"""
+    elapsed = round((time.perf_counter() - node_t0) * 1000, 2)
+    for e in (prepared.get("trace") or []):
+        if isinstance(e, dict) and str(e.get("node", "")).startswith("generate"):
+            e.setdefault("duration_ms", elapsed)
+
+
 async def generate_node(state: AgentState, db=None) -> AgentState:
+    node_t0 = time.perf_counter()
     prepared = await prepare_generation(state, db=db)
     if prepared.get("answer") is not None:
+        # fast-path / 拒答分支：给已写入的 generate 系列条目补耗时
+        _stamp_generate_duration(prepared, node_t0)
         return prepared
 
     from app.llm.langchain_llm import langchain_chat_with_fallback
@@ -501,7 +613,7 @@ async def generate_node(state: AgentState, db=None) -> AgentState:
         answer = (
             await langchain_chat_with_fallback(
                 prepared["messages"],
-                timeout=30.0,
+                timeout=20.0,  # 2026-12-11 从 30 降到 20：和 fallback 一起最坏 40s，给 retrieve/rerank 留足时间
             )
         ).strip()
     except Exception:  # noqa: BLE001
@@ -514,8 +626,20 @@ async def generate_node(state: AgentState, db=None) -> AgentState:
         answer = "该操作需要您确认后才能执行，请确认。"
 
     answer = _redact_sensitive(answer)  # 脱敏
-    trace = prepared["trace"]
-    trace.append({"node": "generate", "detail": {"citations": len(prepared["citations"])}})
+ # ── 引用有效性校验（RAG 主链路） ──
+    citation_effective = _validate_citation_effectiveness(answer, prepared["citations"])
+    node_elapsed = round((time.perf_counter() - node_t0) * 1000, 2)
+    trace = list(prepared.get("trace") or [])
+    trace.append({
+        "node": "generate",
+        "detail": {
+            "citations": len(prepared["citations"]),
+            "citation_effective_rate": citation_effective["effective_rate"],
+            "citation_hard_numbers_total": citation_effective["hard_numbers_total"],
+            "citation_hard_numbers_matched": citation_effective["hard_numbers_matched"],
+            "duration_ms": node_elapsed,
+        },
+    })
     return {"answer": answer, "citations": prepared["citations"], "trace": trace}
 
 async def stream_generate_node(state: AgentState, db=None) -> AsyncIterator[str]:
@@ -572,8 +696,18 @@ async def stream_generate_node(state: AgentState, db=None) -> AsyncIterator[str]
     if not answer:
         answer = REJECT_ANSWER
     answer = _redact_sensitive(answer)  # 脱敏（DB 持久化版本；stream delta 保持原样不影响用户体验）
+ # ── 引用有效性校验（RAG 主链路） ──
+    citation_effective = _validate_citation_effectiveness(answer, prepared["citations"])
     prepared["trace"].append(
-        {"node": "generate", "detail": {"citations": len(prepared["citations"])}}
+        {
+            "node": "generate",
+            "detail": {
+                "citations": len(prepared["citations"]),
+                "citation_effective_rate": citation_effective["effective_rate"],
+                "citation_hard_numbers_total": citation_effective["hard_numbers_total"],
+                "citation_hard_numbers_matched": citation_effective["hard_numbers_matched"],
+            },
+        }
     )
     state.update(
         {

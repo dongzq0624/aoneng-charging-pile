@@ -89,10 +89,20 @@ export const routes: RouteRecordRaw[] = [
         meta: { title: '工单中心', icon: 'Tickets', sort: 5 }
       },
       {
+        path: 'observability',
+        name: 'Observability',
+        component: () => import('@/layouts/BlankLayout.vue'),
+        redirect: '/observability/rag',
+        meta: { title: '运行观测', icon: 'DataAnalysis', sort: 90 },
+        children: [
+          { path: 'rag', name: 'ObservabilityRag', component: () => import('@/views/observability/RagQuality.vue'), meta: { title: 'RAG检索质量', icon: 'DataAnalysis' } },
+          { path: 'agent', name: 'ObservabilityAgent', component: () => import('@/views/observability/Agent.vue'), meta: { title: 'Agent编排', icon: 'Cpu' } },
+        ]
+      },
+      {
         path: 'rag-observability',
-        name: 'RagObservability',
-        component: () => import('@/views/rag-observability/index.vue'),
-        meta: { title: '观测看板', icon: 'DataAnalysis', sort: 90 }
+        redirect: '/observability/rag',
+        meta: { hidden: true }
       },
       {
         path: 'rag-eval',

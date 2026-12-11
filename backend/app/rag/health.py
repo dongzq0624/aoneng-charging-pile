@@ -43,7 +43,7 @@ async def run_once() -> dict[str, Any]:
         from app.core.config import settings
 
         mv = get_client()
-        stats = await mv.describe_collection(settings.MILVUS_COLLECTION)
+        stats = mv.describe_collection(settings.MILVUS_COLLECTION)
         row_count = int(stats.get("row_count", 0))
         result["checks"]["milvus"] = {
             "ok": True,

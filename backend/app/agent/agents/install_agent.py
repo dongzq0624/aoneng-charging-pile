@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from typing import Any
 
 from app.agent.agents import SubAgent
@@ -64,28 +65,37 @@ class InstallAgent(SubAgent):
         query = state.get("query", "")
         slots = dict(state.get("slots") or {})
 
-        # ★ 识别执行标准（默认国标，用户明确指定欧标/美标才切换）—— 贯穿方案生成全链路
+     # 整体计时（最终 install_agent 顶层 trace 用）
+        agent_t0 = time.perf_counter()
+
+     # ★ 识别执行标准（默认国标，用户明确指定欧标/美标才切换）—— 贯穿方案生成全链路
         standard = detect_standard_requirement(query) or "国标"
         slots["_standard"] = standard
 
-        # ── 0. Round 2 快速路径：已有容量报告 + 用户已选 SKU → 跳过 ──
+     # ── 0. Round 2 快速路径：已有容量报告 + 用户已选 SKU → 跳过 ──
         existing_report = state.get("capacity_report")
         existing_skus = state.get("selected_skus") or []
         if existing_report and existing_skus:
             return {}  # 什么都不写，让 state 原样传递
 
-        # ── 1. 槽位校验 ──
+     # ── 1. 槽位校验 ──
+        t0 = time.perf_counter()
         missing = self._validate_slots(intent, slots)
+        validate_ms = round((time.perf_counter() - t0) * 1000, 2)
         if missing and not existing_report:
             logger.info("[install] 缺槽位: {}", missing)
             return {
                 "missing_slots": missing,
-                "trace": [{"node": "install_agent.validate", "detail": {"missing": missing}}],
+                "trace": [{"node": "install_agent.validate", "detail": {
+                    "missing": missing, "missing_count": len(missing), "intent": intent,
+                    "duration_ms": validate_ms,
+                }}],
             }
 
         # ── 2. 确定性计算 ──
         report: dict[str, Any]
         calc_mode: str
+        t_engine = time.perf_counter()
 
         try:
             from app.agent.services.slot_parser import extract_install_devices
@@ -109,7 +119,10 @@ class InstallAgent(SubAgent):
             logger.error("[install] 评估失败 error_type={}: {}", type(exc).__name__, exc)
             return {
                 "error": f"容量评估失败：{exc}",
-                "trace": [{"node": "install_agent.engine_error", "detail": {"error": str(exc)}}],
+                "trace": [{"node": "install_agent.engine_error", "detail": {
+                    "error": str(exc), "intent": intent,
+                    "duration_ms": round((time.perf_counter() - t_engine) * 1000, 2),
+                }}],
             }
 
         # ── 3. 构建 capacity_report 标准化结构 ──
@@ -266,9 +279,23 @@ class InstallAgent(SubAgent):
             "artifact": artifact,
             "answer": answer,
             "slots": {**slots, "capacity_n_max": n_max},
-            "trace": [{"node": "install_agent", "detail": {
-                "mode": calc_mode, "n_max": n_max, "capacity_ok": capacity_ok,
-            }}],
+            "trace": [
+                {
+                    "node": "install_agent.engine", "detail": {
+                        "mode": calc_mode, "engine_ms": round((time.perf_counter() - t_engine) * 1000, 2),
+                        "duration_ms": round((time.perf_counter() - t_engine) * 1000, 2),
+                    },
+                },
+                {"node": "install_agent.report", "detail": {
+                    "mode": calc_mode, "n_max": n_max, "capacity_ok": capacity_ok,
+                    "variant_count": len(variants_list) if calc_mode == "variant_planner" else (1 if capacity_ok else 0),
+                    "standard": report_standard,
+                    "parking_spots": slots.get("parking_spots"),
+                    "scenario": slots.get("scenario"),
+                    "recommended": capacity_report.get("recommended"),
+                    "duration_ms": round((time.perf_counter() - agent_t0) * 1000, 2),
+                }},
+            ],
             "history": [],  # 不再写 history（answer 为空）
         }
 

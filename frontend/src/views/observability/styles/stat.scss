@@ -1,0 +1,78 @@
+// 观测看板共享：统计卡片行样式（ApiOverviewRow / RagKpiRow 等复用）
+// 注意：@keyframes cardIn 已在全局 styles/index.scss 定义
+
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+}
+.stat-card {
+  display: flex; align-items: center;
+  padding: 18px 20px; gap: 14px;
+  position: relative; overflow: hidden;
+  border-radius: 14px;
+  transition: transform 0.3s cubic-bezier(.2,.8,.2,1), box-shadow 0.3s;
+  &::before {
+    content: ''; position: absolute; top: 0; right: 0; width: 56px; height: 56px;
+    background: radial-gradient(circle at top right, rgba(37, 99, 235, 0.18), transparent 70%);
+    pointer-events: none;
+  }
+  &:hover { transform: translateY(-4px); }
+  animation: cardIn 0.5s cubic-bezier(.2,.8,.2,1) both;
+}
+.stat-row .stat-card:nth-child(1) { animation-delay: 0.05s; }
+.stat-row .stat-card:nth-child(2) { animation-delay: 0.12s; }
+.stat-row .stat-card:nth-child(3) { animation-delay: 0.19s; }
+.stat-row .stat-card:nth-child(4) { animation-delay: 0.26s; }
+.stat-row .stat-card:nth-child(5) { animation-delay: 0.33s; }
+.stat-icon {
+  width: 46px; height: 46px; border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; flex-shrink: 0; position: relative;
+}
+.stat-body { flex: 1; min-width: 0; }
+.stat-value {
+  font-size: 26px; font-weight: 800; line-height: 1.1;
+  font-family: 'DIN Alternate', 'Segoe UI', sans-serif;
+  .unit { font-size: 12px; font-weight: 500; margin-left: 4px; opacity: 0.75; }
+}
+.stat-label { font-size: 12px; margin-top: 4px; letter-spacing: 0.3px; }
+.stat-trend {
+  position: absolute; top: 14px; right: 18px;
+  font-size: 11px; display: flex; align-items: center; gap: 2px;
+  &.up { color: #1e40af; } &.down { color: #ff7875; }
+}
+.stat-card-muted {
+  opacity: 0.8; filter: saturate(0.55);
+  .stat-icon { filter: grayscale(0.35); }
+}
+.row-hint {
+  font-size: 11.5px; color: #8b95a7; margin-top: -6px;
+  padding: 0 4px; letter-spacing: 0.2px; line-height: 1.6;
+}
+html:not(.dark) .row-hint { color: #94a3b8; }
+
+html.dark {
+  .stat-card {
+    background: linear-gradient(145deg, rgba(16,24,44,0.85), rgba(10,16,34,0.85));
+    border: 1px solid rgba(37, 99, 235, 0.12);
+    .stat-value { color: #fff; text-shadow: 0 0 18px rgba(37, 99, 235, 0.25); }
+    .unit, .stat-label, .stat-trend { color: #8b95a7; }
+    &:hover {
+      border-color: rgba(37, 99, 235, 0.4);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4), 0 0 20px rgba(37, 99, 235, 0.15);
+    }
+  }
+}
+html:not(.dark) {
+  .stat-card {
+    background: linear-gradient(145deg, #ffffff, #f6f9fc);
+    border: 1px solid #e8eef5;
+    .stat-value { color: #1f2937; }
+    .unit, .stat-label, .stat-trend { color: #64748b; }
+    &:hover {
+      border-color: #b7ebd9;
+      box-shadow: 0 8px 24px rgba(37, 99, 235, 0.15);
+    }
+  }
+}

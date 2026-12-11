@@ -189,26 +189,30 @@ def _make_agent_node(agent: Any, timeout: float = 30.0):
     - 超时降级：返回友好 answer + 记录 error
     """
     async def node(state: AgentState) -> dict[str, Any]:
+        t0 = time.perf_counter()
         try:
             result = await asyncio.wait_for(agent.run(state), timeout=timeout)
         except asyncio.TimeoutError:
-            logger.warning("[{}] 执行超时 {}s，返回降级 answer", agent.name, timeout)
+            elapsed = round((time.perf_counter() - t0) * 1000, 2)
+            logger.warning("[{}] 执行超时 {}s，返回降级 answer elapsed_ms={}", agent.name, timeout, elapsed)
             result = {
                 "answer": "抱歉，处理超时了，麻烦您稍后再试。",
                 "citations": [],
-                "trace": [{"node": f"{agent.name}_agent", "detail": {"timeout": timeout}}],
+                "trace": [{"node": f"{agent.name}_agent", "detail": {"timeout": timeout, "duration_ms": elapsed, "status": "timeout"}}],
                 "error": f"{agent.name} timed out after {timeout}s",
             }
         except Exception as exc:  # noqa: BLE001
-            logger.error("[{}] 执行异常 error_type={}: {}", agent.name, type(exc).__name__, exc)
+            elapsed = round((time.perf_counter() - t0) * 1000, 2)
+            logger.error("[{}] 执行异常 error_type={}: {} elapsed_ms={}", agent.name, type(exc).__name__, exc, elapsed)
             result = {
                 "answer": "抱歉，处理出错了，请稍后再试。",
-                "trace": [{"node": f"{agent.name}_agent", "detail": {"error": str(exc)}}],
+                "trace": [{"node": f"{agent.name}_agent", "detail": {"error": str(exc), "duration_ms": elapsed, "status": "error"}}],
                 "error": f"{agent.name} error: {exc}",
             }
 
+        elapsed = round((time.perf_counter() - t0) * 1000, 2)
         trace = list(result.get("trace") or [])
-        trace.append({"node": f"{agent.name}_agent", "detail": {"agent": agent.name}})
+        trace.append({"node": f"{agent.name}_agent", "detail": {"agent": agent.name, "duration_ms": elapsed, "status": "ok"}})
         result["trace"] = trace
 
         _ans = result.get("answer") or ""
@@ -273,10 +277,10 @@ def build_compiled_graph(
     # ── 构建 StateGraph ──────────────────────────────────────
     g = StateGraph(AgentState)
     g.add_node("planner_agent", _make_agent_node(PlannerAgent(), timeout=30))
-    g.add_node("install_agent", _make_agent_node(InstallAgent(), timeout=30))
-    g.add_node("quote_agent", _make_agent_node(QuoteAgent(), timeout=30))
+    g.add_node("install_agent", _make_agent_node(InstallAgent(), timeout=45))
+    g.add_node("quote_agent", _make_agent_node(QuoteAgent(), timeout=45))
     g.add_node("clarify_agent", _make_agent_node(ClarifyAgent(), timeout=15))
-    g.add_node("knowledge_agent", _make_agent_node(KnowledgeAgent(), timeout=30))
+    g.add_node("knowledge_agent", _make_agent_node(KnowledgeAgent(), timeout=45))
 
     g.set_entry_point("planner_agent")
 

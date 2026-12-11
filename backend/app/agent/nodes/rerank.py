@@ -1,6 +1,8 @@
 """重排序与相关性阈值校验节点。"""
 from __future__ import annotations
 
+import time
+
 from app.agent.state import AgentState
 from app.core.config import settings
 from app.rag.retrievers.bm25 import _tokens
@@ -25,6 +27,7 @@ def _resolve_thresholds(intent: str | None) -> dict[str, float]:
     return _INTENT_THRESHOLDS.get(intent, _DEFAULT_THRESHOLD)
 
 async def rerank_node(state: AgentState) -> AgentState:
+    node_t0 = time.perf_counter()
     chunks = state.get("retrieved_chunks") or []
     intent = state.get("intent", "knowledge_qa")
     thresholds = _resolve_thresholds(intent)
@@ -72,9 +75,12 @@ async def rerank_node(state: AgentState) -> AgentState:
         passed = coverage >= settings.RAG_MIN_QUERY_TERM_COVERAGE
         top_score = coverage
         relevance_mode = "term_coverage"
-    trace = state.get("trace", [])
-    trace.append(
-        {
+    node_elapsed = round((time.perf_counter() - node_t0) * 1000, 2)
+    return {
+        "reranked_chunks": reranked,
+        "relevance_passed": passed,
+        # delta 模式：只返回本节点新增条目，由 operator.add reducer 追加到 state.trace
+        "trace": [{
             "node": "rerank",
             "detail": {
                 "intent": intent,
@@ -83,11 +89,7 @@ async def rerank_node(state: AgentState) -> AgentState:
                 "passed": passed,
                 "kept": len(reranked),
                 "mode": relevance_mode,
+                "duration_ms": node_elapsed,
             },
-        }
-    )
-    return {
-        "reranked_chunks": reranked,
-        "relevance_passed": passed,
-        "trace": trace,
+        }],
     }

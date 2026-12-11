@@ -10,6 +10,7 @@ emit artifact(type=clarify) 让前端渲染追问框。
 """
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from app.agent.agents import SubAgent
@@ -38,7 +39,9 @@ class ClarifyAgent(SubAgent):
         return []
 
     async def run(self, state: AgentState) -> dict[str, Any]:
+        agent_t0 = time.perf_counter()
         missing = state.get("missing_slots") or []
+        intent = state.get("intent", "knowledge_qa")
         answer = self._build_clarify_text(missing)
 
         artifact = {
@@ -52,7 +55,10 @@ class ClarifyAgent(SubAgent):
         return {
             "artifact": artifact,
             "answer": answer,
-            "trace": [{"node": "clarify_agent", "detail": {"missing": missing}}],
+            "trace": [{"node": "clarify_agent.text_gen", "detail": {
+                "missing": missing, "missing_count": len(missing), "intent": intent,
+                "duration_ms": round((time.perf_counter() - agent_t0) * 1000, 2),
+            }}],
             "history": [{"role": "assistant", "content": answer}],
         }
 

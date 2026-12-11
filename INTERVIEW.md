@@ -31,38 +31,38 @@
   - [3.3 专业技能示例](#33-专业技能示例)
   - [3.4 把技术点写成工作成果](#34-把技术点写成工作成果)
   - [3.5 如何讲一项最有代表性的工作](#35-如何讲一项最有代表性的工作)
-- [四、Agent 专题面试题与参考答案](#四agent-专题面试题与参考答案)
-  - [4.1 已经有 LangChain create_agent，为什么还要 LangGraph？](#41-已经有-langchain-create_agent为什么还要-langgraph)
-  - [4.2 为什么不把所有工具交给一个大 Agent？](#42-为什么不把所有工具交给一个大-agent)
-  - [4.3 意图识别如何实现，为什么要结合上一轮状态？](#43-意图识别如何实现为什么要结合上一轮状态)
-  - [4.4 为什么每轮重新判定 intent，而不是沿用上一轮？active_intent / 上轮状态起什么作用？](#44-为什么每轮重新判定-intent而不是沿用上一轮active_intent--上轮状态起什么作用)
-  - [4.5 State、Context、config 和 app.state 有什么区别？](#45-statecontextconfig-和-appstate-有什么区别)
-  - [4.6 Reducer 的作用是什么？history / trace 为什么需要它？](#46-reducer-的作用是什么history--trace-为什么需要它)
-  - [4.7 多个节点如何共享状态？闲聊会串到别的会话吗？](#47-多个节点如何共享状态闲聊会串到别的会话吗)
-  - [4.8 工具调用到底是谁执行？模型会直接访问数据库吗？](#48-工具调用到底是谁执行模型会直接访问数据库吗)
-  - [4.9 候选筛选为什么不让模型从全部产品里自己选？](#49-候选筛选为什么不让模型从全部产品里自己选)
-  - [4.10 如何防止 Agent 伪造产品、金额或保存错误数据？](#410-如何防止-agent-伪造产品金额或保存错误数据)
-  - [4.11 多方案为什么要"先 END 等用户选"，而不是让 AI 问一句"确认用哪套"？](#411-多方案为什么要先-end-等用户选而不是让-ai-问一句确认用哪套)
-  - [4.12 "续跑"恢复后会从暂停行继续吗？写操作（落库）放在哪里？](#412-续跑恢复后会从暂停行继续吗写操作落库放在哪里)
-  - [4.13 Checkpoint 恢复与 chat_message 持久化有什么区别？](#413-checkpoint-恢复与-chat_message-持久化有什么区别)
-  - [4.14 会话运行态为什么用 SQLite/PostgreSQL 持久化，而不是进程内存？](#414-会话运行态为什么用-sqlitepostgresql-持久化而不是进程内存)
-  - [4.15 SSE 怎么对接 Agent？为什么不把完整 Graph 事件原样发给前端？](#415-sse-怎么对接-agent为什么不把完整-graph-事件原样发给前端)
-  - [4.16 文本、结构化事件和链路消息如何避免丢失或错绑？](#416-文本结构化事件和链路消息如何避免丢失或错绑)
-- [五、RAG 专题面试题与参考答案](#五rag-专题面试题与参考答案)
-  - [5.1 请画出本项目 RAG 的在线链路，并说明每一步在防什么问题](#51-请画出本项目-rag-的在线链路并说明每一步在防什么问题)
-  - [5.2 为什么同时用 Milvus 向量和 ES BM25 双路召回](#52-为什么同时用-milvus-向量和-es-bm25-双路召回)
-  - [5.3 query_rewrite 为什么能提升召回，怎么控制改写不跑偏](#53-query_rewrite-为什么能提升召回怎么控制改写不跑偏)
-  - [5.4 RRF 融合是怎么算的，为什么 k=60 且给向量路加权](#54-rrf-融合是怎么算的为什么-k60-且给向量路加权)
-  - [5.5 检索之后为什么还要 Cross-Encoder rerank，它和向量相似度有何区别](#55-检索之后为什么还要-cross-encoder-rerank它和向量相似度有何区别)
-  - [5.6 什么是父子分块，为什么它能同时提升召回精度与生成质量](#56-什么是父子分块为什么它能同时提升召回精度与生成质量)
-  - [5.7 Groundedness 事实自证是做什么的，失败时怎么降级](#57-groundedness-事实自证是做什么的失败时怎么降级)
-  - [5.8 召回阈值和 citations 展示阈值为什么不设成同一个值](#58-召回阈值和-citations-展示阈值为什么不设成同一个值)
-  - [5.9 Semantic Cache 是怎么命中的，为什么叫语义缓存却不是真语义匹配](#59-semantic-cache-是怎么命中的为什么叫语义缓存却不是真语义匹配)
-  - [5.10 文档更新后怎么保证不会检索到已删除或过期的内容](#510-文档更新后怎么保证不会检索到已删除或过期的内容)
-  - [5.11 目录级 RBAC 权限是怎么在检索层落地的，会不会越权召回](#511-目录级-rbac-权限是怎么在检索层落地的会不会越权召回)
-  - [5.12 怎么评估 RAG 好不好，离线评测与在线巡检分别看什么](#512-怎么评估-rag-好不好离线评测与在线巡检分别看什么)
-  - [5.13 RAG 链路上有哪些静默降级点，设计哲学是什么](#513-rag-链路上有哪些静默降级点设计哲学是什么)
-  - [5.14 Embedding 与 Rerank 为什么用 provider=auto，为什么锁定 1024 维](#514-embedding-与-rerank-为什么用-providerauto为什么锁定-1024-维)
+- [四、RAG 专题面试题与参考答案](#四rag-专题面试题与参考答案)
+  - [4.1 请画出本项目 RAG 的在线链路，并说明每一步在防什么问题](#41-请画出本项目-rag-的在线链路并说明每一步在防什么问题)
+  - [4.2 为什么同时用 Milvus 向量和 ES BM25 双路召回](#42-为什么同时用-milvus-向量和-es-bm25-双路召回)
+  - [4.3 query_rewrite 为什么能提升召回，怎么控制改写不跑偏](#43-query_rewrite-为什么能提升召回怎么控制改写不跑偏)
+  - [4.4 RRF 融合是怎么算的，为什么 k=60 且给向量路加权](#44-rrf-融合是怎么算的为什么-k60-且给向量路加权)
+  - [4.5 检索之后为什么还要 Cross-Encoder rerank，它和向量相似度有何区别](#45-检索之后为什么还要-cross-encoder-rerank它和向量相似度有何区别)
+  - [4.6 什么是父子分块，为什么它能同时提升召回精度与生成质量](#46-什么是父子分块为什么它能同时提升召回精度与生成质量)
+  - [4.7 Groundedness 事实自证是做什么的，失败时怎么降级](#47-groundedness-事实自证是做什么的失败时怎么降级)
+  - [4.8 召回阈值和 citations 展示阈值为什么不设成同一个值](#48-召回阈值和-citations-展示阈值为什么不设成同一个值)
+  - [4.9 Semantic Cache 是怎么命中的，为什么叫语义缓存却不是真语义匹配](#49-semantic-cache-是怎么命中的为什么叫语义缓存却不是真语义匹配)
+  - [4.10 文档更新后怎么保证不会检索到已删除或过期的内容](#410-文档更新后怎么保证不会检索到已删除或过期的内容)
+  - [4.11 目录级 RBAC 权限是怎么在检索层落地的，会不会越权召回](#411-目录级-rbac-权限是怎么在检索层落地的会不会越权召回)
+  - [4.12 怎么评估 RAG 好不好，离线评测与在线巡检分别看什么](#412-怎么评估-rag-好不好离线评测与在线巡检分别看什么)
+  - [4.13 RAG 链路上有哪些静默降级点，设计哲学是什么](#413-rag-链路上有哪些静默降级点设计哲学是什么)
+  - [4.14 Embedding 与 Rerank 为什么用 provider=auto，为什么锁定 1024 维](#414-embedding-与-rerank-为什么用-providerauto为什么锁定-1024-维)
+- [五、Agent 专题面试题与参考答案](#五agent-专题面试题与参考答案)
+  - [5.1 已经有 LangChain create_agent，为什么还要 LangGraph？](#51-已经有-langchain-create_agent为什么还要-langgraph)
+  - [5.2 为什么不把所有工具交给一个大 Agent？](#52-为什么不把所有工具交给一个大-agent)
+  - [5.3 意图识别如何实现，为什么要结合上一轮状态？](#53-意图识别如何实现为什么要结合上一轮状态)
+  - [5.4 为什么每轮重新判定 intent，而不是沿用上一轮？active_intent / 上轮状态起什么作用？](#54-为什么每轮重新判定-intent而不是沿用上一轮active_intent--上轮状态起什么作用)
+  - [5.5 State、Context、config 和 app.state 有什么区别？](#55-statecontextconfig-和-appstate-有什么区别)
+  - [5.6 Reducer 的作用是什么？history / trace 为什么需要它？](#56-reducer-的作用是什么history--trace-为什么需要它)
+  - [5.7 多个节点如何共享状态？闲聊会串到别的会话吗？](#57-多个节点如何共享状态闲聊会串到别的会话吗)
+  - [5.8 工具调用到底是谁执行？模型会直接访问数据库吗？](#58-工具调用到底是谁执行模型会直接访问数据库吗)
+  - [5.9 候选筛选为什么不让模型从全部产品里自己选？](#59-候选筛选为什么不让模型从全部产品里自己选)
+  - [5.10 如何防止 Agent 伪造产品、金额或保存错误数据？](#510-如何防止-agent-伪造产品金额或保存错误数据)
+  - [5.11 多方案为什么要"先 END 等用户选"，而不是让 AI 问一句"确认用哪套"？](#511-多方案为什么要先-end-等用户选而不是让-ai-问一句确认用哪套)
+  - [5.12 "续跑"恢复后会从暂停行继续吗？写操作（落库）放在哪里？](#512-续跑恢复后会从暂停行继续吗写操作落库放在哪里)
+  - [5.13 Checkpoint 恢复与 chat_message 持久化有什么区别？](#513-checkpoint-恢复与-chat_message-持久化有什么区别)
+  - [5.14 会话运行态为什么用 SQLite/PostgreSQL 持久化，而不是进程内存？](#514-会话运行态为什么用-sqlitepostgresql-持久化而不是进程内存)
+  - [5.15 SSE 怎么对接 Agent？为什么不把完整 Graph 事件原样发给前端？](#515-sse-怎么对接-agent为什么不把完整-graph-事件原样发给前端)
+  - [5.16 文本、结构化事件和链路消息如何避免丢失或错绑？](#516-文本结构化事件和链路消息如何避免丢失或错绑)
 - [六、综合场景题：把 RAG、Agent 与充电桩业务串起来](#六综合场景题把-ragagent-与充电桩业务串起来)
   - [6.1 用户说"预算两万，给我推荐"，Agent 应该如何处理？](#61-用户说预算两万给我推荐agent-应该如何处理)
   - [6.2 用户说"这款和刚才那款，功率有什么区别？"](#62-用户说这款和刚才那款功率有什么区别)
@@ -405,203 +405,12 @@ query
 >
 > **R（结果）**：确定性引擎 <50ms 且可单测；主源故障延迟从 ~60s 降到备源单次；多轮上下文通过 checkpoint 正确续跑；核心回归套件可重复通过。难点在于平衡"LLM 的灵活理解"与"关键数值的确定性"——这也是这类 AI 应用最核心的工程判断。
 
----
 
-## 四、Agent 专题面试题与参考答案
-
-> 下列题目针对本项目的 Agent 架构设计，参考答案均基于实际代码。标注 ★ 数量表示深度。
-
-### 4.1 已经有 LangChain create_agent，为什么还要 LangGraph？★★
-
-三个原因：
-
-1. **多分支路由**：意图不同走完全不同的链路（`knowledge_qa` 走 RAG 旁路、`install` 只评估、`quote` 跳过评估直接报价、`install_then_quote` 走完整三段）。`add_conditional_edges` 把分支显式化，比一个大函数 if/else 清晰且可观测。
-2. **状态共享 + checkpoint**：多轮对话中 `capacity_report`、`slots` 等中间产物要跨轮恢复（用户第一轮看方案、第二轮才确认报价）。LangGraph 的 checkpointer 按 `thread_id` 持久化状态，天然支持断点续跑。
-3. **可观测 + 超时隔离**：每个 Agent 节点可独立包 `asyncio.wait_for` 超时，单节点失败不拖垮全图；配合 LangSmith 逐节点 trace。
-
-> 出处：`backend/app/agent/graph.py` `build_compiled_graph`、`_make_agent_node`
-
-### 4.2 为什么不把所有工具交给一个大 Agent？★★
-
-因为**不同环节的容错要求和最优解法完全不同**，塞给一个大 Agent（让 LLM 自己决定调哪个工具、甚至自己算）会带来三个问题：
-
-1. **数值幻觉**：让 LLM 调工具算容量/金额，或更糟让 LLM 自己算，关键数值会错。本项目把容量公式、同时系数、金额计算放到确定性引擎，LLM 不碰数值。
-2. **调度不可控**：一个大 Agent 靠 LLM 动态选工具 = Supervisor 模式，路由可能偏离预期、难穷举测试。本项目意图→路径映射确定有限，用静态 DAG 更可控。
-3. **故障不隔离**：大 Agent 里检索超时会卡住报价。拆开后 RAG 旁路和流水线互不影响，每节点可独立超时降级。
-
-本质是"**该用 DAG 的地方用 DAG，该用确定性引擎的地方不用 LLM 硬算**"——技术决策与业务约束匹配。
-
-> 出处：[PROJECT_REVIEW.md §2.2/§3.1](file:///c:/Users/Administrator.DESKTOP-VH55UL7/Desktop/aoneng/aoneng-charging-pile/PROJECT_REVIEW.md)
-
-### 4.3 意图识别如何实现，为什么要结合上一轮状态？★★★
-
-`planner_agent` 的意图识别是 **LLM 首选 + 规则兜底** 的分层：
-
-1. LLM（带上 `active_intent` 与 `last_missing_slots`，以及压缩后的 `history`）给出 canonical intent（4 选 1）+ confidence。
-2. `normalize_intent` 把十几种细粒度 intent（`generate_quote`、`recommend_product`、`variant_plans` 等）归一化到 4 个 canonical。
-3. **仅当 confidence < 0.7 时**走 `_light_fast_rule` 关键词/正则规则兜底；高置信判定（含 `knowledge_qa`）直接信任 LLM——避免"停车多少钱一个月"这类知识问句被规则里的报价词（多少钱）误劫持到 quote。
-4. 还叠加两条**确定性前置规则**（不走 LLM）：用户明确选择某套方案 → 直接 quote；明确功率+桩型+报价词且无对比词 → install_then_quote + 自动选款。
-
-结合上一轮状态的原因：多轮对话里本轮往往是**省略/指代**表达（"按方案 A 报价"、"2 台"），单看本轮 query 无法理解，必须结合上一轮的 `active_intent`、`capacity_report`、`history` 才能正确路由和补槽。
-
-> 出处：`backend/app/agent/agents/planner_agent.py`、`backend/app/agent/services/slot_parser.py`
-
-### 4.4 为什么每轮重新判定 intent，而不是沿用上一轮？active_intent / 上轮状态起什么作用？★★★
-
-**每轮重判 intent** 是因为用户可能随时切换话题（问完方案突然问停车费、问订单进度），锁死上一轮 intent 会路由错误。但"重判"不等于"从零开始"——上一轮状态通过两条渠道参与本轮：
-
-1. **checkpoint 恢复运行态**：同一 `session_id` 进来时，LangGraph 自动恢复上一轮的 `capacity_report`、`slots`、`history`，所以 Round 2 报价能读到 Round 1 的方案。
-2. **LLM 分类带上下文**：`llm_intent_classify_with_history` 传入 `history` + `active_intent` + `last_missing_slots`，让 LLM 在理解本轮 query 时参考上轮在做什么；planner 还会算 `slot_query`（用上一轮澄清上下文合并本轮 query），供下游 quote 做多轮槽位合并。
-
-所以是"**意图每轮重判（灵活切换）+ 状态跨轮续跑（承接上下文）**"的组合，两者不矛盾。低置信时规则兜底进一步保证路由稳定。
-
-> 出处：`backend/app/agent/graph.py`、`backend/app/agent/agents/planner_agent.py`
-
-### 4.5 State、Context、config 和 app.state 有什么区别？★★
-
-| 概念 | 是什么 | 在本项目的体现 |
-|------|--------|---------------|
-| **State（AgentState）** | LangGraph 图的共享状态，节点之间读写的数据载体（TypedDict） | `backend/app/agent/state.py`：`query/history/intent/slots/capacity_report/selected_skus/answer/trace` 等；节点返回 dict 即更新 state |
-| **Context** | 喂给 LLM 的上下文（prompt 里的内容） | 由节点从 state 组装，如 `history`、检索到的父块文本、`slot_query`；是 state 的"投影"，不是独立存储 |
-| **config** | LangGraph 运行配置，控制本次执行 | `{"configurable": {"thread_id": session_id}, "recursion_limit": 25}`；`thread_id` 决定 checkpoint 读写哪个会话，**不进 state** |
-| **app.state** | FastAPI 应用级全局对象，进程生命周期内共享 | 用于挂全局资源（如 DB 引擎、Redis 客户端）；与单次对话的图状态无关 |
-
-关键区分：`thread_id` 在 config 里、不在 state 里——它是"这是哪个会话"的寻址键，而 state 是"这个会话当前算到哪了"的数据。
-
-> 出处：`backend/app/agent/state.py`、`backend/app/agent/graph.py`
-
-### 4.6 Reducer 的作用是什么？history / trace 为什么需要它？★★★
-
-LangGraph 中，节点返回的状态默认是**覆盖**旧值（override）。但 `history`（对话历史）和 `trace`（执行链路）需要**追加**而不是覆盖——否则每个节点返回的 trace 会把前面节点的 trace 冲掉，history 会丢前面轮次。
-
-`AgentState` 里用 `Annotated[list, operator.add]` 声明 **reducer**：告诉 LangGraph 这个字段用列表拼接合并，新返回的 list 追加到旧值后面。
-
-不加的后果：`trace` 只剩最后一个节点的记录（前端看不到完整链路），`history` 丢失前面对话轮次（多轮上下文断裂、澄清合并失效）。
-
-> 出处：`backend/app/agent/state.py`（`history`、`trace` 字段）
-
-### 4.7 多个节点如何共享状态？闲聊会串到别的会话吗？★★★
-
-- **节点间共享**：5 个节点都读写同一份 `AgentState`（经 reducer 合并）。planner 写 `intent/slots/slot_query`，install 写 `capacity_report`，quote 读 `capacity_report`/`slot_query` 写 `quote_card`，knowledge 写 `answer/citations`。
-- **knowledge 旁路隔离**：`knowledge_agent` 不读不写流水线字段（`capacity_report`/`selected_skus`），所以检索噪声不会污染报价，反之亦然。
-- **会不会串到别的会话**：**不会**。checkpoint 按 `thread_id = session_id` 隔离，`compiled.astream` 每次带自己的 config，状态快照只在同 thread 内读写；不同会话对应不同 session_id，同一会话的多轮共用同一 session_id。并发的两个会话是两个独立 asyncio task + 两个独立 checkpoint 快照。
-- 注意：本项目 knowledge 内部的 retrieve/rerank/groundedness/generate 是在一个节点内顺序调用的函数（共享 state），不是嵌套子图；不存在"子图状态泄露"问题。
-
-> 出处：`backend/app/agent/state.py`、`backend/app/agent/graph.py`、`backend/app/agent/agents/knowledge_agent.py`
-
-### 4.8 工具调用到底是谁执行？模型会直接访问数据库吗？★★★
-
-**模型不直接访问数据库，也不做 function-calling 调工具。** 本项目的"工具"是确定性引擎服务，由 Agent 代码在节点内直接调用：
-
-- `install_agent` 调 `install_rules.evaluate_capacity` / `variant_planner.generate_variant_plans`（纯 Python 公式引擎）。
-- `quote_agent` 调 `sku_matcher`（查 MySQL `product` 表）+ `quote_engine.calc_quote` + `quote_pdf`。
-
-LLM 的职责仅限于：意图分类、槽位提取（自然语言→结构化槽位）、澄清文案/回答的自然语言生成。**所有数据库读写和数值计算都在确定性代码里**，LLM 输出只作为"输入理解"，不直接产生业务事实。
-
-这种设计的好处：数值正确性由代码保证（可单测、可追溯），LLM  hallucination 不会变成错误的容量或金额。
-
-> 出处：`backend/app/agent/agents/`、`backend/app/services/`
-
-### 4.9 候选筛选为什么不让模型从全部产品里自己选？★★★
-
-让 LLM 从产品目录里选 SKU 有三个风险：① 幻觉（编出不存在的型号或错的价格）；② 成本/延迟（每次把全量产品塞 prompt）；③ 不可控（换个问法选不同结果，报价不稳定）。
-
-本项目用 `sku_matcher` 做**确定性匹配**：按容量报告给出的功率档位、执行标准（国标/欧标/美标）、桩类型去 MySQL `product` 表查匹配 SKU，是查表逻辑而非生成。LLM 只负责把用户说的"7kW 交流桩"解析成槽位 `{power:7, category:交流}`，匹配动作由代码完成。这样报价结果可复现、可审计、零幻觉。
-
-> 出处：`backend/app/agent/services/sku_matcher.py`、`backend/app/agent/agents/quote_agent.py`
-
-### 4.10 如何防止 Agent 伪造产品、金额或保存错误数据？★★★
-
-多层防御：
-
-1. **数值不来自 LLM**：金额由 `quote_engine` 用**整数分**（price_cents）计算，避免浮点误差；单价来自 DB SKU，LLM 不参与。
-2. **SKU 来自 DB 匹配**：`sku_matcher` 查表，不存在的型号匹配不到，不会被"造出来"。
-3. **多方案约束**：`variant_planner` 强制每套方案包含用户指定的全部型号且满足容量公式 `Σ(Nᵢ×Pᵢ×Kxᵢ) ≤ P_limit`，不满足的方案被过滤。
-4. **Groundedness**：RAG 回答做事实自证，无依据的内容降级/拒答。
-5. **持久化在流结束后**：报价单和消息在 `chat.py` 流结束、拿到完整产物后才写 MySQL，不写半成品；artifact 事件用 `type|quote_no` 去重，前端不会重复渲染。
-6. **槽位二次校验**：下游 Agent 会重新校验槽位，缺关键槽位走 `clarify_agent` 追问，不会用错数据硬算。
-
-> 出处：`backend/app/services/quote_engine.py`、`backend/app/services/variant_planner.py`、`backend/app/api/v1/chat.py`
-
-### 4.11 多方案为什么要"先 END 等用户选"，而不是让 AI 问一句"确认用哪套"？★★★
-
-当用户要多方案（`variant_planner` 模式）时，`_install_next` 检测到 `capacity_report.mode == "variant_planner"` → 直接 **END**，把方案卡片推给前端，等用户选定后**下一轮请求**再报价。而不是让 AI 在本轮继续追问"选哪套"。
-
-原因：
-1. **交互形态适配**：多方案是富结构化卡片（含功率配比、台数、利用率），适合用户在前端点选，不适合在纯文本里让 LLM 追问再解析用户回答（解析易出错）。
-2. **状态正确承接**：用户选定后是一次新请求，靠 checkpoint 恢复 `capacity_report`，确定性规则识别"按方案 X 报价"直接进 quote，比 LLM 解析自然语言选择更稳。
-3. **与 LangGraph interrupt 的取舍**：LangGraph 的 `interrupt_before` 可以暂停图等外部输入再恢复，但本项目选择了更简单的"END + 下一轮 + checkpoint"——前端驱动、无状态恢复复杂度、天然支持用户中途改主意。代价是多一次 HTTP 往返，但对本场景可接受。
-
-> 出处：`backend/app/agent/graph.py` `_install_next`、`backend/app/agent/agents/install_agent.py`
-
-### 4.12 "续跑"恢复后会从暂停行继续吗？写操作（落库）放在哪里？★★★
-
-本项目的"续跑"**不是 LangGraph interrupt 式的行级恢复**，而是 **checkpoint 状态恢复 + 新一轮从头执行图**：
-
-- Round 2 进来时，LangGraph 从 checkpoint 恢复 `capacity_report`/`slots`/`history`，但图仍从 `planner_agent` 开始重新跑（不是从上次暂停的那一行继续）。因为本项目没有用 interrupt，没有"暂停在某节点中间"的状态。
-- 这要求节点逻辑对"已有状态"幂等/短路：如 `install_agent` 检测到已选方案就不再重新生成方案，直接进 quote。
-- **写操作（落库）放在图外面**：报价单、聊天消息的持久化在 `chat.py` 的 `event_gen` 里、流结束后执行（拿到完整 answer 与 artifacts 才写），不在图节点内写。好处是图节点保持纯计算/可重入，落库动作与 SSE 生命周期解耦，也避免图重试导致重复写库。
-
-> 如果改用 interrupt：恢复会从暂停节点的下一行继续，写操作仍建议放图外或用幂等键。
-> 出处：`backend/app/agent/graph.py`、`backend/app/api/v1/chat.py`
-
-### 4.13 Checkpoint 恢复与 chat_message 持久化有什么区别？★★★
-
-两个存储，目的不同：
-
-| | Checkpoint（SQLite/Postgres） | chat_message（MySQL） |
-|---|---|---|
-| 存什么 | 图的**完整运行态**：capacity_report、slots、history、intent 等全部 state | **用户看到的消息**：role/content/创建时间 |
-| 用途 | 下一轮对话**恢复计算上下文**（续跑） | 会话历史**展示、审计、刷新页面重载** |
-| 写入时机 | 每个节点执行后由 LangGraph 自动写 | 流结束后由 `chat.py` 显式写 |
-|  schema 归属 | AgentState（图内部） | 业务表（chat 模块） |
-
-为什么分两份：checkpoint 的 state schema 会随图演进频繁变，不适合当业务展示/审计的数据源；chat_message 是稳定的业务留痕。两者通过 `session_id`/`thread_id` 关联。重启后能"继续聊"靠的是 checkpoint（恢复运行态），而页面刷新能看到历史消息靠的是 chat_message。
-
-> 出处：[README.md §4.6](file:///c:/Users/Administrator.DESKTOP-VH55UL7/Desktop/aoneng/aoneng-charging-pile/README.md)、`backend/app/agent/graph.py`、`backend/app/api/v1/chat.py`
-
-### 4.14 会话运行态为什么用 SQLite/PostgreSQL 持久化，而不是进程内存？★★
-
-因为会话状态要满足：**跨请求（多轮）、跨进程重启、可水平扩展**。进程内存做不到：
-
-1. **多轮续跑**：Round 1 和 Round 2 是两次独立 HTTP 请求（甚至不同时间），内存态在请求结束就没了，必须落盘才能下一轮恢复。
-2. **服务重启不丢**：进程重启后内存清空，用户的未完成方案/报价上下文就丢了；持久化后重启仍可续跑。
-3. **水平扩展**：多 worker 时内存态不共享，用户 Round 2 可能打到另一个进程。持久化（尤其换 Postgres/Redis checkpointer）后任意副本都能恢复。
-
-本项目当前用 `AsyncSqliteSaver`（WAL 模式），单进程可用；生产多副本应换 Postgres/Redis checkpointer。SQLite 的局限是单写者，高并发 checkpoint 写会锁竞争。
-
-> 出处：`backend/app/agent/graph.py` L293–L320
-
-### 4.15 SSE 怎么对接 Agent？为什么不把完整 Graph 事件原样发给前端？★★★
-
-`_run_via_langgraph` 用 `compiled.astream(stream_mode="updates")` 拿到每个节点的**增量 state 更新**，然后在 SSE 桥接层**翻译成前端语义事件**：`intent` / `artifact` / `token` / `citations` / `agent_trace` / `done`。
-
-不把完整 Graph 事件（原始 state dict）原样发前端的原因：
-1. **图内部状态 ≠ 前端展示模型**：state 里有 `slots`、`trace`、内部字段，前端不需要也不该感知图的内部结构；只关心"意图是什么、出了什么卡片、吐了什么字"。
-2. **增量更新会重复**：`stream_mode="updates"` 同一 artifact 可能在多次 state 更新中重复出现，桥接层用 `emitted_artifact_keys`（`type|quote_no`）去重，前端才能幂等渲染。
-3. **流式体验**：节点拿到的是完整 answer 字符串，桥接层按 4 字符切块模拟打字机，统一前端消费逻辑。
-4. **解耦演进**：图内部 state schema 改了（加字段），只要桥接层翻译不变，前端无需改动。
-
-> 出处：`backend/app/agent/graph.py` `_run_via_langgraph`、`backend/app/core/sse.py`
-
-### 4.16 文本、结构化事件和链路消息如何避免丢失或错绑？★★★
-
-- **事件类型区分**：文本走 `token`（增量 delta，前端拼接），结构化走 `artifact`（带 `type` 区分卡片种类），链路走 `agent_trace`（带 `node` + `detail` + `ts`），互不混淆。
-- **artifact 去重与幂等**：用 `type|quote_no` 做 key 去重，防止 LangGraph 增量更新导致同一张卡片重复渲染。
-- **done 收尾**：`done` 事件携带完整 trace，前端据此知道流结束、做最终持久化与状态收尾。
-- **心跳保活**：SSE 长连接用心跳帧防代理超时断连。
-- **持久化兜底**：assistant 消息在流结束后落库（拿到完整 answer 才写），即使前端断连，服务端已生成的内容不会丢；用户刷新能从 chat_message 重载。
-- **顺序保证**：单会话串行处理（发消息中前端禁用输入），避免并发写 checkpoint 导致状态错乱。
-
-> 出处：`backend/app/agent/graph.py`、`backend/app/api/v1/chat.py`
-
----
-
-## 五、RAG 专题面试题与参考答案
+## 四、RAG 专题面试题与参考答案
 
 > 下列题目针对本项目的 RAG 链路设计，参考答案均基于实际代码与运行常量（`backend/app/rag/`、`backend/app/agent/nodes/`、`backend/app/core/config.py`）；难度标记同前。RAG 的简短速查见附录 A1–A10。
 
-### 5.1 请画出本项目 RAG 的在线链路，并说明每一步在防什么问题？★★
+### 4.1 请画出本项目 RAG 的在线链路，并说明每一步在防什么问题？★★
 
 `knowledge_agent` 调用 `rag/pipeline.py`，完整链路：
 
@@ -631,7 +440,7 @@ query
 
 > 出处：`backend/app/rag/pipeline.py`、[README.md §4.3](file:///c:/Users/Administrator.DESKTOP-VH55UL7/Desktop/aoneng/aoneng-charging-pile/README.md)
 
-### 5.2 为什么同时用 Milvus 向量和 ES BM25 双路召回？只用一路会怎样？★★
+### 4.2 为什么同时用 Milvus 向量和 ES BM25 双路召回？只用一路会怎样？★★
 
 两路互补的是**匹配方式**的盲区：
 - **纯向量（语义）**：能理解同义改写（"充电枪"vs"充电插头"），但对**精确关键词/型号/SKU/缩写**召回差——比如用户问"AEV-7K 国标执行标准"，向量可能把语义相近但不含该型号的文档排前面。
@@ -641,7 +450,7 @@ query
 
 > 出处：`backend/app/rag/pipeline.py`、`backend/app/rag/fusion.py`
 
-### 5.3 query_rewrite 为什么能提升召回？怎么控制改写不跑偏？★★★
+### 4.3 query_rewrite 为什么能提升召回？怎么控制改写不跑偏？★★★
 
 **提升召回的原理**：用户输入往往口语化、省略、带指代（"这个怎么装"、"7kw 那个"），直接拿去检索会漏召。rewrite 让 LLM 把 query 扩展成 2–3 个更规范、信息更全的变体（补全指代、给出同义表述），相当于用多路 query 去"打捞"不同措辞的文档，提升 Recall。
 
@@ -653,7 +462,7 @@ query
 
 > 出处：`backend/app/rag/pipeline.py`、`backend/app/rag/query_rewrite.py`
 
-### 5.4 RRF 融合是怎么算的？为什么 k=60、为什么给向量路加权？★★★
+### 4.4 RRF 融合是怎么算的？为什么 k=60、为什么给向量路加权？★★★
 
 **RRF（Reciprocal Rank Fusion）公式**（`fusion.py`）：
 
@@ -670,7 +479,7 @@ score(doc) = Σ  weight_i / (k + rank_i + 1)
 
 > 出处：`backend/app/rag/fusion.py`、`backend/app/core/config.py`
 
-### 5.5 检索之后为什么还要 Cross-Encoder rerank？它和向量相似度有何本质区别？★★★
+### 4.5 检索之后为什么还要 Cross-Encoder rerank？它和向量相似度有何本质区别？★★★
 
 **为什么需要 rerank**：召回阶段（向量/BM25）是**双塔/独立编码**——query 和 doc 分别编码后算相似度，速度快但精度有限，top-20 里真正最相关的可能排在后面。rerank 用 Cross-Encoder 把 **query 和 doc 拼在一起**过模型做精细打分，能捕捉细粒度语义匹配，把 top-20 重排成 top-5 喂给 LLM，既保证上下文质量又控制 token 成本。
 
@@ -687,7 +496,7 @@ score(doc) = Σ  weight_i / (k + rank_i + 1)
 
 > 出处：`backend/app/rag/pipeline.py`、`backend/app/rag/reranker.py`
 
-### 5.6 什么是父子分块？为什么它能同时提升召回精度与生成质量？★★★
+### 4.6 什么是父子分块？为什么它能同时提升召回精度与生成质量？★★★
 
 **父子分块（Parent-Child Chunking）**：一篇文档被切成两层：
 - **子块（child）**：粒度小（本项目约 250 token，overlap 50），单独向量化存入 Milvus，用于**检索匹配**——粒度小才能精准命中用户问的那个点。
@@ -700,7 +509,7 @@ score(doc) = Σ  weight_i / (k + rank_i + 1)
 
 > 出处：`backend/app/rag/chunking.py`、`backend/app/rag/pipeline.py`（聚父块逻辑）
 
-### 5.7 Groundedness 事实自证是做什么的？它和 rerank 防的是同一类错误吗？失败时怎么降级？★★★
+### 4.7 Groundedness 事实自证是做什么的？它和 rerank 防的是同一类错误吗？失败时怎么降级？★★★
 
 **不是同一类**，二者防的错误处在不同阶段：
 - **rerank** 防的是**检索错误**：候选集里相关文档排太靠后 → 解决"给 LLM 的上下文对不对"。
@@ -712,7 +521,7 @@ score(doc) = Σ  weight_i / (k + rank_i + 1)
 
 > 出处：`backend/app/agent/nodes/groundedness.py`、`backend/app/agent/agents/knowledge_agent.py`
 
-### 5.8 召回阈值和 citations 展示阈值为什么不设成同一个值？★★
+### 4.8 召回阈值和 citations 展示阈值为什么不设成同一个值？★★
 
 因为**召回阶段和展示阶段的目标相反**：
 
@@ -723,7 +532,7 @@ score(doc) = Σ  weight_i / (k + rank_i + 1)
 
 > 出处：`backend/app/core/config.py`
 
-### 5.9 Semantic Cache 是怎么命中的？为什么叫"语义缓存"却不是真语义匹配？挂了会怎样？★★★
+### 4.9 Semantic Cache 是怎么命中的？为什么叫"语义缓存"却不是真语义匹配？挂了会怎样？★★★
 
 **命中机制（当前实现）**：把 query 归一化后计算 **hash**，用精确匹配查 Redis（TTL 3600s）。也就是说，**只有字面完全相同（归一化后）的 query 才能命中**，并不是真正的"语义相似就命中"。
 
@@ -733,7 +542,7 @@ score(doc) = Σ  weight_i / (k + rank_i + 1)
 
 > 出处：`backend/app/rag/semantic_cache.py`、`backend/app/rag/pipeline.py`、`backend/app/core/rate_limit.py`
 
-### 5.10 文档更新后，怎么保证用户不会检索到已删除或过期的内容？★★★
+### 4.10 文档更新后，怎么保证用户不会检索到已删除或过期的内容？★★★
 
 本项目知识数据存在 **Milvus（向量）+ ES（BM25）+ MySQL（父块原文）** 三库，更新时要保证三库一致，靠的是**幂等 + 补偿的最终一致性**，而非跨库事务（向量库不支持分布式事务）：
 
@@ -746,7 +555,7 @@ score(doc) = Σ  weight_i / (k + rank_i + 1)
 
 > 出处：`backend/app/tasks/knowledge.py`、`backend/app/rag/ingest.py`
 
-### 5.11 目录级 RBAC 权限是怎么在检索层落地的？会不会越权召回？★★
+### 4.11 目录级 RBAC 权限是怎么在检索层落地的？会不会越权召回？★★
 
 **落地方式**：检索接口接收当前用户的 `allowed_doc_ids`（有权限的文档白名单），在调用 Milvus `vector_search` 和 ES `bm25_search` 时都传入 `doc_ids=allowed_doc_ids` 作为过滤条件——无权限的文档**即使在库里、语义再相关，也不会被召回**。
 
@@ -756,7 +565,7 @@ score(doc) = Σ  weight_i / (k + rank_i + 1)
 
 > 出处：`backend/app/rag/pipeline.py`（`doc_ids=allowed_doc_ids`）、`backend/app/core/rbac_service.py`
 
-### 5.12 怎么评估 RAG 好不好？离线评测与在线巡检分别看什么？★★★
+### 4.12 怎么评估 RAG 好不好？离线评测与在线巡检分别看什么？★★★
 
 **离线评测（`eval/` + 前端 rag-eval 页）**：
 - 维护评测集（`rag_eval_sample`：query + ground_truth_context + answer_key_facts）。
@@ -771,7 +580,7 @@ score(doc) = Σ  weight_i / (k + rank_i + 1)
 
 > 出处：`backend/app/eval/`、`backend/app/rag/health.py`、`backend/app/api/v1/rag_eval.py`、`backend/app/api/v1/rag_observability.py`
 
-### 5.13 RAG 链路上有哪些静默降级点？设计哲学是什么？★★★
+### 4.13 RAG 链路上有哪些静默降级点？设计哲学是什么？★★★
 
 本项目 RAG 链路几乎每个增强环节都有降级，主链路永不因单点故障中断：
 
@@ -790,13 +599,204 @@ score(doc) = Σ  weight_i / (k + rank_i + 1)
 
 > 出处：`backend/app/rag/pipeline.py`、`backend/app/agent/nodes/groundedness.py`
 
-### 5.14 Embedding 与 Rerank 为什么用 provider=auto？为什么锁定 1024 维？★★
+### 4.14 Embedding 与 Rerank 为什么用 provider=auto？为什么锁定 1024 维？★★
 
 **provider=auto**：检测到 `DASHSCOPE_API_KEY` 就走阿里云 API（毫秒级、质量稳定），没有 Key 时自动回退本地模型（FlagEmbedding）。好处：① 开发/测试环境不必配真实 Key 也能跑通；② 生产用 API、本地用模型，**同一套代码无缝切换**，避免环境差异导致行为不一致。
 
 **锁定 1024 维**：`ALIYUN_EMBED_DIMENSIONS = 1024`。向量维度一旦写进 Milvus 集合就**不能改**——改维度必须重建整个集合、重新灌库。所以把维度固定为 1024，并在配置注释里推荐的模型（text-embedding-v4 / qwen3.7-text-embedding-flash）都默认 1024 维，确保**换 embedding 模型时不用重建向量库**，避免大规模数据迁移。
 
 > 出处：`backend/app/core/config.py`、`backend/app/llm/embedding.py`
+
+---
+---
+
+## 五、Agent 专题面试题与参考答案
+
+> 下列题目针对本项目的 Agent 架构设计，参考答案均基于实际代码。标注 ★ 数量表示深度。
+
+### 5.1 已经有 LangChain create_agent，为什么还要 LangGraph？★★
+
+三个原因：
+
+1. **多分支路由**：意图不同走完全不同的链路（`knowledge_qa` 走 RAG 旁路、`install` 只评估、`quote` 跳过评估直接报价、`install_then_quote` 走完整三段）。`add_conditional_edges` 把分支显式化，比一个大函数 if/else 清晰且可观测。
+2. **状态共享 + checkpoint**：多轮对话中 `capacity_report`、`slots` 等中间产物要跨轮恢复（用户第一轮看方案、第二轮才确认报价）。LangGraph 的 checkpointer 按 `thread_id` 持久化状态，天然支持断点续跑。
+3. **可观测 + 超时隔离**：每个 Agent 节点可独立包 `asyncio.wait_for` 超时，单节点失败不拖垮全图；配合 LangSmith 逐节点 trace。
+
+> 出处：`backend/app/agent/graph.py` `build_compiled_graph`、`_make_agent_node`
+
+### 5.2 为什么不把所有工具交给一个大 Agent？★★
+
+因为**不同环节的容错要求和最优解法完全不同**，塞给一个大 Agent（让 LLM 自己决定调哪个工具、甚至自己算）会带来三个问题：
+
+1. **数值幻觉**：让 LLM 调工具算容量/金额，或更糟让 LLM 自己算，关键数值会错。本项目把容量公式、同时系数、金额计算放到确定性引擎，LLM 不碰数值。
+2. **调度不可控**：一个大 Agent 靠 LLM 动态选工具 = Supervisor 模式，路由可能偏离预期、难穷举测试。本项目意图→路径映射确定有限，用静态 DAG 更可控。
+3. **故障不隔离**：大 Agent 里检索超时会卡住报价。拆开后 RAG 旁路和流水线互不影响，每节点可独立超时降级。
+
+本质是"**该用 DAG 的地方用 DAG，该用确定性引擎的地方不用 LLM 硬算**"——技术决策与业务约束匹配。
+
+> 出处：[PROJECT_REVIEW.md §2.2/§3.1](file:///c:/Users/Administrator.DESKTOP-VH55UL7/Desktop/aoneng/aoneng-charging-pile/PROJECT_REVIEW.md)
+
+### 5.3 意图识别如何实现，为什么要结合上一轮状态？★★★
+
+`planner_agent` 的意图识别是 **LLM 首选 + 规则兜底** 的分层：
+
+1. LLM（带上 `active_intent` 与 `last_missing_slots`，以及压缩后的 `history`）给出 canonical intent（4 选 1）+ confidence。
+2. `normalize_intent` 把十几种细粒度 intent（`generate_quote`、`recommend_product`、`variant_plans` 等）归一化到 4 个 canonical。
+3. **仅当 confidence < 0.7 时**走 `_light_fast_rule` 关键词/正则规则兜底；高置信判定（含 `knowledge_qa`）直接信任 LLM——避免"停车多少钱一个月"这类知识问句被规则里的报价词（多少钱）误劫持到 quote。
+4. 还叠加两条**确定性前置规则**（不走 LLM）：用户明确选择某套方案 → 直接 quote；明确功率+桩型+报价词且无对比词 → install_then_quote + 自动选款。
+
+结合上一轮状态的原因：多轮对话里本轮往往是**省略/指代**表达（"按方案 A 报价"、"2 台"），单看本轮 query 无法理解，必须结合上一轮的 `active_intent`、`capacity_report`、`history` 才能正确路由和补槽。
+
+> 出处：`backend/app/agent/agents/planner_agent.py`、`backend/app/agent/services/slot_parser.py`
+
+### 5.4 为什么每轮重新判定 intent，而不是沿用上一轮？active_intent / 上轮状态起什么作用？★★★
+
+**每轮重判 intent** 是因为用户可能随时切换话题（问完方案突然问停车费、问订单进度），锁死上一轮 intent 会路由错误。但"重判"不等于"从零开始"——上一轮状态通过两条渠道参与本轮：
+
+1. **checkpoint 恢复运行态**：同一 `session_id` 进来时，LangGraph 自动恢复上一轮的 `capacity_report`、`slots`、`history`，所以 Round 2 报价能读到 Round 1 的方案。
+2. **LLM 分类带上下文**：`llm_intent_classify_with_history` 传入 `history` + `active_intent` + `last_missing_slots`，让 LLM 在理解本轮 query 时参考上轮在做什么；planner 还会算 `slot_query`（用上一轮澄清上下文合并本轮 query），供下游 quote 做多轮槽位合并。
+
+所以是"**意图每轮重判（灵活切换）+ 状态跨轮续跑（承接上下文）**"的组合，两者不矛盾。低置信时规则兜底进一步保证路由稳定。
+
+> 出处：`backend/app/agent/graph.py`、`backend/app/agent/agents/planner_agent.py`
+
+### 5.5 State、Context、config 和 app.state 有什么区别？★★
+
+| 概念 | 是什么 | 在本项目的体现 |
+|------|--------|---------------|
+| **State（AgentState）** | LangGraph 图的共享状态，节点之间读写的数据载体（TypedDict） | `backend/app/agent/state.py`：`query/history/intent/slots/capacity_report/selected_skus/answer/trace` 等；节点返回 dict 即更新 state |
+| **Context** | 喂给 LLM 的上下文（prompt 里的内容） | 由节点从 state 组装，如 `history`、检索到的父块文本、`slot_query`；是 state 的"投影"，不是独立存储 |
+| **config** | LangGraph 运行配置，控制本次执行 | `{"configurable": {"thread_id": session_id}, "recursion_limit": 25}`；`thread_id` 决定 checkpoint 读写哪个会话，**不进 state** |
+| **app.state** | FastAPI 应用级全局对象，进程生命周期内共享 | 用于挂全局资源（如 DB 引擎、Redis 客户端）；与单次对话的图状态无关 |
+
+关键区分：`thread_id` 在 config 里、不在 state 里——它是"这是哪个会话"的寻址键，而 state 是"这个会话当前算到哪了"的数据。
+
+> 出处：`backend/app/agent/state.py`、`backend/app/agent/graph.py`
+
+### 5.6 Reducer 的作用是什么？history / trace 为什么需要它？★★★
+
+LangGraph 中，节点返回的状态默认是**覆盖**旧值（override）。但 `history`（对话历史）和 `trace`（执行链路）需要**追加**而不是覆盖——否则每个节点返回的 trace 会把前面节点的 trace 冲掉，history 会丢前面轮次。
+
+`AgentState` 里用 `Annotated[list, operator.add]` 声明 **reducer**：告诉 LangGraph 这个字段用列表拼接合并，新返回的 list 追加到旧值后面。
+
+不加的后果：`trace` 只剩最后一个节点的记录（前端看不到完整链路），`history` 丢失前面对话轮次（多轮上下文断裂、澄清合并失效）。
+
+> 出处：`backend/app/agent/state.py`（`history`、`trace` 字段）
+
+### 5.7 多个节点如何共享状态？闲聊会串到别的会话吗？★★★
+
+- **节点间共享**：5 个节点都读写同一份 `AgentState`（经 reducer 合并）。planner 写 `intent/slots/slot_query`，install 写 `capacity_report`，quote 读 `capacity_report`/`slot_query` 写 `quote_card`，knowledge 写 `answer/citations`。
+- **knowledge 旁路隔离**：`knowledge_agent` 不读不写流水线字段（`capacity_report`/`selected_skus`），所以检索噪声不会污染报价，反之亦然。
+- **会不会串到别的会话**：**不会**。checkpoint 按 `thread_id = session_id` 隔离，`compiled.astream` 每次带自己的 config，状态快照只在同 thread 内读写；不同会话对应不同 session_id，同一会话的多轮共用同一 session_id。并发的两个会话是两个独立 asyncio task + 两个独立 checkpoint 快照。
+- 注意：本项目 knowledge 内部的 retrieve/rerank/groundedness/generate 是在一个节点内顺序调用的函数（共享 state），不是嵌套子图；不存在"子图状态泄露"问题。
+
+> 出处：`backend/app/agent/state.py`、`backend/app/agent/graph.py`、`backend/app/agent/agents/knowledge_agent.py`
+
+### 5.8 工具调用到底是谁执行？模型会直接访问数据库吗？★★★
+
+**模型不直接访问数据库，也不做 function-calling 调工具。** 本项目的"工具"是确定性引擎服务，由 Agent 代码在节点内直接调用：
+
+- `install_agent` 调 `install_rules.evaluate_capacity` / `variant_planner.generate_variant_plans`（纯 Python 公式引擎）。
+- `quote_agent` 调 `sku_matcher`（查 MySQL `product` 表）+ `quote_engine.calc_quote` + `quote_pdf`。
+
+LLM 的职责仅限于：意图分类、槽位提取（自然语言→结构化槽位）、澄清文案/回答的自然语言生成。**所有数据库读写和数值计算都在确定性代码里**，LLM 输出只作为"输入理解"，不直接产生业务事实。
+
+这种设计的好处：数值正确性由代码保证（可单测、可追溯），LLM  hallucination 不会变成错误的容量或金额。
+
+> 出处：`backend/app/agent/agents/`、`backend/app/services/`
+
+### 5.9 候选筛选为什么不让模型从全部产品里自己选？★★★
+
+让 LLM 从产品目录里选 SKU 有三个风险：① 幻觉（编出不存在的型号或错的价格）；② 成本/延迟（每次把全量产品塞 prompt）；③ 不可控（换个问法选不同结果，报价不稳定）。
+
+本项目用 `sku_matcher` 做**确定性匹配**：按容量报告给出的功率档位、执行标准（国标/欧标/美标）、桩类型去 MySQL `product` 表查匹配 SKU，是查表逻辑而非生成。LLM 只负责把用户说的"7kW 交流桩"解析成槽位 `{power:7, category:交流}`，匹配动作由代码完成。这样报价结果可复现、可审计、零幻觉。
+
+> 出处：`backend/app/agent/services/sku_matcher.py`、`backend/app/agent/agents/quote_agent.py`
+
+### 5.10 如何防止 Agent 伪造产品、金额或保存错误数据？★★★
+
+多层防御：
+
+1. **数值不来自 LLM**：金额由 `quote_engine` 用**整数分**（price_cents）计算，避免浮点误差；单价来自 DB SKU，LLM 不参与。
+2. **SKU 来自 DB 匹配**：`sku_matcher` 查表，不存在的型号匹配不到，不会被"造出来"。
+3. **多方案约束**：`variant_planner` 强制每套方案包含用户指定的全部型号且满足容量公式 `Σ(Nᵢ×Pᵢ×Kxᵢ) ≤ P_limit`，不满足的方案被过滤。
+4. **Groundedness**：RAG 回答做事实自证，无依据的内容降级/拒答。
+5. **持久化在流结束后**：报价单和消息在 `chat.py` 流结束、拿到完整产物后才写 MySQL，不写半成品；artifact 事件用 `type|quote_no` 去重，前端不会重复渲染。
+6. **槽位二次校验**：下游 Agent 会重新校验槽位，缺关键槽位走 `clarify_agent` 追问，不会用错数据硬算。
+
+> 出处：`backend/app/services/quote_engine.py`、`backend/app/services/variant_planner.py`、`backend/app/api/v1/chat.py`
+
+### 5.11 多方案为什么要"先 END 等用户选"，而不是让 AI 问一句"确认用哪套"？★★★
+
+当用户要多方案（`variant_planner` 模式）时，`_install_next` 检测到 `capacity_report.mode == "variant_planner"` → 直接 **END**，把方案卡片推给前端，等用户选定后**下一轮请求**再报价。而不是让 AI 在本轮继续追问"选哪套"。
+
+原因：
+1. **交互形态适配**：多方案是富结构化卡片（含功率配比、台数、利用率），适合用户在前端点选，不适合在纯文本里让 LLM 追问再解析用户回答（解析易出错）。
+2. **状态正确承接**：用户选定后是一次新请求，靠 checkpoint 恢复 `capacity_report`，确定性规则识别"按方案 X 报价"直接进 quote，比 LLM 解析自然语言选择更稳。
+3. **与 LangGraph interrupt 的取舍**：LangGraph 的 `interrupt_before` 可以暂停图等外部输入再恢复，但本项目选择了更简单的"END + 下一轮 + checkpoint"——前端驱动、无状态恢复复杂度、天然支持用户中途改主意。代价是多一次 HTTP 往返，但对本场景可接受。
+
+> 出处：`backend/app/agent/graph.py` `_install_next`、`backend/app/agent/agents/install_agent.py`
+
+### 5.12 "续跑"恢复后会从暂停行继续吗？写操作（落库）放在哪里？★★★
+
+本项目的"续跑"**不是 LangGraph interrupt 式的行级恢复**，而是 **checkpoint 状态恢复 + 新一轮从头执行图**：
+
+- Round 2 进来时，LangGraph 从 checkpoint 恢复 `capacity_report`/`slots`/`history`，但图仍从 `planner_agent` 开始重新跑（不是从上次暂停的那一行继续）。因为本项目没有用 interrupt，没有"暂停在某节点中间"的状态。
+- 这要求节点逻辑对"已有状态"幂等/短路：如 `install_agent` 检测到已选方案就不再重新生成方案，直接进 quote。
+- **写操作（落库）放在图外面**：报价单、聊天消息的持久化在 `chat.py` 的 `event_gen` 里、流结束后执行（拿到完整 answer 与 artifacts 才写），不在图节点内写。好处是图节点保持纯计算/可重入，落库动作与 SSE 生命周期解耦，也避免图重试导致重复写库。
+
+> 如果改用 interrupt：恢复会从暂停节点的下一行继续，写操作仍建议放图外或用幂等键。
+> 出处：`backend/app/agent/graph.py`、`backend/app/api/v1/chat.py`
+
+### 5.13 Checkpoint 恢复与 chat_message 持久化有什么区别？★★★
+
+两个存储，目的不同：
+
+| | Checkpoint（SQLite/Postgres） | chat_message（MySQL） |
+|---|---|---|
+| 存什么 | 图的**完整运行态**：capacity_report、slots、history、intent 等全部 state | **用户看到的消息**：role/content/创建时间 |
+| 用途 | 下一轮对话**恢复计算上下文**（续跑） | 会话历史**展示、审计、刷新页面重载** |
+| 写入时机 | 每个节点执行后由 LangGraph 自动写 | 流结束后由 `chat.py` 显式写 |
+|  schema 归属 | AgentState（图内部） | 业务表（chat 模块） |
+
+为什么分两份：checkpoint 的 state schema 会随图演进频繁变，不适合当业务展示/审计的数据源；chat_message 是稳定的业务留痕。两者通过 `session_id`/`thread_id` 关联。重启后能"继续聊"靠的是 checkpoint（恢复运行态），而页面刷新能看到历史消息靠的是 chat_message。
+
+> 出处：[README.md §4.6](file:///c:/Users/Administrator.DESKTOP-VH55UL7/Desktop/aoneng/aoneng-charging-pile/README.md)、`backend/app/agent/graph.py`、`backend/app/api/v1/chat.py`
+
+### 5.14 会话运行态为什么用 SQLite/PostgreSQL 持久化，而不是进程内存？★★
+
+因为会话状态要满足：**跨请求（多轮）、跨进程重启、可水平扩展**。进程内存做不到：
+
+1. **多轮续跑**：Round 1 和 Round 2 是两次独立 HTTP 请求（甚至不同时间），内存态在请求结束就没了，必须落盘才能下一轮恢复。
+2. **服务重启不丢**：进程重启后内存清空，用户的未完成方案/报价上下文就丢了；持久化后重启仍可续跑。
+3. **水平扩展**：多 worker 时内存态不共享，用户 Round 2 可能打到另一个进程。持久化（尤其换 Postgres/Redis checkpointer）后任意副本都能恢复。
+
+本项目当前用 `AsyncSqliteSaver`（WAL 模式），单进程可用；生产多副本应换 Postgres/Redis checkpointer。SQLite 的局限是单写者，高并发 checkpoint 写会锁竞争。
+
+> 出处：`backend/app/agent/graph.py` L293–L320
+
+### 5.15 SSE 怎么对接 Agent？为什么不把完整 Graph 事件原样发给前端？★★★
+
+`_run_via_langgraph` 用 `compiled.astream(stream_mode="updates")` 拿到每个节点的**增量 state 更新**，然后在 SSE 桥接层**翻译成前端语义事件**：`intent` / `artifact` / `token` / `citations` / `agent_trace` / `done`。
+
+不把完整 Graph 事件（原始 state dict）原样发前端的原因：
+1. **图内部状态 ≠ 前端展示模型**：state 里有 `slots`、`trace`、内部字段，前端不需要也不该感知图的内部结构；只关心"意图是什么、出了什么卡片、吐了什么字"。
+2. **增量更新会重复**：`stream_mode="updates"` 同一 artifact 可能在多次 state 更新中重复出现，桥接层用 `emitted_artifact_keys`（`type|quote_no`）去重，前端才能幂等渲染。
+3. **流式体验**：节点拿到的是完整 answer 字符串，桥接层按 4 字符切块模拟打字机，统一前端消费逻辑。
+4. **解耦演进**：图内部 state schema 改了（加字段），只要桥接层翻译不变，前端无需改动。
+
+> 出处：`backend/app/agent/graph.py` `_run_via_langgraph`、`backend/app/core/sse.py`
+
+### 5.16 文本、结构化事件和链路消息如何避免丢失或错绑？★★★
+
+- **事件类型区分**：文本走 `token`（增量 delta，前端拼接），结构化走 `artifact`（带 `type` 区分卡片种类），链路走 `agent_trace`（带 `node` + `detail` + `ts`），互不混淆。
+- **artifact 去重与幂等**：用 `type|quote_no` 做 key 去重，防止 LangGraph 增量更新导致同一张卡片重复渲染。
+- **done 收尾**：`done` 事件携带完整 trace，前端据此知道流结束、做最终持久化与状态收尾。
+- **心跳保活**：SSE 长连接用心跳帧防代理超时断连。
+- **持久化兜底**：assistant 消息在流结束后落库（拿到完整 answer 才写），即使前端断连，服务端已生成的内容不会丢；用户刷新能从 chat_message 重载。
+- **顺序保证**：单会话串行处理（发消息中前端禁用输入），避免并发写 checkpoint 导致状态错乱。
+
+> 出处：`backend/app/agent/graph.py`、`backend/app/api/v1/chat.py`
 
 ---
 
@@ -901,7 +901,7 @@ score(doc) = Σ  weight_i / (k + rank_i + 1)
 
 ### A. RAG 检索全链路
 
-> 本节为 RAG 的简短速查；详细展开（含在线链路图、阈值/常量、降级设计）见 [第五章 RAG 专题](#五rag-专题面试题与参考答案)。
+> 本节为 RAG 的简短速查；详细展开（含在线链路图、阈值/常量、降级设计）见 [第四章 RAG 专题](#四rag-专题面试题与参考答案)。
 
 - **A1 ★★** 为什么同时用 Milvus（向量）和 ES（BM25）？单路不行吗？→ 纯向量漏召回型号/SKU/缩写，纯 BM25 不理解同义改写；RRF 融合兼顾，且给向量路加权 2.0（rerank 不可用时偏向语义路）。出处 `rag/fusion.py`、`rag/pipeline.py`。
 - **A2 ★★** Embedding/Rerank 为什么 `provider=auto`？→ 有 `DASHSCOPE_API_KEY` 走阿里云（毫秒级、固定 1024 维），否则回退本地 FlagEmbedding；锁定 1024 维避免换模型重建集合。出处 `llm/embedding.py`。

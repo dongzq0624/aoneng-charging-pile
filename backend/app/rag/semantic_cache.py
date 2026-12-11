@@ -91,7 +91,7 @@ async def ensure_redis() -> None:
         from app.core.config import settings
         import redis.asyncio as aioredis
         _redis_cache = aioredis.from_url(
-            f"redis://{settings.REDIS_HOST}:{settings.REDIS_PORT}/{settings.REDIS_DB}",
+            settings.REDIS_URL,
             decode_responses=True,
         )
         await _redis_cache.ping()

@@ -276,7 +276,7 @@ class QuoteAgent(SubAgent):
         auto_slots = dict(slots)
         auto_slots["_auto_quote_summary"] = "、".join(used_product_labels)
 
-        result = await self._calc_quote(selected_skus, [], auto_slots)
+        result = await self._calc_quote(selected_skus, [], auto_slots, auto_quote=True)
 
         # 若报价单生成成功，answer 里标注"自动匹配推荐款"
         if result.get("artifact", {}).get("type") == "quote_card":
@@ -519,7 +519,9 @@ class QuoteAgent(SubAgent):
     # ── 报价模式（原 quote_node 逻辑）──────────────────────
     async def _calc_quote(
         self, selected_skus: list[dict], sku_list: list[dict], slots: dict,
+        auto_quote: bool = False,
     ) -> dict[str, Any]:
+        calc_t0 = time.perf_counter()
         # 兜底：selected_skus 为空时从 sku_list 默认取第一档第一种
         if not selected_skus:
             for group in sku_list:
@@ -758,6 +760,18 @@ class QuoteAgent(SubAgent):
         return {
             "artifact": artifact,
             "answer": answer,
-            "trace": [{"node": "quote_agent", "detail": {"quote_no": quote_no, "amount": amount_cents}}],
+            "trace": [
+                {"node": "quote_agent.calc", "detail": {
+                    "duration_ms": round((time.perf_counter() - calc_t0) * 1000, 2),
+                }},
+                {"node": "quote_agent", "detail": {
+                    "quote_no": quote_no,
+                    "amount": amount_cents,
+                    "amount_yuan": round(amount_yuan, 2),
+                    "sku_count": len(priced_skus),
+                    "auto_quote": auto_quote,
+                    "pdf_generated": bool(pdf_path),
+                }},
+            ],
             "history": [{"role": "assistant", "content": answer}],
         }

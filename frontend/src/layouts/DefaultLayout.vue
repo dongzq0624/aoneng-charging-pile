@@ -53,8 +53,7 @@
               <el-breadcrumb-item>首页</el-breadcrumb-item>
             </template>
             <template v-else>
-              <el-breadcrumb-item v-if="route.path.startsWith('/system/')">系统管理</el-breadcrumb-item>
-              <el-breadcrumb-item>{{ route.meta?.title }}</el-breadcrumb-item>
+              <el-breadcrumb-item v-for="(t, i) in breadcrumbItems" :key="i">{{ t }}</el-breadcrumb-item>
             </template>
           </el-breadcrumb>
         </div>
@@ -154,6 +153,14 @@ const ragConfigDialogRef = ref<InstanceType<typeof RagConfigDialog>>()
 
 /** 是否为首页（面包屑只显示"首页"，其他页面不显示首页前缀） */
 const isHomePage = computed(() => route.path === '/dashboard' || route.path === '/')
+
+/** 面包屑：系统管理前缀 + route.matched 中所有带 title 的记录（支持父子菜单，如 运行观测/观测总览） */
+const breadcrumbItems = computed(() => {
+  const items: string[] = []
+  if (route.path.startsWith('/system/')) items.push('系统管理')
+  route.matched.forEach((r) => { if (r.meta?.title) items.push(r.meta.title as string) })
+  return items
+})
 
 /** 是否为 AI 助手路由（content 去掉 padding） */
 const isChatPage = computed(() => route.path.startsWith('/chat'))

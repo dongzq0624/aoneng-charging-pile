@@ -21,8 +21,17 @@ logger = get_logger(__name__)
 # 统一入口：ES 优先，降级内存 BM25
 # --------------------------------------------------------------------------- #
 
-async def bm25_search(query: str, top_k: int = 20, doc_ids: list[int] | None = None) -> list[dict]:
-    """关键词检索入口：ES → 内存 BM25 → 空结果。"""
+async def bm25_search(
+    query: str,
+    top_k: int = 20,
+    doc_ids: list[int] | None = None,
+    must_tokens: list[str] | None = None,
+) -> list[dict]:
+    """关键词检索入口：ES → 内存 BM25 → 空结果。
+
+    must_tokens: precision_query 的 hard_tokens —— ES MUST clause 强制命中；
+    内存 fallback 路径做 ilike 过滤（必须至少命中一个 token 才算有效候选）。
+    """
     query = (query or "").strip()
     if not query or top_k <= 0:
         return []
@@ -32,7 +41,7 @@ async def bm25_search(query: str, top_k: int = 20, doc_ids: list[int] | None = N
         from app.core.es import bm25_search as _es_search, is_available
 
         if is_available():
-            results = await _es_search(query, top_k=top_k, doc_ids=doc_ids)
+            results = await _es_search(query, top_k=top_k, doc_ids=doc_ids, must_tokens=must_tokens)
             if results:
                 return results
             logger.debug("ES BM25 无结果，降级到内存 BM25")
@@ -40,7 +49,7 @@ async def bm25_search(query: str, top_k: int = 20, doc_ids: list[int] | None = N
         logger.warning("ES BM25 不可用，降级内存 BM25: {}", e)
 
  # 2) 降级：MySQL 取候选 + 内存 BM25 打分
-    return await _memory_bm25_fallback(query, top_k, doc_ids=doc_ids)
+    return await _memory_bm25_fallback(query, top_k, doc_ids=doc_ids, must_tokens=must_tokens)
 
 # --------------------------------------------------------------------------- #
 # 内存 BM25 降级路径（仅用于 ES 完全不可用时）
@@ -63,7 +72,12 @@ def _tokens(text: str) -> list[str]:
             output.append(match)
     return output
 
-async def _memory_bm25_fallback(query: str, top_k: int, doc_ids: list[int] | None = None) -> list[dict]:
+async def _memory_bm25_fallback(
+    query: str,
+    top_k: int,
+    doc_ids: list[int] | None = None,
+    must_tokens: list[str] | None = None,
+) -> list[dict]:
     from sqlalchemy import or_, select
 
     from app.core.database import AsyncSessionLocal
@@ -84,6 +98,22 @@ async def _memory_bm25_fallback(query: str, top_k: int, doc_ids: list[int] | Non
         for column in (KnowledgeChunk.content, KnowledgeChunk.section, KnowledgeDoc.name)
     ]
 
+    # must_tokens 过滤：候选必须至少命中一个 hard_token
+    must_tokens = [t for t in (must_tokens or []) if t and len(t.strip()) >= 3]
+    if must_tokens:
+        escaped_tokens = [
+            t.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+            for t in must_tokens
+        ]
+        must_predicates = [
+            or_(
+                KnowledgeChunk.content.ilike(f"%{et}%", escape="!"),
+                KnowledgeChunk.section.ilike(f"%{et}%", escape="!"),
+                KnowledgeDoc.name.ilike(f"%{et}%", escape="!"),
+            )
+            for et in escaped_tokens
+        ]
+
     async with AsyncSessionLocal() as db:
         stmt = (
             select(KnowledgeChunk, KnowledgeDoc)
@@ -94,6 +124,9 @@ async def _memory_bm25_fallback(query: str, top_k: int, doc_ids: list[int] | Non
                 or_(*predicates),
             )
         )
+        # must_tokens 过滤：候选必须至少命中一个 hard_token
+        if must_tokens:
+            stmt = stmt.where(or_(*must_predicates))
         if doc_ids:
             stmt = stmt.where(KnowledgeDoc.id.in_(doc_ids))
         stmt = stmt.order_by(KnowledgeChunk.id).limit(_CANDIDATE_LIMIT)

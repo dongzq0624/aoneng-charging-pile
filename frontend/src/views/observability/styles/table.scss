@@ -1,0 +1,33 @@
+// 观测看板共享：异常调用排查表样式（AnomalyTable 专用）
+.table-card { padding: 18px; border-radius: 14px; animation: cardIn 0.5s 0.35s both; }
+.table-header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 12px; flex-wrap: wrap; }
+.abnormal-badge {
+  display: inline-block; margin-left: 10px; padding: 3px 11px;
+  font-size: 12px; font-weight: 600; color: #ff4d4f;
+  background: rgba(245, 34, 45, 0.12); border: 1px solid rgba(245,34,45,0.3);
+  border-radius: 10px; box-shadow: 0 0 8px rgba(245,34,45,0.2);
+  animation: badgePulse 2s ease-in-out infinite;
+}
+.query-text {
+  display: inline-block; max-width: 320px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
+.table-pagination { display: flex; justify-content: flex-end; margin-top: 12px; }
+.muted { color: #94a3b8; font-size: 12px; }
+.bad { color: #ff4d4f; font-weight: 700; text-shadow: 0 0 6px rgba(255,77,79,0.3); }
+.warn { color: #fa8c16; font-weight: 700; text-shadow: 0 0 6px rgba(250,140,22,0.3); }
+.ok { color: #1e40af; font-weight: 700; }
+
+:deep(.el-table) {
+  background: transparent;
+  .err-text { color: #ff7875; font-size: 12px; }
+  html.dark & {
+    --el-table-bg-color: transparent;
+    --el-table-tr-bg-color: transparent;
+    --el-table-header-bg-color: rgba(0,196,140,0.06);
+    --el-table-border-color: rgba(255,255,255,0.06);
+    --el-table-text-color: #c0c4cc;
+    --el-table-header-text-color: #8b95a7;
+    th { background: rgba(0,196,140,0.06) !important; }
+  }
+}

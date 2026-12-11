@@ -1,0 +1,42 @@
+// 观测看板共享：图表卡片区样式（LatencyCharts / AgentSection 复用）
+.chart-row {
+  display: grid; grid-template-columns: 2fr 1fr; gap: 16px;
+  @media (max-width: 1100px) { grid-template-columns: 1fr; }
+}
+.chart-card {
+  padding: 18px; border-radius: 14px;
+  animation: cardIn 0.5s 0.2s both;
+}
+.chart-card.span-2 { /* 占更宽列，由父 grid 决定 */ }
+.chart-header {
+  display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;
+}
+.chart-title {
+  font-size: 14px; font-weight: 700; margin-bottom: 8px;
+  display: flex; align-items: center; gap: 8px;
+  &::before {
+    content: ''; width: 3px; height: 14px; border-radius: 2px;
+    background: linear-gradient(180deg, #3b82f6, #2563eb);
+    box-shadow: 0 0 6px rgba(0, 229, 160, 0.6);
+  }
+}
+.chart { height: 280px; width: 100%; }
+.chart-tall { height: 340px; }
+.chart-legend {
+  display: flex; gap: 16px; font-size: 12px;
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; box-shadow: 0 0 6px currentColor; }
+  .dot.primary { background: #1e40af; color: #1e40af; } .dot.accent { background: #2563eb; color: #2563eb; }
+  .dot.warn { background: #f59e0b; color: #f59e0b; }
+}
+.stage-badge {
+  font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
+  background: rgba(99, 102, 241, 0.12); color: #818cf8; white-space: nowrap;
+}
+html.dark {
+  .chart-title { color: #e4e7ed; }
+  .chart-legend { color: #8b95a7; }
+}
+html:not(.dark) {
+  .chart-title { color: #1f2937; }
+  .chart-legend { color: #64748b; }
+}

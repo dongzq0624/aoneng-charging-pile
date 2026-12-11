@@ -61,7 +61,7 @@ class PlannerAgent(SubAgent):
                 "slot_query": query,
                 "slots": {"selected_variant_label": label},
                 "history": [{"role": "user", "content": query}],
-                "trace": [{"node": "planner_agent", "detail": {"intent": "quote", "variant": label}}],
+                "trace": [{"node": "planner_agent", "detail": {**intent_detail, "variant": label}}],
             }
 
         # ★ 确定性前置：明确产品 + 报价词 + 无对比词 → 单设备安装+直接报价（不调 LLM）
@@ -96,7 +96,7 @@ class PlannerAgent(SubAgent):
                 "slot_query": query,
                 "slots": slots_quick,
                 "history": [{"role": "user", "content": query}],
-                "trace": [{"node": "planner_agent", "detail": {"intent": "install_then_quote", "auto_quote": True}}],
+                "trace": [{"node": "planner_agent", "detail": {**intent_detail, "auto_quote": True}}],
             }
 
         # ★ 上下文压缩：长对话自动压缩旧段（8 轮起触发，5s 超时静默降级）
@@ -159,7 +159,13 @@ class PlannerAgent(SubAgent):
             "slot_query": slot_query,
             "slots": slots,
             "history": [{"role": "user", "content": query}],
-            "trace": [{"node": "planner_agent", "detail": {"intent": intent}}],
+            "trace": [{"node": "planner_agent", "detail": {
+                "intent": intent,
+                "confidence": round(confidence, 2),
+                "duration_ms": intent_ms,
+                "source": intent_source,
+                "llm_verified": llm_verified,
+            }}],
         }
 
     # ── 槽位预提取（从 resolve_intent 迁移，逻辑不变）────────────

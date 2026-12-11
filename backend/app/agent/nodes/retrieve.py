@@ -8,7 +8,7 @@ from app.agent.state import AgentState
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
-RAG_RETRIEVAL_TIMEOUT_SECONDS = 45.0
+RAG_RETRIEVAL_TIMEOUT_SECONDS = 15.0  # 2026-12-11 从 45 降到 15：检索本身毫秒级，45 太宽松
 
 async def _resolve_allowed_doc_ids(user_id: int | str) -> list[int] | None:
     """从 RBAC 解析用户可访问的文档 ID 白名单。
@@ -94,6 +94,7 @@ async def _resolve_allowed_doc_ids(user_id: int | str) -> list[int] | None:
         return None
 
 async def retrieve_node(state: AgentState) -> AgentState:
+    node_t0 = time.perf_counter()
     query = state.get("query") or ""
     session_id = state.get("session_id")
     user_id = state.get("user_id", 0)
@@ -126,14 +127,18 @@ async def retrieve_node(state: AgentState) -> AgentState:
     except Exception as e:  # noqa: BLE001
         logger.warning("RAG 检索失败 error_type={}", type(e).__name__)
         chunks = []
-    trace = state.get("trace", [])
-    trace.append({
-        "node": "retrieve",
-        "detail": {
-            "chunks": len(chunks),
-            "top_score": chunks[0]["score"] if chunks else 0,
-            "rbac_elapsed_ms": rbac_ms,
-            "rbac_docs_count": len(allowed_doc_ids) if allowed_doc_ids is not None else None,
-        },
-    })
-    return {"retrieved_chunks": chunks, "trace": trace}
+    node_elapsed = round((time.perf_counter() - node_t0) * 1000, 2)
+    return {
+        "retrieved_chunks": chunks,
+        # delta 模式：只返回本节点新增条目，由 operator.add reducer 追加到 state.trace
+        "trace": [{
+            "node": "retrieve",
+            "detail": {
+                "chunks": len(chunks),
+                "top_score": chunks[0]["score"] if chunks else 0,
+                "rbac_elapsed_ms": rbac_ms,
+                "rbac_docs_count": len(allowed_doc_ids) if allowed_doc_ids is not None else None,
+                "duration_ms": node_elapsed,
+            },
+        }],
+    }

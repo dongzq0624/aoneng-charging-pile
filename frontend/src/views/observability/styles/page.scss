@@ -1,0 +1,6 @@
+// 观测看板页面根容器（3 个页面共用）
+.observability-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}

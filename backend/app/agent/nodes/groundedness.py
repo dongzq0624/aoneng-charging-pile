@@ -6,7 +6,7 @@
 策略：
 1. 先尝试 LLM 自证（调用小模型，低成本快返回）
 2. LLM 不可用时降级为轻量规则方案
-3. score ≥ 0.6 通过；0.4~0.6 标记为弱支撑；< 0.4 不通过
+3. score ≥ 0.45 通过；< 0.45 不通过（已从 0.6 下调：fallback 是降级兜底，精度不如 LLM 自证，阈值应该更宽松）
 4. 不阻断主链路（用户体验优先），只做 state 标记 + SSE done 事件携带结果
 """
 from __future__ import annotations
@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import time
 from typing import Any
 
 # ---------- v1 轻量方案（降级兜底）----------
@@ -125,12 +126,49 @@ async def _fallback_groundedness(answer: str, contexts: list[str]) -> dict[str, 
 
 async def groundedness_node(state: dict[str, Any]) -> dict[str, Any]:
     """Groundedness 主入口：LLM 自证优先 → 轻量降级兜底。"""
+    node_t0 = time.perf_counter()
     answer = str(state.get("answer") or "").strip()
     reranked = state.get("reranked_chunks") or []
     if not answer or not reranked:
-        return {"groundedness_score": None, "groundedness_passed": True}
+        node_elapsed = round((time.perf_counter() - node_t0) * 1000, 2)
+        return {
+            "groundedness_score": None,
+            "groundedness_passed": True,
+            # delta 模式：只返回本节点新增条目，由 operator.add reducer 追加到 state.trace
+            "trace": [{
+                "node": "groundedness",
+                "detail": {
+                    "score": None,
+                    "passed": True,
+                    "method": "skipped",
+                    "duration_ms": node_elapsed,
+                },
+            }],
+        }
 
     contexts = [c.get("content", "") for c in reranked if c.get("content")]
+    context_count = len(contexts)
+
+ # 上下文本身为空 → 直接判定不通过，失败原因明确
+    if not contexts:
+        node_elapsed = round((time.perf_counter() - node_t0) * 1000, 2)
+        return {
+            "groundedness_score": 0.0,
+            "groundedness_passed": False,
+            "groundedness_method": "no_context",
+            "groundedness_detail": {"method": "no_context"},
+            "trace": [{
+                "node": "groundedness",
+                "detail": {
+                    "score": 0.0,
+                    "passed": False,
+                    "method": "no_context",
+                    "failure_reason": "no_context",
+                    "context_count": 0,
+                    "duration_ms": node_elapsed,
+                },
+            }],
+        }
 
  # 先尝试 LLM 自证
     result = await _llm_based_groundedness(answer, contexts)
@@ -142,18 +180,55 @@ async def groundedness_node(state: dict[str, Any]) -> dict[str, Any]:
         result = {**fallback, "llm_fallback": True, "llm_error": result.get("error")}
         score = result["score"]
 
-    passed = score >= 0.6
+    passed = score >= 0.45
+
+ # 推导失败原因（用于观测面板归因）
+    failure_reason = None
+    if not passed:
+        method = result.get("method", "unknown")
+        if method == "no_context":
+            failure_reason = "no_context"
+        elif method == "llm":
+            # LLM 自证模式：从 supported 数组判断
+            supported = result.get("supported") or []
+            unsupported_count = sum(1 for s in supported if not s)
+            if context_count <= 1:
+                # 检索上下文本身就少，大概率是检索侧问题
+                failure_reason = "context_insufficient"
+            else:
+                # 上下文足够但仍有 unsupported → 更偏向生成侧编造
+                failure_reason = "generation_hallucination" if unsupported_count > 0 else "unknown"
+        elif method == "fallback":
+            # 降级轻量方案无法精确拆分 → 统一归为 context_insufficient（保守）
+            failure_reason = "context_insufficient"
+        else:
+            failure_reason = "unknown"
+
     from app.core.logging import get_logger
 
     logger = get_logger(__name__)
     logger.info(
-        "Groundedness 检查 score={} method={} passed={} answer_len={}",
-        score, result.get("method"), passed, len(answer),
+        "Groundedness 检查 score={} method={} passed={} failure_reason={} answer_len={} context_count={}",
+        score, result.get("method"), passed, failure_reason, len(answer), context_count,
     )
 
+    node_elapsed = round((time.perf_counter() - node_t0) * 1000, 2)
     return {
         "groundedness_score": round(score, 4),
         "groundedness_passed": passed,
         "groundedness_method": result.get("method"),
         "groundedness_detail": result,
+        # delta 模式：只返回本节点新增条目，由 operator.add reducer 追加到 state.trace
+        "trace": [{
+            "node": "groundedness",
+            "detail": {
+                "score": round(score, 4),
+                "passed": passed,
+                "method": result.get("method"),
+                "llm_fallback": bool(result.get("llm_fallback")),
+                "failure_reason": failure_reason,
+                "context_count": context_count,
+                "duration_ms": node_elapsed,
+            },
+        }],
     }

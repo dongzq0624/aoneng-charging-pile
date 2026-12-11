@@ -5,7 +5,7 @@ RAG 全链路的调用链、指标、耗时、效果数据，供前端观测看�
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, time
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
@@ -25,6 +25,15 @@ def _json_extract_first(sqlalchemy_stmt, path: str):
     """JSON 字段第一个元素的 text 提取（MySQL 用 JSON_EXTRACT + JSON_UNQUOTE）。"""
     return func.json_unquote(func.json_extract(sqlalchemy_stmt, path))
 
+
+def _day_window_start(days: int) -> datetime:
+    """自然日窗口起点：days=1 → 今日 00:00 起；days=N → 近 N 个自然日（含今日）。
+
+    避免滑动 24h 窗口导致「今日」展示出昨天下午的数据。
+    """
+    today_start = datetime.combine(datetime.now().date(), time.min)
+    return today_start - timedelta(days=max(0, days - 1))
+
 # --------------------------------------------------------------------------- #
 # 1. 顶部统计卡片：总对话数、平均检索耗时、平均生成耗时、引用覆盖率
 # --------------------------------------------------------------------------- #
@@ -34,55 +43,59 @@ async def rag_overview(
     user: User = Depends(get_current_user),
     db=Depends(get_db),
     days: int = Query(default=7, ge=1, le=30, description="统计窗口天数"),
+    module: str = Query(default="all", description="按流程分流过滤：all/rag/agent"),
 ):
-    since = datetime.now() - timedelta(days=days)
- # 实际路由挂载在 prefix="/api"（无 /v1），chat stream 路径为 /api/chat/stream
-    chat_endpoint = "/api/chat/stream"
+    """顶部概览卡片。
 
- # Chat API 调用统计
-    api_total = await db.scalar(
-        select(func.count(ApiLog.id)).where(
-            ApiLog.url.like(f"%{chat_endpoint}%"),
-            ApiLog.request_time >= since,
-        )
-    )
-    api_success = await db.scalar(
-        select(func.count(ApiLog.id)).where(
-            ApiLog.url.like(f"%{chat_endpoint}%"),
-            ApiLog.request_time >= since,
-            ApiLog.result == "成功",
-        )
-    )
-    api_avg_ms = await db.scalar(
-        select(func.avg(ApiLog.duration_ms)).where(
-            ApiLog.url.like(f"%{chat_endpoint}%"),
-            ApiLog.request_time >= since,
-        )
-    ) or 0
+    - all:   全量（兼容旧调用）
+    - rag:   只统计 RAG 知识问答类消息
+    - agent: 只统计 Agent 编排类消息（容量评估 / 报价 / 澄清）
 
- # Chat 消息统计（assistant）
-    msg_total = await db.scalar(
-        select(func.count(ChatMessage.id)).where(
-            ChatMessage.role == "assistant",
-            ChatMessage.created_at >= since,
+    module 分流口径：基于 ChatMessage.agent_trace 的 flow 字段映射（知识问答(RAG) → rag；
+    容量评估/报价/容量评估+报价/澄清追问 → agent；其他 → unknown）。
+    """
+    assert module in {"all", "rag", "agent"}, f"module must be all/rag/agent, got {module}"
+    since = _day_window_start(days)
+    trace_rows = (
+        await db.execute(
+            select(ChatMessage.agent_trace, ChatMessage.citations).where(
+                ChatMessage.role == "assistant",
+                ChatMessage.created_at >= since,
+                ChatMessage.agent_trace.isnot(None),
+            )
         )
-    )
-    msg_with_trace = await db.scalar(
-        select(func.count(ChatMessage.id)).where(
-            ChatMessage.role == "assistant",
-            ChatMessage.created_at >= since,
-            ChatMessage.agent_trace.isnot(None),
-        )
-    )
-    msg_with_citations = await db.scalar(
-        select(func.count(ChatMessage.id)).where(
-            ChatMessage.role == "assistant",
-            ChatMessage.created_at >= since,
-            ChatMessage.citations.isnot(None),
-        )
-    )
+    ).all()
 
- # 知识库体量
+    # ── 按 flow 分桶（与异常表口径一致） ──
+    module_stats: dict[str, list[int]] = {"rag": [0, 0], "agent": [0, 0], "unknown": [0, 0]}
+    per_module_citations: dict[str, int] = {"rag": 0, "agent": 0, "unknown": 0}
+    for trace, citations_json in trace_rows:
+        m = _extract_trace_metrics(trace)
+        flow = m["flow"]
+        ok = not (m["has_failure"] or m["llm_failed"])
+        if flow == "知识问答(RAG)":
+            bucket = "rag"
+        elif flow in {"容量评估", "报价", "容量评估+报价", "澄清追问"}:
+            bucket = "agent"
+        else:
+            bucket = "unknown"
+        module_stats[bucket][0] += 1
+        if ok:
+            module_stats[bucket][1] += 1
+        if citations_json is not None:
+            per_module_citations[bucket] += 1
+
+    # ── 决定当前返回哪个桶的数据 ──
+    if module == "all":
+        total = sum(v[0] for v in module_stats.values())
+        succ_cnt = sum(v[1] for v in module_stats.values())
+        with_citations = sum(per_module_citations.values())
+    else:
+        total = module_stats[module][0]
+        succ_cnt = module_stats[module][1]
+        with_citations = per_module_citations[module]
+
+    # 知识库体量（全局，不按 module 分）
     doc_count = await db.scalar(select(func.count(KnowledgeDoc.id)))
     chunk_count = await db.scalar(select(func.count(KnowledgeChunk.id)))
     ready_doc = await db.scalar(
@@ -92,22 +105,36 @@ async def rag_overview(
     return success(
         data={
             "window_days": days,
+            "module": module,
             "api": {
-                "total": int(api_total or 0),
-                "success": int(api_success or 0),
-                "success_rate": round((api_success or 0) / max(1, api_total or 1), 4),
-                "avg_ms": round(float(api_avg_ms or 0), 1),
+                "total": total,
+                "success": succ_cnt,
+                "success_rate": round(succ_cnt / max(1, total), 4),
+                # avg_ms：all 口径沿用 ApiLog 全局均值；rag/agent 暂无 module 级耗时口径，置 0
+                "avg_ms": 0 if module != "all" else round(float(await db.scalar(
+                    select(func.avg(ApiLog.duration_ms)).where(
+                        ApiLog.url.like(f"%/api/chat/stream%"), ApiLog.request_time >= since
+                    )
+                ) or 0), 1),
             },
             "messages": {
-                "total": int(msg_total or 0),
-                "with_trace": int(msg_with_trace or 0),
-                "with_citations": int(msg_with_citations or 0),
-                "citation_rate": round((msg_with_citations or 0) / max(1, msg_total or 1), 4),
+                "total": total,       # 带 trace 的消息数（已按 module 过滤）
+                "with_trace": total,
+                "with_citations": with_citations,
+                "citation_rate": round(with_citations / max(1, total), 4),
             },
             "knowledge": {
                 "docs_total": int(doc_count or 0),
                 "docs_ready": int(ready_doc or 0),
                 "chunks": int(chunk_count or 0),
+            },
+            "api_by_module": {
+                key: {
+                    "total": val[0],
+                    "success": val[1],
+                    "success_rate": round(val[1] / max(1, val[0]), 4),
+                }
+                for key, val in module_stats.items()
             },
         }
     )
@@ -131,13 +158,18 @@ async def rag_stage_latency(
     user: User = Depends(get_current_user),
     db=Depends(get_db),
     days: int = Query(default=7, ge=1, le=30),
+    module: str = Query(default="all", description="按流程分流过滤：all/rag/agent"),
 ):
-    """RAG 各阶段真实耗时 + 质量指标。
+    """全链路各阶段真实耗时 + 质量指标（按 module 分流）。
 
-    从 ChatMessage.agent_trace JSON 提取各节点 detail.duration_ms，
-    统计 avg / p50 / p95 / max / count。
+    - rag:   knowledge_agent 主链路（retrieve / rerank / generate / groundedness）
+    - agent: planner → install / quote / clarify 内部子节点
+    - all:   两者合并（保留以兼容旧调用）
+
+    各阶段耗时从 ChatMessage.agent_trace JSON 的 detail.duration_ms 提取。
     """
-    since = datetime.now() - timedelta(days=days)
+    since = _day_window_start(days)
+    assert module in {"all", "rag", "agent"}, f"module must be all/rag/agent, got {module}"
 
     rows = (
         (
@@ -151,18 +183,57 @@ async def rag_stage_latency(
         ).all()
     )
 
+ # 两套固定顺序，保证前端指标稳定可见；缺失节点补 0
+    RAG_STAGE_ORDER = [
+        "retrieve", "rerank", "generate", "groundedness",
+        "knowledge_agent",   # knowledge_agent 顶层整体耗时
+    ]
+    AGENT_STAGE_ORDER = [
+        "planner_agent",
+        "install_agent.validate", "install_agent.engine", "install_agent.report", "install_agent",
+        "quote_agent.match_from_slots", "quote_agent.match", "quote_agent.calc", "quote_agent",
+        "clarify_agent.text_gen", "clarify_agent",
+    ]
+
+    if module == "rag":
+        STAGE_ORDER = RAG_STAGE_ORDER
+    elif module == "agent":
+        STAGE_ORDER = AGENT_STAGE_ORDER
+    else:
+        STAGE_ORDER = RAG_STAGE_ORDER + AGENT_STAGE_ORDER
+
  # 各阶段耗时收集
     stage_durations: dict[str, list[float]] = {}
     rerank_scores: list[float] = []
+    low_recall_count = 0       # top_score < 0.6 且 ≥ 0.5（拒答邻区）
+    reject_count = 0           # top_score < 0.5（拒答）
     groundedness_scores: list[float] = []
     groundedness_passed_count = 0
     groundedness_total_count = 0
+    groundedness_failure_breakdown: dict[str, int] = {}
     citation_count = 0
-    message_count = len(rows)
+    message_count = 0
+
+ # ── 引用有效性聚合（generate 节点 trace 字段） ──
+    cite_effective_rate_vals: list[float] = []   # 有效引用率（仅针对有硬数字的回答）
+    cite_hard_total_sum = 0                       # 回答中硬数字总数（加权平均用分母）
+    cite_hard_matched_sum = 0                     # 被引用匹配到的硬数字数
+    cite_with_hard_numbers = 0                    # 有硬数字且做了校验的消息数
+    cite_no_hard_numbers = 0                      # 跳过校验的消息数（开放式问答无硬数字）
 
     for trace, citations_json in rows:
         if not trace or not isinstance(trace, list):
             continue
+
+     # 先用 _extract_trace_metrics 拿到 flow → 映射到 module 桶
+        m = _extract_trace_metrics(trace)
+        trace_module = _flow_to_module(m["flow"])
+        if module != "all" and trace_module != module:
+            continue
+
+        message_count += 1
+
+     # 遍历 trace 条目，累积当前这条消息的 duration，再按 node 聚合
         for entry in trace:
             if not isinstance(entry, dict):
                 continue
@@ -171,40 +242,70 @@ async def rag_stage_latency(
             if not isinstance(detail, dict):
                 continue
 
- # meta entry 跳过（不是实际 pipeline stage）
             if node == "meta":
                 continue
 
- # 耗时
             dur = detail.get("duration_ms")
             if dur is not None and isinstance(dur, (int, float)):
                 stage_durations.setdefault(node, []).append(float(dur))
 
- # rerank top_score
             if node == "rerank":
                 score = detail.get("top_score")
                 if score is not None and isinstance(score, (int, float)):
-                    rerank_scores.append(float(score))
+                    s = float(score)
+                    rerank_scores.append(s)
+                    if s < 0.5:
+                        reject_count += 1
+                    elif s < 0.6:
+                        low_recall_count += 1
 
- # groundedness
             if node == "groundedness":
                 gscore = detail.get("score")
                 if gscore is not None and isinstance(gscore, (int, float)):
                     groundedness_scores.append(float(gscore))
-                    groundedness_total_count += 1
-                    if detail.get("passed"):
-                        groundedness_passed_count += 1
+                passed = detail.get("passed")
+                groundedness_total_count += 1
+                if passed:
+                    groundedness_passed_count += 1
+                else:
+                    # 聚合失败原因分布（新增 failure_reason 字段由 groundedness.py 补充）
+                    reason = detail.get("failure_reason") or "unknown"
+                    groundedness_failure_breakdown[reason] = (
+                        groundedness_failure_breakdown.get(reason, 0) + 1
+                    )
 
- # citation 计数
+            if node == "generate":
+                # 引用有效性校验字段（generate.py 在 LLM 回答落定后追加）
+                _eff = detail.get("citation_effective_rate")
+                _ht = detail.get("citation_hard_numbers_total")
+                _hm = detail.get("citation_hard_numbers_matched")
+                if _ht is None and _eff is None:
+                    continue  # fast-path / 旧 trace schema：跳过，不影响弱引用覆盖率
+                if _ht and isinstance(_ht, (int, float)) and _ht > 0:
+                    cite_hard_total_sum += int(_ht)
+                    cite_hard_matched_sum += int(_hm or 0)
+                    cite_with_hard_numbers += 1
+                else:
+                    cite_no_hard_numbers += 1
+                if _eff is not None and isinstance(_eff, (int, float)):
+                    cite_effective_rate_vals.append(float(_eff))
+
         if citations_json is not None:
             citation_count += 1
 
- # 汇总各阶段
-    STAGE_ORDER = ["planner_agent", "install_agent", "quote_agent", "clarify_agent", "knowledge_agent", "retrieve", "rerank", "generate", "groundedness"]
+ # 汇总各阶段（按 STAGE_ORDER 固定顺序输出，缺失阶段 count=0）
     stage_summary: list[dict] = []
     for node in STAGE_ORDER:
         vals = sorted(stage_durations.get(node, []))
         if not vals:
+            stage_summary.append({
+                "node": node,
+                "count": 0,
+                "avg_ms": 0,
+                "p50_ms": 0,
+                "p95_ms": 0,
+                "max_ms": 0,
+            })
             continue
         n = len(vals)
         stage_summary.append({
@@ -216,22 +317,38 @@ async def rag_stage_latency(
             "max_ms": vals[-1],
         })
 
- # 端到端：各阶段耗时之和（单条消息内）
+ # 端到端：只取 graph.py 顶层追加的 Agent 节点 duration_ms（真实 wall-clock）
+    # 避免与子节点 trace（retrieve/rerank/generate/groundedness）累加导致 double-counting
+    # 识别特征：node 以 "_agent" 结尾 + detail 含 status 字段（graph.py L215 追加的签名）
+    # 兼容：如果没有顶层 Agent trace（极老数据），降级为全部 duration_ms 求和
     e2e_times: list[float] = []
+    E2E_SLOW_THRESHOLD_MS = 5000.0   # 充电桩场景：报价/容量评估是强等待任务
+    slow_query_count = 0
     for trace, _ in rows:
         if not trace or not isinstance(trace, list):
             continue
-        total = 0.0
+        top_total = 0.0
+        sub_total = 0.0
+        found_top = False
         for entry in trace:
             if not isinstance(entry, dict):
                 continue
             detail = entry.get("detail") or {}
-            if isinstance(detail, dict):
-                dur = detail.get("duration_ms")
-                if dur is not None and isinstance(dur, (int, float)):
-                    total += float(dur)
+            if not isinstance(detail, dict):
+                continue
+            dur = detail.get("duration_ms")
+            if dur is None or not isinstance(dur, (int, float)):
+                continue
+            if entry.get("node", "").endswith("_agent") and "status" in detail:
+                top_total += float(dur)
+                found_top = True
+            else:
+                sub_total += float(dur)
+        total = top_total if found_top else sub_total
         if total > 0:
             e2e_times.append(total)
+            if total > E2E_SLOW_THRESHOLD_MS:
+                slow_query_count += 1
     e2e_times.sort()
 
  # rerank top_score 分布（分桶 + 趋势）
@@ -277,6 +394,9 @@ async def rag_stage_latency(
                 "p50_ms": _percentile(e2e_times, 50),
                 "p95_ms": _percentile(e2e_times, 95),
                 "max_ms": e2e_times[-1] if e2e_times else 0,
+                "slow_count": slow_query_count,
+                "slow_rate": round(slow_query_count / max(1, len(e2e_times)), 4),
+                "slow_threshold_ms": E2E_SLOW_THRESHOLD_MS,
             },
             "quality": {
                 "rerank_top_score": {
@@ -284,20 +404,277 @@ async def rag_stage_latency(
                     "avg": round(sum(rerank_scores) / max(1, len(rerank_scores)), 4) if rerank_scores else 0,
                     "buckets": rerank_buckets,
                 },
+                "reject_rate": round(reject_count / max(1, len(rerank_scores)), 4),
+                "low_recall_rate": round(low_recall_count / max(1, len(rerank_scores)), 4),
+                "reject_count": reject_count,
+                "low_recall_count": low_recall_count,
                 "groundedness": {
                     "count": groundedness_total_count,
                     "passed_count": groundedness_passed_count,
                     "pass_rate": round(groundedness_passed_count / max(1, groundedness_total_count), 4),
                     "avg_score": round(sum(groundedness_scores) / max(1, len(groundedness_scores)), 4) if groundedness_scores else 0,
+                    "failure_breakdown": groundedness_failure_breakdown,
                 },
+                # ── 引用覆盖率（弱口径：citations 字段非空即算） ──
                 "citation_rate": round(citation_count / max(1, message_count), 4),
+                # ── 有效引用率（强口径：回答中的硬数字是否被引用精确覆盖） ──
+                # weighted_rate 以硬数字总条数为权重（比简单 avg 更准）
+                "citation_effective": {
+                    "validated_count": cite_with_hard_numbers,       # 做了校验的消息数（有硬数字）
+                    "skipped_no_hard_numbers": cite_no_hard_numbers, # 跳过校验的消息数（开放式问答）
+                    "hard_numbers_total": cite_hard_total_sum,
+                    "hard_numbers_matched": cite_hard_matched_sum,
+                    "weighted_rate": round(cite_hard_matched_sum / max(1, cite_hard_total_sum), 4) if cite_hard_total_sum else None,
+                    "avg_rate": round(sum(cite_effective_rate_vals) / max(1, len(cite_effective_rate_vals)), 4) if cite_effective_rate_vals else None,
+                },
             },
             "trend": trend,
         }
     )
 
 # --------------------------------------------------------------------------- #
-# 3. 知识库摄入任务状态
+# 3. Agent 编排业务指标（意图分布 / 槽位填充 / 容量 / 报价成功率）
+# --------------------------------------------------------------------------- #
+
+@router.get("/agent-overview")
+async def agent_overview(
+    user: User = Depends(get_current_user),
+    db=Depends(get_db),
+    days: int = Query(default=7, ge=1, le=30),
+):
+    """Agent 层业务质量指标（从 ChatMessage.agent_trace 聚合）。
+
+    - routing: 意图分布 / 平均置信度 / 判定来源 / LLM 校验通过率
+    - slots: 澄清触发率 / 安装缺槽位率 / 缺失槽位频次 Top
+    - capacity: 容量评估通过率 / 计算模式分布 / 平均可装台数 / 场景分布
+    - quote: 报价尝试数 / 成功率 / 失败原因 / 自动报价率 / PDF 率 / 平均金额
+    """
+    since = _day_window_start(days)
+
+    rows = (
+        (
+            await db.execute(
+                select(ChatMessage.agent_trace).where(
+                    ChatMessage.role == "assistant",
+                    ChatMessage.created_at >= since,
+                    ChatMessage.agent_trace.isnot(None),
+                ).limit(2000)
+            )
+        ).all()
+    )
+
+    # ── 聚合器 ───────────────────────────────────────────────
+    intent_counts: dict[str, int] = {}
+    confidence_vals: list[float] = []
+    source_counts: dict[str, int] = {}
+    llm_verified_true = 0
+    llm_verified_total = 0
+
+    missing_slot_counts: dict[str, int] = {}
+    install_flows = 0          # 走到 install_agent（validate 或 success）的消息数
+    install_missing = 0        # 其中因缺槽位走 validate 的消息数
+    clarify_msgs = 0           # 触发 clarify_agent 的消息数
+
+    cap_evaluated = 0
+    cap_ok = 0
+    calc_mode_counts: dict[str, int] = {}
+    n_max_vals: list[float] = []
+    scenario_counts: dict[str, int] = {}
+
+    # quote_agent.match / match_from_slots 是「返回产品推荐、等用户选型」的中间态，
+    # 不算报价失败；只有终态失败才计入失败原因。
+    QUOTE_PENDING = {"match", "match_from_slots"}
+    quote_attempted_msgs = 0   # 触达报价流程的消息（任意 quote_agent* 条目）
+    quote_success_msgs = 0     # 生成报价单成功（node 精确等于 quote_agent）
+    quote_pending_msgs = 0     # 已返回产品推荐，待用户选型（非失败）
+    quote_failed_msgs = 0      # 终态失败
+    quote_fail_reasons: dict[str, int] = {}
+    quote_amounts: list[float] = []
+    quote_auto = 0
+    quote_pdf = 0
+    quote_sku_counts: list[float] = []
+
+    message_count = 0
+
+    for (trace,) in rows:
+        if not trace or not isinstance(trace, list):
+            continue
+        message_count += 1
+
+        # 消息级标记（一条消息内 quote_agent 只跑一次）
+        msg_has_quote = False
+        msg_quote_success = False
+        msg_quote_fail: set[str] = set()
+        msg_quote_amount = None
+        msg_quote_auto = False
+        msg_quote_pdf = False
+        msg_quote_sku = None
+
+        msg_has_install = False
+        msg_install_missing = False
+        msg_has_clarify = False
+
+        for entry in trace:
+            if not isinstance(entry, dict):
+                continue
+            node = entry.get("node")
+            detail = entry.get("detail") or {}
+            if not isinstance(detail, dict):
+                continue
+
+            # planner_agent → 路由指标
+            if node == "planner_agent":
+                intent = detail.get("intent")
+                if isinstance(intent, str):
+                    intent_counts[intent] = intent_counts.get(intent, 0) + 1
+                conf = detail.get("confidence")
+                if isinstance(conf, (int, float)):
+                    confidence_vals.append(float(conf))
+                src = detail.get("source")
+                if isinstance(src, str):
+                    source_counts[src] = source_counts.get(src, 0) + 1
+                if "llm_verified" in detail:
+                    llm_verified_total += 1
+                    if detail.get("llm_verified"):
+                        llm_verified_true += 1
+
+            # install 缺槽位
+            elif node == "install_agent.validate":
+                msg_has_install = True
+                msg_install_missing = True
+                for s in detail.get("missing") or []:
+                    if isinstance(s, str):
+                        missing_slot_counts[s] = missing_slot_counts.get(s, 0) + 1
+
+            # install 成功（node 精确等于，排除 .validate / .engine_error）
+            elif node == "install_agent":
+                msg_has_install = True
+                cap_evaluated += 1
+                if detail.get("capacity_ok"):
+                    cap_ok += 1
+                mode = detail.get("mode")
+                if isinstance(mode, str):
+                    calc_mode_counts[mode] = calc_mode_counts.get(mode, 0) + 1
+                nm = detail.get("n_max")
+                if isinstance(nm, (int, float)):
+                    n_max_vals.append(float(nm))
+                sc = detail.get("scenario")
+                if isinstance(sc, str):
+                    scenario_counts[sc] = scenario_counts.get(sc, 0) + 1
+
+            elif node == "install_agent.engine_error":
+                msg_has_install = True
+
+            # clarify 追问
+            elif node == "clarify_agent":
+                msg_has_clarify = True
+                for s in detail.get("missing") or []:
+                    if isinstance(s, str):
+                        missing_slot_counts[s] = missing_slot_counts.get(s, 0) + 1
+
+            # quote 成功（node 精确等于 quote_agent）
+            elif node == "quote_agent":
+                msg_has_quote = True
+                msg_quote_success = True
+                amt = detail.get("amount_yuan")
+                if isinstance(amt, (int, float)):
+                    msg_quote_amount = float(amt)
+                if detail.get("auto_quote"):
+                    msg_quote_auto = True
+                if detail.get("pdf_generated"):
+                    msg_quote_pdf = True
+                sk = detail.get("sku_count")
+                if isinstance(sk, (int, float)):
+                    msg_quote_sku = float(sk)
+
+            # quote 失败子节点：quote_agent.no_input / no_sku / sku_not_found / ...
+            elif isinstance(node, str) and node.startswith("quote_agent."):
+                msg_has_quote = True
+                reason = node.split(".", 1)[1]
+                msg_quote_fail.add(reason)
+
+        # ── 消息级汇总 ──
+        if msg_has_install:
+            install_flows += 1
+            if msg_install_missing:
+                install_missing += 1
+        if msg_has_clarify:
+            clarify_msgs += 1
+
+        if msg_has_quote:
+            quote_attempted_msgs += 1
+            if msg_quote_success:
+                quote_success_msgs += 1
+                if msg_quote_amount is not None:
+                    quote_amounts.append(msg_quote_amount)
+                if msg_quote_auto:
+                    quote_auto += 1
+                if msg_quote_pdf:
+                    quote_pdf += 1
+                if msg_quote_sku is not None:
+                    quote_sku_counts.append(msg_quote_sku)
+            else:
+                # 优先级：终态失败 > 待选型（中间态）
+                failed_reasons = msg_quote_fail - QUOTE_PENDING
+                pending_reasons = msg_quote_fail & QUOTE_PENDING
+                if failed_reasons:
+                    quote_failed_msgs += 1
+                    for r in failed_reasons:
+                        quote_fail_reasons[r] = quote_fail_reasons.get(r, 0) + 1
+                elif pending_reasons:
+                    quote_pending_msgs += 1
+
+    def _rank(d: dict[str, int], top: int = 10) -> list[dict]:
+        return [{"name": k, "count": v} for k, v in sorted(d.items(), key=lambda x: -x[1])[:top]]
+
+    intent_total = sum(intent_counts.values())
+    intent_dist = [
+        {"intent": k, "count": v, "pct": round(v / max(1, intent_total), 4)}
+        for k, v in sorted(intent_counts.items(), key=lambda x: -x[1])
+    ]
+
+    return success(
+        data={
+            "window_days": days,
+            "message_count": message_count,
+            "routing": {
+                "intent_distribution": intent_dist,
+                "confidence_avg": round(sum(confidence_vals) / max(1, len(confidence_vals)), 4) if confidence_vals else 0,
+                "source_breakdown": _rank(source_counts),
+                "llm_verified_rate": round(llm_verified_true / max(1, llm_verified_total), 4),
+            },
+            "slots": {
+                "clarify_trigger_rate": round(clarify_msgs / max(1, message_count), 4),
+                "install_missing_rate": round(install_missing / max(1, install_flows), 4),
+                "missing_slot_top": _rank(missing_slot_counts, top=8),
+            },
+            "capacity": {
+                "evaluated": cap_evaluated,
+                "ok_count": cap_ok,
+                "ok_rate": round(cap_ok / max(1, cap_evaluated), 4),
+                "calc_mode": _rank(calc_mode_counts),
+                "n_max_avg": round(sum(n_max_vals) / max(1, len(n_max_vals)), 2) if n_max_vals else 0,
+                "scenario_top": _rank(scenario_counts, top=8),
+            },
+            "quote": {
+                "attempted": quote_attempted_msgs,
+                "success": quote_success_msgs,
+                "pending": quote_pending_msgs,
+                "failed": quote_failed_msgs,
+                # 成功率 = 成功 / (成功 + 终态失败)，排除「待选型」中间态
+                "success_rate": round(quote_success_msgs / max(1, quote_success_msgs + quote_failed_msgs), 4),
+                "failure_reasons": _rank(quote_fail_reasons),
+                "auto_quote_rate": round(quote_auto / max(1, quote_success_msgs), 4),
+                "pdf_rate": round(quote_pdf / max(1, quote_success_msgs), 4),
+                "amount_avg_yuan": round(sum(quote_amounts) / max(1, len(quote_amounts)), 2) if quote_amounts else 0,
+                "amount_total_yuan": round(sum(quote_amounts), 2),
+                "sku_count_avg": round(sum(quote_sku_counts) / max(1, len(quote_sku_counts)), 2) if quote_sku_counts else 0,
+            },
+        }
+    )
+
+# --------------------------------------------------------------------------- #
+# 4. 知识库摄入任务状态
 # --------------------------------------------------------------------------- #
 
 @router.get("/knowledge-jobs")
@@ -316,9 +693,9 @@ async def rag_knowledge_jobs(
                     KnowledgeDoc.name,
                     KnowledgeDoc.status,
                     KnowledgeDoc.enabled,
-                    KnowledgeDoc.uploaded_at,
+                    KnowledgeDoc.created_at,
                 )
-                .order_by(KnowledgeDoc.uploaded_at.desc())
+                .order_by(KnowledgeDoc.created_at.desc())
                 .limit(limit)
             )
         ).all()
@@ -342,7 +719,7 @@ async def rag_knowledge_jobs(
                     "name": r.name,
                     "status": r.status,
                     "enabled": bool(r.enabled),
-                    "uploaded_at": fmt_time(r.uploaded_at),
+                    "created_at": fmt_time(r.created_at),
                 }
                 for r in rows
             ],
@@ -356,23 +733,166 @@ async def rag_knowledge_jobs(
 # 4. 日志链路：最近 N 次 Chat API 调用（关联 ApiLog + ChatMessage）
 # --------------------------------------------------------------------------- #
 
+# 失败判定只认「明确失败信号」，不认「没有 generate 节点」。
+# 原因：Agent 流程（install / quote / clarify）不经过 RAG 的 generate 节点，
+# 旧版 trace 还使用 agent_install / agent_quote / InstallAgent.* 等节点名，
+# 用「有无 generate」判成功会把所有非 RAG 对话误标为失败。
+# quote 待选型中间态（正常流程，非失败），与 agent-overview 语义保持一致
+_QUOTE_PENDING = {"match", "match_from_slots"}
+# 明确失败的 agent 执行状态（来自 _make_agent_node 的超时/异常降级）
+_ERROR_STATUSES = {"error", "timeout"}
+
+
+def _classify_flow(nodes: list[str]) -> str:
+    """根据 trace 节点序列判断对话所属流程类型。
+
+    兼容新旧两套 trace 节点命名：
+      新：install_agent / quote_agent / clarify_agent / knowledge_agent
+      旧：agent_install / agent_quote / InstallAgent.* / QuoteAgent.* / ClarifyAgent.*
+    """
+    def _is_install(n: str) -> bool:
+        return (
+            n in {"install_agent", "agent_install", "pre_install", "post_install"}
+            or n.startswith("install_agent.")
+            or n.startswith("InstallAgent")
+        )
+
+    def _is_quote(n: str) -> bool:
+        return (
+            n in {"quote_agent", "agent_quote", "pre_quote", "post_quote"}
+            or n.startswith("quote_agent.")
+            or n.startswith("QuoteAgent")
+        )
+
+    has_install = any(isinstance(n, str) and _is_install(n) for n in nodes)
+    has_quote = any(isinstance(n, str) and _is_quote(n) for n in nodes)
+    has_clarify = any(
+        isinstance(n, str)
+        and (n == "clarify_agent" or n == "agent_clarify" or n.startswith("ClarifyAgent"))
+        for n in nodes
+    )
+    has_rag = any(
+        isinstance(n, str)
+        and (
+            n in {"retrieve", "rerank", "generate", "generate.fast_path", "knowledge_agent"}
+            or n.startswith("groundedness")
+        )
+        for n in nodes
+    )
+    if has_install and has_quote:
+        return "容量评估+报价"
+    if has_install:
+        return "容量评估"
+    if has_quote:
+        return "报价"
+    if has_clarify:
+        return "澄清追问"
+    if has_rag:
+        return "知识问答(RAG)"
+    return "其他"
+
+
+def _extract_trace_metrics(trace: list) -> dict:
+    """从 agent_trace 提取 RAG 层指标 + 失败标记 + 流程分类。
+
+    返回字段：
+      top_score / rerank_passed / groundedness_score / groundedness_passed
+      llm_failed / has_answer / has_failure / e2e_ms / flow
+    """
+    top_score = None
+    rerank_passed = True
+    groundedness_score = None
+    groundedness_passed = True
+    llm_failed = False
+    has_failure = False
+    e2e_ms = 0.0
+    nodes: list[str] = []
+
+    for entry in trace or []:
+        if not isinstance(entry, dict):
+            continue
+        node = entry.get("node")
+        detail = entry.get("detail") or {}
+        if not isinstance(detail, dict):
+            detail = {}
+        if isinstance(node, str):
+            nodes.append(node)
+
+        # RAG 层指标
+        if node == "rerank":
+            ts = detail.get("top_score")
+            if isinstance(ts, (int, float)):
+                top_score = float(ts)
+            rerank_passed = detail.get("passed", True)
+        elif node == "groundedness":
+            gs = detail.get("score")
+            if isinstance(gs, (int, float)):
+                groundedness_score = float(gs)
+            groundedness_passed = detail.get("passed", True)
+        elif node == "generate":
+            if detail.get("llm_failed"):
+                llm_failed = True
+
+        # 明确失败信号
+        if detail.get("status") in _ERROR_STATUSES:
+            has_failure = True
+        if node == "install_agent.engine_error":
+            has_failure = True
+        if isinstance(node, str) and node.startswith("quote_agent."):
+            reason = node.split(".", 1)[1]
+            if reason not in _QUOTE_PENDING:
+                has_failure = True
+
+        # 端到端耗时：只取 graph.py 顶层追加的 Agent trace（真实 wall-clock）
+        # 避免与子节点 trace（retrieve/rerank/generate/groundedness）累加导致 double-counting
+        # 识别特征：node 以 "_agent" 结尾 + detail 含 status 字段（graph.py 签名）
+        dur = detail.get("duration_ms")
+        if isinstance(dur, (int, float)):
+            if isinstance(node, str) and node.endswith("_agent") and "status" in detail:
+                e2e_ms += float(dur)
+
+    return {
+        "top_score": top_score,
+        "rerank_passed": rerank_passed,
+        "groundedness_score": groundedness_score,
+        "groundedness_passed": groundedness_passed,
+        "llm_failed": llm_failed,
+        "has_failure": has_failure,
+        "e2e_ms": e2e_ms,
+        "flow": _classify_flow(nodes),
+    }
+
+
+def _flow_to_module(flow: str) -> str:
+    """把 trace 流程映射到观测模块：rag / agent / unknown（与 api_by_module 口径一致）。"""
+    if flow == "知识问答(RAG)":
+        return "rag"
+    if flow in {"容量评估", "报价", "容量评估+报价", "澄清追问"}:
+        return "agent"
+    return "unknown"
+
+
 @router.get("/recent-calls")
 async def rag_recent_calls(
     user: User = Depends(get_current_user),
     db=Depends(get_db),
     page: int = Query(default=1, ge=1),
     size: int = Query(default=20, ge=1, le=100),
-    severity: str = Query(default="all", description="异常类型过滤：all/rejected/hallucination/low_recall/slow"),
+    severity: str = Query(default="all", description="异常类型过滤：all/rejected/hallucination/low_recall/slow/failed"),
+    module: str = Query(default="all", description="按流程分流过滤：all/rag/agent"),
+    days: int = Query(default=7, ge=1, le=30, description="统计窗口天数"),
 ):
-    """RAG 异常调用排查列表（仅显示有问题的对话，正常对话去 LangSmith 看）。
+    """智能助手异常调用排查列表（仅显示有问题的对话，正常对话去 LangSmith 看）。
 
+    覆盖 RAG 知识问答与 Agent（容量评估 / 报价 / 澄清追问）全流程。
     异常判定（满足任一）：
-      - rejected: rerank top_score < 0.5 触发拒答
-      - hallucination: groundedness score < 0.5（可能幻觉）
-      - low_recall: rerank top_score < 0.6 但未拒答（召回质量低）
-      - slow: 端到端耗时 > 8000ms
-      - failed: 无 generate 节点或 generate 标注 llm_failed
-    每条附带 RAG 层字段：query / top1_rerank_score / groundedness_score / e2e_ms
+      - rejected:    rerank 未通过（相关性低于阈值，触发拒答）
+      - hallucination: groundedness 未通过或 score < 0.5（可能幻觉）
+      - low_recall:  rerank top_score < 0.6 但未拒答（召回质量低）
+      - slow:        端到端耗时 > 8000ms
+      - failed:      明确失败信号（install 引擎异常 / quote 终态失败 /
+                     agent 超时或报错 / generate 标注 llm_failed）
+    每条附带字段：query / flow / issues / top_score / groundedness_score / e2e_ms
     """
     ALLOWED_SIZES = {10, 20, 50, 100}
     if size not in ALLOWED_SIZES:
@@ -383,8 +903,8 @@ async def rag_recent_calls(
     HALLUCINATION_THRESHOLD = 0.50
     SLOW_MS = 8000.0
 
- # 扫描最近 300 条 assistant 消息（窗口内，有 agent_trace）
-    since = datetime.now() - timedelta(days=30)
+ # 扫描最近 N 条 assistant 消息（窗口内，有 agent_trace）
+    since = _day_window_start(days)
     scan_rows = (
         (
             await db.execute(
@@ -406,55 +926,24 @@ async def rag_recent_calls(
         ).all()
     )
 
-    def _extract(trace: list) -> dict:
-        """从 agent_trace 提取 RAG 层指标 + 异常标记。"""
-        top_score = None
-        rerank_passed = True
-        groundedness_score = None
-        groundedness_passed = True
-        has_generate = False
-        llm_failed = False
-        e2e_ms = 0.0
-        for entry in trace or []:
-            if not isinstance(entry, dict):
-                continue
-            node = entry.get("node")
-            detail = entry.get("detail") or {}
-            if not isinstance(detail, dict):
-                continue
-            if node == "rerank":
-                top_score = detail.get("top_score")
-                if isinstance(top_score, (int, float)):
-                    top_score = float(top_score)
-                rerank_passed = detail.get("passed", True)
-            elif node == "groundedness":
-                groundedness_score = detail.get("score")
-                if isinstance(groundedness_score, (int, float)):
-                    groundedness_score = float(groundedness_score)
-                groundedness_passed = detail.get("passed", True)
-            elif node == "generate":
-                has_generate = True
-                llm_failed = bool(detail.get("llm_failed"))
-            dur = detail.get("duration_ms")
-            if isinstance(dur, (int, float)):
-                e2e_ms += float(dur)
-        return {
-            "top_score": top_score,
-            "rerank_passed": rerank_passed,
-            "groundedness_score": groundedness_score,
-            "groundedness_passed": groundedness_passed,
-            "has_generate": has_generate,
-            "llm_failed": llm_failed,
-            "e2e_ms": e2e_ms,
-        }
+    # 严重程度权重（分数越高越严重）
+    _SEVERITY_WEIGHTS = {
+        "failed": 3,       # Agent/LLM 明确失败
+        "rejected": 3,     # Rerank 拒答
+        "hallucination": 3,  # Groundedness 未通过
+        "low_recall": 1,   # 检索弱相关但未拒答
+        "slow": 1,         # 慢请求
+    }
 
     abnormal: list[dict] = []
     session_ids: set[int] = set()
     for row in scan_rows:
-        m = _extract(row.agent_trace)
+        m = _extract_trace_metrics(row.agent_trace)
         issues: list[str] = []
-        if not m["has_generate"] or m["llm_failed"]:
+        # 失败：仅认明确失败信号 / LLM 生成失败（避免把未知/旧 schema 的正常对话误标失败）
+        if m["has_failure"] or m["llm_failed"]:
             issues.append("failed")
+        # RAG 质量信号（仅当对应节点/分数存在时才会触发）
         if not m["rerank_passed"]:
             issues.append("rejected")
         elif m["top_score"] is not None and m["top_score"] < LOW_RECALL_THRESHOLD:
@@ -471,16 +960,24 @@ async def rag_recent_calls(
             continue
         if severity != "all" and severity not in issues:
             continue
+        if module != "all" and module != _flow_to_module(m["flow"]):
+            continue
+
+        # 计算严重程度分数
+        severity_score = sum(_SEVERITY_WEIGHTS.get(i, 0) for i in issues)
 
         abnormal.append({
             "id": row.id,
             "session_id": row.session_id,
             "answer": (row.content or "")[:120],
             "created_at": fmt_time(row.created_at),
+            "_raw_created": row.created_at,  # 内部用：配对 user query，配对完删除
             "issues": issues,
+            "flow": m["flow"],
             "top_score": round(m["top_score"], 4) if m["top_score"] is not None else None,
             "groundedness_score": round(m["groundedness_score"], 4) if m["groundedness_score"] is not None else None,
             "e2e_ms": round(m["e2e_ms"], 1),
+            "severity_score": severity_score,
             "query": "",  # 下面批量填充
         })
         session_ids.add(row.session_id)
@@ -503,15 +1000,28 @@ async def rag_recent_calls(
                 )
             ).all()
         )
-        user_by_session: dict[int, list[tuple]] = {}
+ # assistant 与 user 精确配对：同一 session 内，user.created_at < assistant.created_at 的最近一条 user
+ # 直接用 datetime 对象比较（_raw_created），不碰字符串解析，避免时区/格式坑
+        user_index: dict[int, list[tuple]] = {}  # session_id -> [(created_at_asc, content)]
         for ur in user_rows:
-            user_by_session.setdefault(ur.session_id, []).append((ur.content, ur.created_at))
+            user_index.setdefault(ur.session_id, []).append((ur.created_at, ur.content))
+        for sess in user_index:
+            user_index[sess].sort(key=lambda x: x[0])  # asc（最早在前）
 
- # assistant 消息按时间拿对应 query
         for ab in abnormal:
-            candidates = user_by_session.get(ab["session_id"], [])
-            if candidates:
-                ab["query"] = (candidates[0][0] or "")[:120]
+            ab_created = ab.get("_raw_created")
+            cands = user_index.get(ab["session_id"], [])
+            best = None
+            if ab_created is not None:
+                for uc, ucontent in cands:
+                    if uc < ab_created:
+                        best = ucontent
+                    else:
+                        break
+            if best is None and cands:
+                best = cands[0][1]  # 兜底最早一条（assistant 早于所有 user 的边界情况）
+            ab["query"] = (best or "")[:120]
+            ab.pop("_raw_created", None)  # 清理内部字段，不泄露给前端
 
     total = len(abnormal)
     offset = (page - 1) * size
@@ -571,6 +1081,7 @@ async def rag_config_status():
         data={
             "langsmith_enabled": settings.LANGSMITH_TRACING,
             "langsmith_project": settings.LANGSMITH_PROJECT,
+            "langsmith_url": settings.LANGSMITH_ENDPOINT,
             "langgraph_enabled": settings.USE_LANGGRAPH,
             "reranker_provider": settings.RERANKER_PROVIDER,
             "embedding_provider": settings.EMBEDDING_PROVIDER,

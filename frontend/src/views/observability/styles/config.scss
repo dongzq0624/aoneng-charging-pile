@@ -1,0 +1,49 @@
+// 观测看板共享：配置面板 + LangSmith 入口样式（ConfigPanel 专用）
+.config-card { padding: 18px; border-radius: 14px; animation: cardIn 0.5s 0.3s both; }
+.config-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px;
+  margin-bottom: 12px;
+}
+.config-item {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 11px 14px; border-radius: 10px; font-size: 13px;
+  transition: all 0.25s;
+  &:hover { transform: translateX(3px); }
+}
+html.dark .config-item {
+  background: rgba(12, 20, 38, 0.6);
+  border: 1px solid rgba(255,255,255,0.05);
+  &.ok { border-color: rgba(37, 99, 235, 0.3); box-shadow: 0 0 12px rgba(37, 99, 235, 0.1) inset; }
+  .label { color: #b8c0cc; } .value { color: #3b82f6; font-weight: 600; font-family: 'DIN Alternate', sans-serif; text-shadow: 0 0 8px rgba(0,229,160,0.3); }
+}
+html:not(.dark) .config-item {
+  background: #f8fafc; border: 1px solid #e5e7eb;
+  &.ok { border-color: rgba(37, 99, 235, 0.4); background: #f0fdf4; }
+  .label { color: #475569; } .value { color: #00a870; font-weight: 600; }
+}
+.config-hint {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12px; padding: 9px 12px; border-radius: 8px;
+}
+html.dark .config-hint { color: #8b95a7; background: rgba(37, 99, 235, 0.07); border: 1px solid rgba(0,196,140,0.15); }
+html:not(.dark) .config-hint { color: #64748b; background: #f0fdf4; border: 1px solid #bbf7d0; }
+
+.langsmith-entry {
+  padding: 14px 20px; border-radius: 14px; margin-top: 2px;
+  display: flex; align-items: center; gap: 12px;
+  font-size: 13px; cursor: pointer;
+  transition: all 0.3s;
+  position: relative; overflow: hidden;
+  &::before {
+    content: ''; position: absolute; left: -100%; top: 0; bottom: 0; width: 40%;
+    background: linear-gradient(90deg, transparent, rgba(37, 99, 235,0.15), transparent);
+    transition: left 0.6s;
+  }
+  &:hover { transform: translateX(4px); &::before { left: 120%; } }
+}
+html.dark .langsmith-entry {
+  color: #c0c4cc;
+  background: linear-gradient(145deg, rgba(16,24,44,0.85), rgba(10,16,34,0.85));
+  border: 1px solid rgba(37, 99, 235,0.2);
+}
+html:not(.dark) .langsmith-entry { color: #475569; background: #fff; border: 1px solid #e5e7eb; }

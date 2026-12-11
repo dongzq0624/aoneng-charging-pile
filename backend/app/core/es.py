@@ -224,6 +224,7 @@ async def bm25_search(
     query: str,
     top_k: int = 20,
     doc_ids: list[int] | None = None,
+    must_tokens: list[str] | None = None,
 ) -> list[dict]:
     """ES BM25 关键词检索，返回结构对齐向量路：
 
@@ -231,6 +232,9 @@ async def bm25_search(
         "id": parent_id, "parent_id", "doc_id", "doc", "section",
         "page", "content", "score"
     }]
+
+    must_tokens: precision_query 的 hard_tokens，ES MUST clause 强制命中。
+    例如 ANDCE1-240-LC / 240kW / GB/T 27930 —— 必须至少命中一个 hard_token 才算有效候选。
     """
     client = get_client()
     if client is None:
@@ -248,6 +252,22 @@ async def bm25_search(
         ]
         if doc_ids:
             must_clauses.append({"terms": {"doc_id": [int(d) for d in doc_ids]}})
+        # precision_query hard_tokens: 强制命中，boost=10 拉高精确匹配分数
+        if must_tokens:
+            for tok in must_tokens:
+                tok = (tok or "").strip()
+                if not tok or len(tok) < 3:
+                    continue
+                must_clauses.append({
+                    "bool": {
+                        "should": [
+                            {"match_phrase": {"content": {"query": tok, "boost": 10.0}}},
+                            {"match_phrase": {"doc_name": {"query": tok, "boost": 10.0}}},
+                            {"match_phrase": {"section": {"query": tok, "boost": 6.0}}},
+                        ],
+                        "minimum_should_match": 1,
+                    }
+                })
 
         body: dict[str, Any] = {
             "size": top_k,

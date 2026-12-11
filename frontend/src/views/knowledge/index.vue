@@ -173,7 +173,7 @@
             </template>
           </el-table-column>
           <el-table-column prop="updatedAt" label="更新时间" width="220" />
-          <el-table-column label="操作" width="260">
+          <el-table-column label="操作" width="320">
             <template #default="{ row }">
               <el-button link type="primary" size="small" :icon="View" @click="openPreview(row as KnowledgeDoc)">预览</el-button>
               <el-button link type="success" size="small" :icon="Download" @click="downloadFile(row as KnowledgeDoc)">下载</el-button>
