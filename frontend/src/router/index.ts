@@ -95,8 +95,8 @@ export const routes: RouteRecordRaw[] = [
         redirect: '/observability/rag',
         meta: { title: '运行观测', icon: 'DataAnalysis', sort: 90 },
         children: [
-          { path: 'rag', name: 'ObservabilityRag', component: () => import('@/views/observability/RagQuality.vue'), meta: { title: 'RAG检索质量', icon: 'DataAnalysis' } },
-          { path: 'agent', name: 'ObservabilityAgent', component: () => import('@/views/observability/Agent.vue'), meta: { title: 'Agent编排', icon: 'Cpu' } },
+          { path: 'rag', name: 'ObservabilityRag', component: () => import('@/views/observability/RagQuality.vue'), meta: { title: 'RAG观测看板', icon: 'DataAnalysis' } },
+          { path: 'agent', name: 'ObservabilityAgent', component: () => import('@/views/observability/Agent.vue'), meta: { title: 'Agent观测看板', icon: 'Cpu' } },
         ]
       },
       {
@@ -105,10 +105,30 @@ export const routes: RouteRecordRaw[] = [
         meta: { hidden: true }
       },
       {
+        path: 'eval',
+        name: 'Eval',
+        component: () => import('@/layouts/BlankLayout.vue'),
+        redirect: '/eval/rag',
+        meta: { title: '评测中心', icon: 'Histogram', sort: 91 },
+        children: [
+          {
+            path: 'rag',
+            name: 'EvalRag',
+            component: () => import('@/views/rag-eval/index.vue'),
+            meta: { title: 'RAG评测', icon: 'DataAnalysis' }
+          },
+          {
+            path: 'agent',
+            name: 'EvalAgent',
+            component: () => import('@/views/rag-eval/AgentEval.vue'),
+            meta: { title: 'Agent评测', icon: 'Cpu' }
+          }
+        ]
+      },
+      {
         path: 'rag-eval',
-        name: 'RagEval',
-        component: () => import('@/views/rag-eval/index.vue'),
-        meta: { title: '评测中心', icon: 'Histogram', sort: 91 }
+        redirect: '/eval/rag',
+        meta: { hidden: true }
       },
       {
         path: 'system/rag',

@@ -7,9 +7,6 @@ const props = defineProps<{
   stageLatency: RagStageLatency
 }>()
 
-const groundednessPct = computed(() =>
-  Math.round(props.stageLatency.quality.groundedness.pass_rate * 100),
-)
 const citationPct = computed(() =>
   Math.round(props.stageLatency.quality.citation_rate * 100),
 )
@@ -30,28 +27,6 @@ const effectiveDataAvailable = computed(() =>
 const citationGap = computed(() => {
   if (effectivePct.value === null) return null
   return citationPct.value - effectivePct.value
-})
-
-/** Groundedness 失败原因中文映射 + 排序 */
-const FAILURE_LABELS: Record<string, { label: string; color: string; hint: string }> = {
-  context_insufficient: { label: '检索上下文不足', color: '#fa8c16', hint: 'Rerank 后上下文太少 → 优化检索/Chunking' },
-  generation_hallucination: { label: '生成编造', color: '#f5222d', hint: '上下文足够但 LLM 仍编造 → 优化 Prompt' },
-  no_context: { label: '完全无上下文', color: '#f5222d', hint: 'retrieve/rerank 全部为空 → 检索节点问题' },
-  unknown: { label: '未知', color: '#8c8c8c', hint: '降级方案或异常流程' },
-}
-
-const failureRows = computed(() => {
-  const breakdown = props.stageLatency.quality.groundedness.failure_breakdown || {}
-  const total = Object.values(breakdown).reduce((a, b) => a + b, 0)
-  if (total === 0) return []
-  return Object.entries(breakdown)
-    .map(([key, cnt]) => ({
-      key,
-      count: cnt,
-      pct: Math.round((cnt / total) * 100),
-      meta: FAILURE_LABELS[key] || FAILURE_LABELS.unknown,
-    }))
-    .sort((a, b) => b.count - a.count)
 })
 
 function rerankBucketPct(bucket: string): number {
@@ -100,50 +75,6 @@ function bucketColorClass(bucket: string): string {
 
     <div class="quality-card gauge-card glass-card">
       <div class="q-title">
-        <el-icon :size="16" style="color:#1e40af"><CircleCheck /></el-icon>
-        Groundedness 自证
-      </div>
-      <div class="q-metric">
-        <div class="q-ring">
-          <el-progress
-            type="dashboard"
-            :percentage="groundednessPct"
-            :width="90"
-            :stroke-width="8"
-            :color="groundednessPct >= 85 ? '#1e40af' : groundednessPct >= 60 ? '#fa8c16' : '#f5222d'"
-          />
-        </div>
-        <div class="q-ring-label">
-          <div class="big" :class="{ warn: groundednessPct < 85 }">
-            通过 {{ groundednessPct }}%
-          </div>
-          <div class="small">
-            {{ stageLatency.quality.groundedness.passed_count }} /
-            {{ stageLatency.quality.groundedness.count }}
-          </div>
-          <div class="small">
-            avg score {{ stageLatency.quality.groundedness.avg_score.toFixed(2) }}
-          </div>
-        </div>
-      </div>
-      <!-- 失败原因分布（归因区） -->
-      <div v-if="failureRows.length" class="q-failure">
-        <div class="q-failure-title">⚠ 未通过原因归因</div>
-        <div
-          v-for="f in failureRows"
-          :key="f.key"
-          class="q-failure-row"
-          :title="f.meta.hint"
-        >
-          <span class="q-failure-bar" :style="{ width: f.pct + '%', background: f.meta.color }" />
-          <span class="q-failure-label" :style="{ color: f.meta.color }">{{ f.meta.label }}</span>
-          <span class="q-failure-count">{{ f.count }} · {{ f.pct }}%</span>
-        </div>
-      </div>
-    </div>
-
-    <div class="quality-card gauge-card glass-card">
-      <div class="q-title">
         <el-icon :size="16" style="color:#6366f1"><Document /></el-icon>
         引用覆盖率
       </div>
@@ -170,7 +101,7 @@ function bucketColorClass(bucket: string): string {
           <div
             class="q-effective-bar"
             :style="{ width: effectivePct + '%' }"
-            :class="effectivePct >= 70 ? 'ok' : effectivePct >= 40 ? 'warn' : 'bad'"
+            :class="(effectivePct ?? 0) >= 70 ? 'ok' : (effectivePct ?? 0) >= 40 ? 'warn' : 'bad'"
           />
           <span class="q-effective-val">{{ effectivePct }}%</span>
         </div>
@@ -197,7 +128,7 @@ function bucketColorClass(bucket: string): string {
 
 <style lang="scss" scoped>
 .quality-row {
-  display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 16px;
+  display: grid; grid-template-columns: 2fr 1fr; gap: 16px;
   @media (max-width: 1100px) { grid-template-columns: 1fr; }
 }
 .quality-card { padding: 18px; border-radius: 14px; animation: cardIn 0.5s 0.25s both; }
@@ -267,30 +198,6 @@ html.dark {
 html:not(.dark) {
   .q-ring-label .big { color: #00a870; }
   .q-ring-label .small { color: #64748b; }
-}
-
-/* --- Groundedness 失败原因归因区 --- */
-.q-failure {
-  margin-top: 14px; padding: 10px 12px;
-  border-radius: 8px;
-  html.dark { background: rgba(250,140,22,0.1); border: 1px solid rgba(250,140,22,0.2); }
-  html:not(.dark) { background: #fffbe6; border: 1px solid #ffe58f; }
-}
-.q-failure-title {
-  font-size: 12px; font-weight: 600; margin-bottom: 8px;
-  html.dark { color: #ffa940; }
-  html:not(.dark) { color: #d46b08; }
-}
-.q-failure-row {
-  display: grid; grid-template-columns: 20px 1fr auto; align-items: center;
-  gap: 8px; margin-bottom: 5px; font-size: 11px;
-  &:last-child { margin-bottom: 0; }
-}
-.q-failure-bar { height: 6px; border-radius: 3px; }
-.q-failure-label { font-weight: 600; }
-.q-failure-count {
-  html.dark { color: #8b95a7; }
-  html:not(.dark) { color: #64748b; }
 }
 
 /* --- 有效引用率对比区 --- */

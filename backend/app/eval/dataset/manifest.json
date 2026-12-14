@@ -1,0 +1,30 @@
+{
+  "dataset_version": "2026-12-14.2",
+  "dataset_name": "aoneng_rag_regression",
+  "owner": "RAG evaluation maintainers",
+  "provenance": "Redesigned on 2026-12-14 from current local uploads: 14_充电桩故障排查手册.docx (V1.0, 2026-11), 15_充电桩各型号安装规范问答手册.docx (V1.0, 2026-11), 16_充电桩政策与计费规则手册.docx (V1.0, policy cutoff 2026-11-26), 9_奥能充电产品画册_V2.6.10.pdf, and 20_新员工入职指引.pdf. No production conversations included.",
+  "human_review_policy": "Rows should carry human_review=approved plus reviewer and reviewed_at before being treated as gold.",
+  "current_review_status": "pending_human_review",
+  "strata": [
+    "category",
+    "difficulty",
+    "query_type",
+    "scenario",
+    "source"
+  ],
+  "required_fields": [
+    "id",
+    "query",
+    "answer",
+    "answer_key_facts",
+    "query_type",
+    "category",
+    "difficulty"
+  ],
+  "relevance_fields": [
+    "relevant_doc_ids",
+    "relevant_chunk_ids",
+    "relevant_doc_names"
+  ],
+  "notes": "All 50 items include source_refs (manual section or PDF page); rows remain human_review=pending and are not approved gold until reviewers verify current document versions, policy validity, answer facts, and retrieval relevance. Two abstention items intentionally have no relevant_doc_names because the requested data is absent from the current knowledge base."
+}

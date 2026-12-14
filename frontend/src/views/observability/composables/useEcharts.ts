@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted, watch, type Ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, watch, type Ref } from 'vue'
 import * as echarts from 'echarts'
 import { useTheme } from '@/composables/useTheme'
 
@@ -19,6 +19,10 @@ export function useChartColors() {
 
 /**
  * 观测看板图表统一生命周期封装：init / setOption / resize / 主题切换 / dispose。
+ *
+ * render 自带 nextTick 兜底——解决 v-if 延迟渲染场景下 watch 回调在 DOM patch 之前
+ * 执行（Vue 3 watch 默认 pre flush）导致 elRef 为 null 的竞态问题。
+ *
  * @param elRef  图表容器 ref
  * @param optionFactory 返回最新 option 的工厂（读取最新响应式数据）
  */
@@ -30,12 +34,24 @@ export function useChart(
   let chart: echarts.ECharts | null = null
 
   const render = () => {
-    if (!elRef.value) return
-    if (!chart) {
-      chart = echarts.init(elRef.value, theme.value === 'dark' ? 'dark' : undefined, { renderer: 'canvas' })
+    // 先走同步路径（onMounted 场景 DOM 已就绪，直接渲染最快）
+    if (elRef.value) {
+      if (!chart) {
+        chart = echarts.init(elRef.value, theme.value === 'dark' ? 'dark' : undefined, { renderer: 'canvas' })
+      }
+      chart.setOption(optionFactory(), true)
+      chart.resize()
+      return
     }
-    chart.setOption(optionFactory(), true)
-    chart.resize()
+    // DOM 还没渲染出来（v-if 延迟、watch pre flush 竞态），等 DOM patch 完再试
+    nextTick(() => {
+      if (!elRef.value) return
+      if (!chart) {
+        chart = echarts.init(elRef.value, theme.value === 'dark' ? 'dark' : undefined, { renderer: 'canvas' })
+      }
+      chart.setOption(optionFactory(), true)
+      chart.resize()
+    })
   }
 
   const handleResize = () => chart?.resize()

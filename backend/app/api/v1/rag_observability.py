@@ -5,6 +5,7 @@ RAG 全链路的调用链、指标、耗时、效果数据，供前端观测看�
 """
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta, time
 
 from fastapi import APIRouter, Depends, Query
@@ -141,7 +142,7 @@ async def rag_overview(
 
 # --------------------------------------------------------------------------- #
 # 2. RAG 各阶段真实耗时（从 ChatMessage.agent_trace JSON 的 detail.duration_ms 提取）
-# + 质量指标（rerank top_score 分布 / groundedness 分布 / citation 覆盖率）
+# + 质量指标（rerank top_score 分布 / citation 覆盖率）
 # --------------------------------------------------------------------------- #
 
 def _percentile(sorted_vals: list[float], pct: float) -> float:
@@ -162,7 +163,7 @@ async def rag_stage_latency(
 ):
     """全链路各阶段真实耗时 + 质量指标（按 module 分流）。
 
-    - rag:   knowledge_agent 主链路（retrieve / rerank / generate / groundedness）
+    - rag:   knowledge_agent 主链路（retrieve / rerank / generate）
     - agent: planner → install / quote / clarify 内部子节点
     - all:   两者合并（保留以兼容旧调用）
 
@@ -185,7 +186,7 @@ async def rag_stage_latency(
 
  # 两套固定顺序，保证前端指标稳定可见；缺失节点补 0
     RAG_STAGE_ORDER = [
-        "retrieve", "rerank", "generate", "groundedness",
+        "retrieve", "rerank", "generate",
         "knowledge_agent",   # knowledge_agent 顶层整体耗时
     ]
     AGENT_STAGE_ORDER = [
@@ -207,10 +208,6 @@ async def rag_stage_latency(
     rerank_scores: list[float] = []
     low_recall_count = 0       # top_score < 0.6 且 ≥ 0.5（拒答邻区）
     reject_count = 0           # top_score < 0.5（拒答）
-    groundedness_scores: list[float] = []
-    groundedness_passed_count = 0
-    groundedness_total_count = 0
-    groundedness_failure_breakdown: dict[str, int] = {}
     citation_count = 0
     message_count = 0
 
@@ -259,21 +256,6 @@ async def rag_stage_latency(
                     elif s < 0.6:
                         low_recall_count += 1
 
-            if node == "groundedness":
-                gscore = detail.get("score")
-                if gscore is not None and isinstance(gscore, (int, float)):
-                    groundedness_scores.append(float(gscore))
-                passed = detail.get("passed")
-                groundedness_total_count += 1
-                if passed:
-                    groundedness_passed_count += 1
-                else:
-                    # 聚合失败原因分布（新增 failure_reason 字段由 groundedness.py 补充）
-                    reason = detail.get("failure_reason") or "unknown"
-                    groundedness_failure_breakdown[reason] = (
-                        groundedness_failure_breakdown.get(reason, 0) + 1
-                    )
-
             if node == "generate":
                 # 引用有效性校验字段（generate.py 在 LLM 回答落定后追加）
                 _eff = detail.get("citation_effective_rate")
@@ -318,7 +300,7 @@ async def rag_stage_latency(
         })
 
  # 端到端：只取 graph.py 顶层追加的 Agent 节点 duration_ms（真实 wall-clock）
-    # 避免与子节点 trace（retrieve/rerank/generate/groundedness）累加导致 double-counting
+    # 避免与子节点 trace（retrieve/rerank/generate）累加导致 double-counting
     # 识别特征：node 以 "_agent" 结尾 + detail 含 status 字段（graph.py L215 追加的签名）
     # 兼容：如果没有顶层 Agent trace（极老数据），降级为全部 duration_ms 求和
     e2e_times: list[float] = []
@@ -327,9 +309,18 @@ async def rag_stage_latency(
     for trace, _ in rows:
         if not trace or not isinstance(trace, list):
             continue
-        top_total = 0.0
+        # ⚠️ 必须和上面 stage_durations 循环保持同口径的 module 过滤——
+        # 否则 Agent 模块的 e2e_times 会混入 RAG knowledge_agent 的耗时（~2-4s），
+        # 导致 Agent e2e 被严重高估（1.7s 实际应该是 0.88s）。
+        if module != "all":
+            _flow = _extract_trace_metrics(trace).get("flow", "")
+            if _flow_to_module(_flow) != module:
+                continue
+        # 对顶层 _agent 节点按 node 名去重（取最大 duration_ms）。
+        # 根因：graph.py L215 + knowledge_agent 自身可能各追加一条同名顶层 trace，
+        # duration 几乎相同（差 <1ms），直接累加导致 e2e 翻倍。
+        top_by_name: dict[str, float] = {}
         sub_total = 0.0
-        found_top = False
         for entry in trace:
             if not isinstance(entry, dict):
                 continue
@@ -339,12 +330,14 @@ async def rag_stage_latency(
             dur = detail.get("duration_ms")
             if dur is None or not isinstance(dur, (int, float)):
                 continue
-            if entry.get("node", "").endswith("_agent") and "status" in detail:
-                top_total += float(dur)
-                found_top = True
+            node = entry.get("node", "")
+            if isinstance(node, str) and node.endswith("_agent") and "status" in detail:
+                d = float(dur)
+                if d > top_by_name.get(node, 0):
+                    top_by_name[node] = d
             else:
                 sub_total += float(dur)
-        total = top_total if found_top else sub_total
+        total = sum(top_by_name.values()) if top_by_name else sub_total
         if total > 0:
             e2e_times.append(total)
             if total > E2E_SLOW_THRESHOLD_MS:
@@ -408,13 +401,6 @@ async def rag_stage_latency(
                 "low_recall_rate": round(low_recall_count / max(1, len(rerank_scores)), 4),
                 "reject_count": reject_count,
                 "low_recall_count": low_recall_count,
-                "groundedness": {
-                    "count": groundedness_total_count,
-                    "passed_count": groundedness_passed_count,
-                    "pass_rate": round(groundedness_passed_count / max(1, groundedness_total_count), 4),
-                    "avg_score": round(sum(groundedness_scores) / max(1, len(groundedness_scores)), 4) if groundedness_scores else 0,
-                    "failure_breakdown": groundedness_failure_breakdown,
-                },
                 # ── 引用覆盖率（弱口径：citations 字段非空即算） ──
                 "citation_rate": round(citation_count / max(1, message_count), 4),
                 # ── 有效引用率（强口径：回答中的硬数字是否被引用精确覆盖） ──
@@ -480,6 +466,19 @@ async def agent_overview(
     calc_mode_counts: dict[str, int] = {}
     n_max_vals: list[float] = []
     scenario_counts: dict[str, int] = {}
+    # power_tier × scenario → n_max 分组（用于 N_max 分布柱图）
+    n_max_by_power_scenario: dict[str, dict[str, list[float]]] = {}
+    # utilization 利用率区间（4 档：超容 / 高 / 健康 / 充裕）
+    util_buckets: dict[str, int] = {"over": 0, "high": 0, "healthy": 0, "low": 0}
+    # variant_planner 方案推荐倾向
+    variant_planner_msgs = 0
+    recommended_label_counts: dict[str, int] = {}
+    # 槽位热力图：transformer_kva 分段 × parking_spots 分段 → count
+    heatmap_tf_bins: dict[str, int] = {}  # "1000-2000" → count
+    heatmap_sp_bins: dict[str, int] = {}  # "40-80" → count
+    heatmap_combo: dict[tuple, int] = {}  # (tf_bin, sp_bin) → count
+    # capacity_pass_fail 详情
+    cap_fail_reasons: dict[str, int] = {}
 
     # quote_agent.match / match_from_slots 是「返回产品推荐、等用户选型」的中间态，
     # 不算报价失败；只有终态失败才计入失败原因。
@@ -496,8 +495,13 @@ async def agent_overview(
 
     message_count = 0
 
-    for (trace,) in rows:
+    for (trace_raw,) in rows:
+        trace = trace_raw if isinstance(trace_raw, list) else json.loads(trace_raw) if isinstance(trace_raw, str) else []
         if not trace or not isinstance(trace, list):
+            continue
+        # 只统计 Agent 流程（install / quote / clarify），跳过纯 RAG 知识问答
+        flow = _extract_trace_metrics(trace).get("flow", "")
+        if flow == "知识问答(RAG)":
             continue
         message_count += 1
 
@@ -512,6 +516,7 @@ async def agent_overview(
 
         msg_has_install = False
         msg_install_missing = False
+        msg_variant_planner = False   # variant_planner 消息级去重
         msg_has_clarify = False
 
         for entry in trace:
@@ -546,12 +551,13 @@ async def agent_overview(
                     if isinstance(s, str):
                         missing_slot_counts[s] = missing_slot_counts.get(s, 0) + 1
 
-            # install 成功（node 精确等于，排除 .validate / .engine_error）
+            # install_agent 顶层节点：跳过 capacity_ok 判定
+            # （顶层 detail 来自 run() 自身 trace 或 _make_agent_node 统一追加，
+            #  都没有 capacity_ok 字段——capacity_ok 只存在于 install_agent.report 子节点里）
+            # 但其他字段（mode / scenario / n_max）顶层可能也有，合并起来取有值的。
             elif node == "install_agent":
                 msg_has_install = True
-                cap_evaluated += 1
-                if detail.get("capacity_ok"):
-                    cap_ok += 1
+                # 不在这里计 cap_evaluated / cap_ok（避免和 report 双计数）
                 mode = detail.get("mode")
                 if isinstance(mode, str):
                     calc_mode_counts[mode] = calc_mode_counts.get(mode, 0) + 1
@@ -561,6 +567,71 @@ async def agent_overview(
                 sc = detail.get("scenario")
                 if isinstance(sc, str):
                     scenario_counts[sc] = scenario_counts.get(sc, 0) + 1
+
+            # install_agent.report：容量评估报告（含方案推荐、槽位、利用率等完整数据）
+            elif node == "install_agent.report":
+                # 容量通过率：report 层是最终结果
+                co = detail.get("capacity_ok")
+                if isinstance(co, bool):
+                    cap_evaluated += 1
+                    if co: cap_ok += 1
+                    else: cap_fail_reasons["容量超限"] = cap_fail_reasons.get("容量超限", 0) + 1
+
+                # transformer_kva + parking_spots → 热力图分段
+                tf = detail.get("transformer_kva") or detail.get("S") or 0
+                sp = detail.get("parking_spots") or 0
+                mode = detail.get("mode")
+                sc = detail.get("scenario") or "residential"
+                nm = detail.get("n_max")
+
+                # calc_mode 也在此记录（install_agent.engine 也会重复，没关系）
+                if isinstance(mode, str):
+                    calc_mode_counts[mode] = calc_mode_counts.get(mode, 0) + 1
+                    if mode == "variant_planner":
+                        msg_variant_planner = True
+
+                # n_max 在此提取（顶层 install_agent detail 里没有 n_max）
+                if isinstance(nm, (int, float)):
+                    n_max_vals.append(float(nm))
+
+                # scenario 分布（report 层更准确）
+                scenario_counts[sc] = scenario_counts.get(sc, 0) + 1
+
+                # recommended label 分布
+                rec = detail.get("recommended")
+                if isinstance(rec, str):
+                    recommended_label_counts[rec] = recommended_label_counts.get(rec, 0) + 1
+
+                # transformer_kva 分段（5 档）
+                if isinstance(tf, (int, float)) and tf > 0:
+                    if tf <= 500: tf_bin = "≤500"
+                    elif tf <= 1000: tf_bin = "500-1000"
+                    elif tf <= 2000: tf_bin = "1000-2000"
+                    elif tf <= 5000: tf_bin = "2000-5000"
+                    else: tf_bin = ">5000"
+                    heatmap_tf_bins[tf_bin] = heatmap_tf_bins.get(tf_bin, 0) + 1
+                else:
+                    tf_bin = "未知"
+
+                # parking_spots 分段（5 档）
+                if isinstance(sp, (int, float)) and sp > 0:
+                    if sp <= 20: sp_bin = "≤20"
+                    elif sp <= 50: sp_bin = "21-50"
+                    elif sp <= 100: sp_bin = "51-100"
+                    elif sp <= 200: sp_bin = "101-200"
+                    else: sp_bin = ">200"
+                    heatmap_sp_bins[sp_bin] = heatmap_sp_bins.get(sp_bin, 0) + 1
+                else:
+                    sp_bin = "未知"
+
+                heatmap_combo[(tf_bin, sp_bin)] = heatmap_combo.get((tf_bin, sp_bin), 0) + 1
+
+            # install_agent.engine：容量引擎（mode 在此节点）
+            elif node == "install_agent.engine":
+                # engine 层也有 mode，用于 variant_planner 检测（消息级去重）
+                mode = detail.get("mode")
+                if isinstance(mode, str) and mode == "variant_planner":
+                    msg_variant_planner = True
 
             elif node == "install_agent.engine_error":
                 msg_has_install = True
@@ -587,17 +658,20 @@ async def agent_overview(
                 if isinstance(sk, (int, float)):
                     msg_quote_sku = float(sk)
 
-            # quote 失败子节点：quote_agent.no_input / no_sku / sku_not_found / ...
+            # quote 子节点：只有明确失败原因才计入 msg_quote_fail
             elif isinstance(node, str) and node.startswith("quote_agent."):
                 msg_has_quote = True
                 reason = node.split(".", 1)[1]
-                msg_quote_fail.add(reason)
+                if reason in _QUOTE_FAILURE:
+                    msg_quote_fail.add(reason)
 
         # ── 消息级汇总 ──
         if msg_has_install:
             install_flows += 1
             if msg_install_missing:
                 install_missing += 1
+            if msg_variant_planner:
+                variant_planner_msgs += 1
         if msg_has_clarify:
             clarify_msgs += 1
 
@@ -654,7 +728,21 @@ async def agent_overview(
                 "ok_rate": round(cap_ok / max(1, cap_evaluated), 4),
                 "calc_mode": _rank(calc_mode_counts),
                 "n_max_avg": round(sum(n_max_vals) / max(1, len(n_max_vals)), 2) if n_max_vals else 0,
+                "n_max_p50": round(sorted(n_max_vals)[len(n_max_vals)//2], 1) if n_max_vals else 0,
+                "n_max_p90": round(sorted(n_max_vals)[int(len(n_max_vals)*0.9)], 1) if n_max_vals else 0,
                 "scenario_top": _rank(scenario_counts, top=8),
+                "variant_planner_rate": round(variant_planner_msgs / max(1, cap_evaluated), 4),
+                "recommended_distribution": _rank(recommended_label_counts),
+                "fail_reasons": _rank(cap_fail_reasons),
+                # transformer_kva 分段统计（槽位热力图 x 轴）
+                "tf_bins": _rank(heatmap_tf_bins),
+                # parking_spots 分段统计（槽位热力图 y 轴）
+                "sp_bins": _rank(heatmap_sp_bins),
+                # 槽位热力图数据：[{tf_bin, sp_bin, count}]
+                "slot_heatmap": [
+                    {"tf": tf, "sp": sp, "count": cnt}
+                    for (tf, sp), cnt in sorted(heatmap_combo.items())
+                ],
             },
             "quote": {
                 "attempted": quote_attempted_msgs,
@@ -738,7 +826,15 @@ async def rag_knowledge_jobs(
 # 旧版 trace 还使用 agent_install / agent_quote / InstallAgent.* 等节点名，
 # 用「有无 generate」判成功会把所有非 RAG 对话误标为失败。
 # quote 待选型中间态（正常流程，非失败），与 agent-overview 语义保持一致
-_QUOTE_PENDING = {"match", "match_from_slots"}
+# quote/agent 子节点分类：
+#   _QUOTE_NORMAL   = 正常执行子节点（不应触发 has_failure）
+#   _QUOTE_FAILURE  = 明确失败原因（应触发 has_failure）
+#   _QUOTE_PENDING  = 待选型中间态（暂不触发 has_failure）
+_QUOTE_NORMAL = {"match", "match_from_slots", "calc"}
+_QUOTE_FAILURE = {"no_input", "no_sku", "sku_not_found", "calc_error"}
+_QUOTE_PENDING = {"pending", "need_selection"}
+# install 正常子节点（不应触发 has_failure，只有 engine_error 才算失败）
+_INSTALL_NORMAL_SUB = {"engine", "report", "validate"}
 # 明确失败的 agent 执行状态（来自 _make_agent_node 的超时/异常降级）
 _ERROR_STATUSES = {"error", "timeout"}
 
@@ -775,7 +871,6 @@ def _classify_flow(nodes: list[str]) -> str:
         isinstance(n, str)
         and (
             n in {"retrieve", "rerank", "generate", "generate.fast_path", "knowledge_agent"}
-            or n.startswith("groundedness")
         )
         for n in nodes
     )
@@ -796,18 +891,17 @@ def _extract_trace_metrics(trace: list) -> dict:
     """从 agent_trace 提取 RAG 层指标 + 失败标记 + 流程分类。
 
     返回字段：
-      top_score / rerank_passed / groundedness_score / groundedness_passed
+      top_score / rerank_passed
       llm_failed / has_answer / has_failure / e2e_ms / flow
     """
     top_score = None
     rerank_passed = True
-    groundedness_score = None
-    groundedness_passed = True
     llm_failed = False
     has_failure = False
     e2e_ms = 0.0
     nodes: list[str] = []
 
+    top_e2e_by_name: dict[str, float] = {}  # 按 node 名去重，避免同名顶层 trace 翻倍
     for entry in trace or []:
         if not isinstance(entry, dict):
             continue
@@ -824,11 +918,6 @@ def _extract_trace_metrics(trace: list) -> dict:
             if isinstance(ts, (int, float)):
                 top_score = float(ts)
             rerank_passed = detail.get("passed", True)
-        elif node == "groundedness":
-            gs = detail.get("score")
-            if isinstance(gs, (int, float)):
-                groundedness_score = float(gs)
-            groundedness_passed = detail.get("passed", True)
         elif node == "generate":
             if detail.get("llm_failed"):
                 llm_failed = True
@@ -838,24 +927,30 @@ def _extract_trace_metrics(trace: list) -> dict:
             has_failure = True
         if node == "install_agent.engine_error":
             has_failure = True
+        if isinstance(node, str) and node.startswith("install_agent."):
+            reason = node.split(".", 1)[1]
+            if reason not in _INSTALL_NORMAL_SUB and reason != "engine_error":
+                # 未知 install 子节点，保守不算失败（只有明确 engine_error 才算）
+                pass
         if isinstance(node, str) and node.startswith("quote_agent."):
             reason = node.split(".", 1)[1]
-            if reason not in _QUOTE_PENDING:
+            if reason in _QUOTE_FAILURE:
                 has_failure = True
+            # normal / pending 一律不触发 failure
 
-        # 端到端耗时：只取 graph.py 顶层追加的 Agent trace（真实 wall-clock）
-        # 避免与子节点 trace（retrieve/rerank/generate/groundedness）累加导致 double-counting
-        # 识别特征：node 以 "_agent" 结尾 + detail 含 status 字段（graph.py 签名）
+        # 端到端耗时：顶层 _agent 节点按 node 名去重（避免重复追加导致翻倍）
         dur = detail.get("duration_ms")
         if isinstance(dur, (int, float)):
             if isinstance(node, str) and node.endswith("_agent") and "status" in detail:
-                e2e_ms += float(dur)
+                d = float(dur)
+                if d > top_e2e_by_name.get(node, 0):
+                    top_e2e_by_name[node] = d
+
+    e2e_ms = sum(top_e2e_by_name.values())
 
     return {
         "top_score": top_score,
         "rerank_passed": rerank_passed,
-        "groundedness_score": groundedness_score,
-        "groundedness_passed": groundedness_passed,
         "llm_failed": llm_failed,
         "has_failure": has_failure,
         "e2e_ms": e2e_ms,
@@ -878,7 +973,7 @@ async def rag_recent_calls(
     db=Depends(get_db),
     page: int = Query(default=1, ge=1),
     size: int = Query(default=20, ge=1, le=100),
-    severity: str = Query(default="all", description="异常类型过滤：all/rejected/hallucination/low_recall/slow/failed"),
+    severity: str = Query(default="all", description="异常类型过滤：all/rejected/low_recall/slow/failed"),
     module: str = Query(default="all", description="按流程分流过滤：all/rag/agent"),
     days: int = Query(default=7, ge=1, le=30, description="统计窗口天数"),
 ):
@@ -887,12 +982,11 @@ async def rag_recent_calls(
     覆盖 RAG 知识问答与 Agent（容量评估 / 报价 / 澄清追问）全流程。
     异常判定（满足任一）：
       - rejected:    rerank 未通过（相关性低于阈值，触发拒答）
-      - hallucination: groundedness 未通过或 score < 0.5（可能幻觉）
       - low_recall:  rerank top_score < 0.6 但未拒答（召回质量低）
       - slow:        端到端耗时 > 8000ms
       - failed:      明确失败信号（install 引擎异常 / quote 终态失败 /
                      agent 超时或报错 / generate 标注 llm_failed）
-    每条附带字段：query / flow / issues / top_score / groundedness_score / e2e_ms
+    每条附带字段：query / flow / issues / top_score / e2e_ms
     """
     ALLOWED_SIZES = {10, 20, 50, 100}
     if size not in ALLOWED_SIZES:
@@ -900,7 +994,6 @@ async def rag_recent_calls(
 
  # 异常阈值（与 config.py 阈值对齐）
     LOW_RECALL_THRESHOLD = 0.60
-    HALLUCINATION_THRESHOLD = 0.50
     SLOW_MS = 8000.0
 
  # 扫描最近 N 条 assistant 消息（窗口内，有 agent_trace）
@@ -930,7 +1023,6 @@ async def rag_recent_calls(
     _SEVERITY_WEIGHTS = {
         "failed": 3,       # Agent/LLM 明确失败
         "rejected": 3,     # Rerank 拒答
-        "hallucination": 3,  # Groundedness 未通过
         "low_recall": 1,   # 检索弱相关但未拒答
         "slow": 1,         # 慢请求
     }
@@ -948,11 +1040,6 @@ async def rag_recent_calls(
             issues.append("rejected")
         elif m["top_score"] is not None and m["top_score"] < LOW_RECALL_THRESHOLD:
             issues.append("low_recall")
-        if not m["groundedness_passed"] or (
-            m["groundedness_score"] is not None
-            and m["groundedness_score"] < HALLUCINATION_THRESHOLD
-        ):
-            issues.append("hallucination")
         if m["e2e_ms"] > SLOW_MS:
             issues.append("slow")
 
@@ -975,7 +1062,6 @@ async def rag_recent_calls(
             "issues": issues,
             "flow": m["flow"],
             "top_score": round(m["top_score"], 4) if m["top_score"] is not None else None,
-            "groundedness_score": round(m["groundedness_score"], 4) if m["groundedness_score"] is not None else None,
             "e2e_ms": round(m["e2e_ms"], 1),
             "severity_score": severity_score,
             "query": "",  # 下面批量填充

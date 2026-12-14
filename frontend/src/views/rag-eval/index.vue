@@ -5,11 +5,23 @@
       <div class="ph-left">
         <div class="ph-icon"><el-icon :size="22"><Histogram /></el-icon></div>
         <div class="ph-text">
-          <div class="ph-title"><span class="gradient-text">RAG</span> 评测中心</div>
-          <div class="ph-sub">评测集 {{ totalQueries }} 条 · 覆盖故障问答 / 产品选型 / 安装规范 / 政策计费 · 用于持续跟踪检索与生成两侧效果</div>
+          <div class="ph-title"><span class="gradient-text">RAG</span> 评测</div>
+          <div class="ph-sub">检索侧 Recall / MRR / NDCG · 生成侧 RAGAS 三指标 · 用于持续跟踪检索与生成两侧效果</div>
         </div>
       </div>
       <div class="ph-right">
+        <el-select
+          v-model="concurrencyInput"
+          style="width: 120px"
+          size="default"
+          title="并发数：越高越快，但 LLM 网关可能限流"
+        >
+          <el-option label="并发 4（稳妥）" :value="4" />
+          <el-option label="并发 8（推荐）" :value="8" />
+          <el-option label="并发 12（较快）" :value="12" />
+          <el-option label="并发 16（激进）" :value="16" />
+          <el-option label="并发 24（极限）" :value="24" />
+        </el-select>
         <el-input
           v-model="remarkInput"
           placeholder="备注（可选）如：PARENT 300→1200 对比"
@@ -18,7 +30,7 @@
           clearable
         />
         <el-button type="primary" :loading="running" @click="doRun" :icon="VideoPlay">
-          {{ running ? '评测中（约 3-5min）...' : '▶ 立即跑评测' }}
+          {{ running ? '评测中...' : '▶ 立即跑评测' }}
         </el-button>
       </div>
     </div>
@@ -35,7 +47,7 @@
           <div class="metric-card glass-card" v-for="c in retMetricCards" :key="c.key">
             <div class="metric-label">{{ c.label }}</div>
             <div class="metric-val" :class="c.cssClass">{{ c.format(latest[c.key] as number) }}</div>
-            <div class="metric-diff" v-if="prevDiff && prevDiff[c.key] !== undefined">
+            <div class="metric-diff" v-if="prevDiff && typeof prevDiff[c.key] === 'number'">
               <span :class="prevDiff[c.key] >= 0 ? 'up' : 'down'">
                 {{ prevDiff[c.key] >= 0 ? '↑' : '↓' }} {{ Math.abs(prevDiff[c.key]).toFixed(3) }}
               </span>
@@ -59,7 +71,7 @@
               </el-tooltip>
             </div>
             <div class="metric-val gen-val" :class="c.cssClass">{{ c.format(latest[c.key] as number) }}</div>
-            <div class="metric-diff" v-if="prevDiff && prevDiff[c.key] !== undefined">
+            <div class="metric-diff" v-if="prevDiff && typeof prevDiff[c.key] === 'number'">
               <span :class="prevDiff[c.key] >= 0 ? 'up' : 'down'">
                 {{ prevDiff[c.key] >= 0 ? '↑' : '↓' }} {{ Math.abs(prevDiff[c.key]).toFixed(3) }}
               </span>
@@ -241,6 +253,7 @@ import { compareRagEval, getRagEvalDetail, listRagEvalHistory, runRagEval } from
 import type { EvalHistoryItem } from '@/api/ragEval'
 
 const remarkInput = ref('')
+const concurrencyInput = ref(8)
 const running = ref(false)
 const history = ref<EvalHistoryItem[]>([])
 const detail = ref<any>(null)
@@ -319,34 +332,55 @@ function scoreClass(v: number) {
 }
 
 async function loadHistory() {
-  const resp = await listRagEvalHistory(20)
-  history.value = resp.items ?? []
+  try {
+    const resp = await listRagEvalHistory(20)
+    // 过滤掉 Agent graph/SSE 记录，RAG 评测页只看 RAG 评测
+    const allItems = (resp.items ?? []).filter((row: any) => row.evaluation_type !== 'agent_graph_sse')
+    history.value = allItems
+  } catch (e) {
+    console.warn('[rag-eval] load history failed:', e)
+    return
+  }
+  // 对比 & 详情加载失败不影响主列表展示
   if (history.value.length >= 2) {
     try {
       const cmp = await compareRagEval(history.value[1].id, history.value[0].id)
       prevDiff.value = cmp.diff ?? null
-    } catch { /* ignore */ }
+    } catch (e) { console.warn('[rag-eval] compare failed:', e) }
+  } else {
+    prevDiff.value = null
   }
   if (history.value.length > 0) {
-    try { detail.value = await getRagEvalDetail(history.value[0].id) } catch { /* ignore */ }
+    try { detail.value = await getRagEvalDetail(history.value[0].id) }
+    catch (e) { console.warn('[rag-eval] load detail failed:', e) }
   }
 }
 
 async function doRun() {
   running.value = true
+  let evalSucceeded = false
   try {
-    const res = await runRagEval(remarkInput.value || undefined)
+    const res = await runRagEval({ remark: remarkInput.value || undefined, concurrency: concurrencyInput.value })
+    evalSucceeded = true
     const gm = res.generation_metrics ?? {}
     ElMessage.success(
       `评测完成！忠实度=${fmtScore(gm.faithfulness)} · 相关性=${fmtScore(gm.answer_relevance)} · 正确性=${fmtScore(gm.answer_correctness)} · 生成侧Bad=${res.gen_bad_case_count}`,
       { duration: 6000 }
     )
     remarkInput.value = ''
-    await loadHistory()
   } catch (e: any) {
     ElMessage.error('评测失败：' + (e?.message ?? String(e)))
   } finally {
     running.value = false
+  }
+  // 无论评测成功与否，都刷新列表（失败也会写入一条记录）
+  if (evalSucceeded) {
+    try {
+      await loadHistory()
+    } catch (e: any) {
+      // 刷新列表失败不应该显示"评测失败"
+      console.warn('[rag-eval] refresh after eval failed:', e)
+    }
   }
 }
 

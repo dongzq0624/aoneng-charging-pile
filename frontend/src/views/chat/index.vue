@@ -249,7 +249,7 @@
                           <div class="vp-meta">
                             <span v-if="v.p_charge_sum_kw != null">{{ v.p_charge_sum_kw }}kW</span>
                             <span v-if="v.utilization_pct != null">利用率 {{ v.utilization_pct }}%</span>
-                            <span v-if="v.spots_coverage != null">覆盖车位 {{ v.spots_coverage }}</span>
+                            <span v-if="v.spots_coverage != null">覆盖 {{ v.quantity }} / {{ v.spots }} 车位 ({{ v.spots_coverage }}%)</span>
                           </div>
                           <div v-if="v.suitable_scene" class="vp-scene">{{ v.suitable_scene }}</div>
                           <el-button

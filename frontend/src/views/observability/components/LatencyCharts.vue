@@ -18,24 +18,35 @@ const RAG_METRICS: { node: string; cn: string }[] = [
   { node: 'retrieve', cn: '知识检索' },
   { node: 'rerank', cn: '重排序' },
   { node: 'generate', cn: '答案生成' },
-  { node: 'groundedness', cn: '忠实度自证' },
   { node: 'knowledge_agent', cn: 'RAG 总耗时' },
 ]
 
-/** Agent 专属：固定 11 个指标顺序（上中文下英文） */
+/** Agent 专属：只保留 4 个顶层大阶段（子节点合并到折叠区明细） */
 const AGENT_METRICS: { node: string; cn: string }[] = [
-  { node: 'planner_agent', cn: '意图识别' },
-  { node: 'install_agent.validate', cn: '安装缺槽位校验' },
-  { node: 'install_agent.engine', cn: '容量评估引擎' },
-  { node: 'install_agent.report', cn: '安装报告构建' },
-  { node: 'install_agent', cn: '安装 Agent 总耗时' },
-  { node: 'quote_agent.match_from_slots', cn: '报价产品匹配(槽位)' },
-  { node: 'quote_agent.match', cn: '报价产品匹配(容量)' },
-  { node: 'quote_agent.calc', cn: '报价引擎计算' },
-  { node: 'quote_agent', cn: '报价 Agent 总耗时' },
-  { node: 'clarify_agent.text_gen', cn: '澄清追问生成' },
-  { node: 'clarify_agent', cn: '澄清 Agent 总耗时' },
+  { node: 'planner_agent', cn: '意图识别 Planner' },
+  { node: 'install_agent', cn: '容量评估 Install' },
+  { node: 'quote_agent', cn: '产品报价 Quote' },
+  { node: 'clarify_agent', cn: '澄清追问 Clarify' },
 ]
+
+/** Agent 子阶段（折叠区明细）——被从主图表砍掉的 7 行 */
+const AGENT_SUB_STAGES: { node: string; cn: string; group: string }[] = [
+  { node: 'install_agent.validate', cn: '槽位校验', group: 'Install' },
+  { node: 'install_agent.engine', cn: '容量引擎', group: 'Install' },
+  { node: 'install_agent.report', cn: '报告构建', group: 'Install' },
+  { node: 'quote_agent.match_from_slots', cn: '匹配(槽位)', group: 'Quote' },
+  { node: 'quote_agent.match', cn: '匹配(容量)', group: 'Quote' },
+  { node: 'quote_agent.calc', cn: '报价计算', group: 'Quote' },
+  { node: 'clarify_agent.text_gen', cn: '追问生成', group: 'Clarify' },
+]
+const subStageRows = computed(() => {
+  const map = new Map(props.stageLatency.stages.map((s) => [s.node, s]))
+  return AGENT_SUB_STAGES.map((s) => {
+    const st = map.get(s.node)
+    return { ...s, avg: st?.avg_ms ?? 0, p95: st?.p95_ms ?? 0, count: st?.count ?? 0 }
+  }).filter((r) => r.count > 0)
+})
+const subExpanded = ref<string[]>([])  // 默认折叠
 
 const STAGE_METRICS = computed(() => (props.module === 'rag' ? RAG_METRICS : AGENT_METRICS))
 const STAGE_TITLE = computed(() => (props.module === 'rag' ? 'RAG 全链路各阶段真实耗时' : 'Agent 全链路各阶段真实耗时'))
@@ -44,7 +55,10 @@ const STAGE_TITLE = computed(() => (props.module === 'rag' ? 'RAG 全链路各�
 const STAGE_MAP = computed(() => new Map(props.stageLatency.stages.map((s) => [s.node, s])))
 const STAGE_SUM = computed(() => {
   const stageMap = STAGE_MAP.value
-  const core = STAGE_METRICS.value.filter((m) => !m.node.endsWith('_agent'))
+  // RAG：排除顶层 knowledge_agent；Agent：4 个全都是顶层，全部计入
+  const core = props.module === 'rag'
+    ? STAGE_METRICS.value.filter((m) => !m.node.endsWith('_agent'))
+    : STAGE_METRICS.value
   return core.reduce((acc, m) => acc + (stageMap.get(m.node)?.avg_ms ?? 0), 0)
 })
 const stageRatios = computed(() => {
@@ -180,6 +194,27 @@ watch(chartHeight, () => renderStage())
       </div>
     </div>
     <div ref="stageRef" class="chart" :style="{ height: chartHeight + 'px' }" />
+
+    <!-- Agent 模式：子阶段耗时明细（折叠） -->
+    <el-collapse v-if="module === 'agent' && subStageRows.length" v-model="subExpanded" class="sub-collapse">
+      <el-collapse-item name="sub">
+        <template #title>
+          <span class="sub-toggle">🔬 子阶段耗时明细（{{ subStageRows.length }} 条）</span>
+        </template>
+        <div class="sub-table">
+          <div class="sub-thead">
+            <span>所属阶段</span><span>子节点</span><span class="num">Avg (ms)</span><span class="num">P95 (ms)</span><span class="num">样本</span>
+          </div>
+          <div v-for="r in subStageRows" :key="r.node" class="sub-row">
+            <span class="sub-group">{{ r.group }}</span>
+            <span class="sub-name">{{ r.cn }} <small>({{ r.node }})</small></span>
+            <span class="num">{{ r.avg.toFixed(0) }}</span>
+            <span class="num">{{ r.p95.toFixed(0) }}</span>
+            <span class="num">{{ r.count }}</span>
+          </div>
+        </div>
+      </el-collapse-item>
+    </el-collapse>
   </div>
 </template>
 
@@ -210,5 +245,52 @@ watch(chartHeight, () => renderStage())
     html:not(.dark) { background: #fff7e6; color: #d46b08; border-color: #ffd591; }
     b { color: inherit; }
   }
+}
+
+// ── Agent 子阶段折叠区 ────────────────────────────────────
+.sub-collapse {
+  border: none; background: transparent; margin-top: 6px;
+  :deep(.el-collapse-item__header) {
+    background: transparent; border: none; padding: 8px 0; font-weight: 600;
+  }
+  :deep(.el-collapse-item__wrap) { border: none; }
+  :deep(.el-collapse-item__content) { padding-bottom: 4px; }
+}
+.sub-toggle { font-size: 12px; color: var(--text-secondary); }
+
+.sub-table {
+  font-size: 12px;
+  border-radius: 6px;
+  overflow: hidden;
+  html.dark { background: rgba(255,255,255,0.04); }
+  html:not(.dark) { background: #f8fafc; border: 1px solid #e2e8f0; }
+}
+.sub-thead, .sub-row {
+  display: grid;
+  grid-template-columns: 90px 1fr 80px 80px 70px;
+  padding: 7px 12px;
+  gap: 8px;
+
+  &.sub-thead {
+    font-weight: 600;
+    html.dark { background: rgba(255,255,255,0.06); color: var(--text-primary); }
+    html:not(.dark) { background: #f1f5f9; color: #475569; }
+  }
+  &.sub-row {
+    border-top: 1px solid;
+    html.dark { border-color: rgba(255,255,255,0.06); }
+    html:not(.dark) { border-color: #e2e8f0; }
+    &:hover { html.dark { background: rgba(255,255,255,0.04); } html:not(.dark) { background: #f1f5f9; } }
+  }
+
+  .sub-group {
+    font-size: 11px; font-weight: 600;
+    color: var(--primary, #6366f1);
+  }
+  .sub-name {
+    color: var(--text-secondary);
+    small { font-size: 10px; color: var(--text-tertiary); margin-left: 4px; }
+  }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
 }
 </style>

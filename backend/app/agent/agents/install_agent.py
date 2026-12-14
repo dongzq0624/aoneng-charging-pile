@@ -48,6 +48,8 @@ _DEVICE_TYPE_LABELS: dict[str, str] = {
 # ── 必需槽位定义（严格 4 种 canonical intent）──────────
 _REQUIRED_SLOTS_BY_INTENT: dict[str, list[str]] = {
     "install": ["transformer_kva"],
+    # install_then_quote：正常路径需要 transformer_kva（缺了走 clarify），
+    # 但 planner 的 auto_quote 路径（明确设备+报价词）会通过 slots.auto_quote 标记跳过
     "install_then_quote": ["transformer_kva"],
     "quote": ["transformer_kva", "device_power_kw"],
 }
@@ -82,6 +84,15 @@ class InstallAgent(SubAgent):
         t0 = time.perf_counter()
         missing = self._validate_slots(intent, slots)
         validate_ms = round((time.perf_counter() - t0) * 1000, 2)
+
+        # ★ auto_quote 路径豁免：planner 检测到"明确设备+报价词"场景时，
+        #   会在 slots 里写 auto_quote=True。此时即使缺 transformer_kva 也不卡在 clarify，
+        #   而是用默认 1000kVA dedicated 估算容量后直接跑 install+quote。
+        #   正常 install_then_quote 路径不豁免（比如 ea_04 模糊 query 仍会触发 clarify）
+        if missing and slots.get("auto_quote") and missing == ["transformer_kva"]:
+            missing = []
+            logger.info("[install] auto_quote 路径，豁免 transformer_kva 缺失")
+
         if missing and not existing_report:
             logger.info("[install] 缺槽位: {}", missing)
             return {
@@ -91,6 +102,13 @@ class InstallAgent(SubAgent):
                     "duration_ms": validate_ms,
                 }}],
             }
+
+        # ── 1.5 槽位默认值填充（仅 auto_quote 路径）──
+        if not slots.get("transformer_kva"):
+            _default_kva = 1000
+            slots["transformer_kva"] = _default_kva
+            slots["transformer_type"] = slots.get("transformer_type") or "dedicated"
+            logger.info("[install] auto_quote 路径，使用默认 {}kVA dedicated", _default_kva)
 
         # ── 2. 确定性计算 ──
         report: dict[str, Any]
@@ -126,19 +144,20 @@ class InstallAgent(SubAgent):
             }
 
         # ── 3. 构建 capacity_report 标准化结构 ──
-        capacity_ok = report.get("ok", True)
-        p_limit = report.get("P_limit_kW", report.get("p_limit_kW", 0))
-        n_max = report.get("N_max", report.get("n_max", 0))
-
         variants_list: list[dict[str, Any]] = []
         summary: dict[str, Any] = {}
+        n_max_by_category: dict[str, Any] = {}
+
         if calc_mode == "variant_planner":
             # ★ variant_planner 返回 {summary, variants, recommended} —— 解析
             summary = report.get("summary") or {}
             variants_list = report.get("variants") or report.get("plans") or []
+            # ★ p_limit_kW 在 summary 里，不在 report 顶层
+            p_limit = summary.get("P_limit_kW", 0)
             capacity_ok = bool(variants_list)  # 有可用方案 → 容量 OK
 
             # n_max = 最快方案的 n_max（方案列表里的 quantity）
+            n_max = 0
             if variants_list:
                 _fast = [v for v in variants_list if v.get("speed") == "fast"]
                 _ref = _fast[0] if _fast else variants_list[0]
@@ -160,10 +179,16 @@ class InstallAgent(SubAgent):
                     # 过滤后只剩 0~1 套 → 保留前 2 套兜底
                     variants_list = report.get("variants") or []
                 logger.info("[install] 业务过滤 纯交流低利用率 {} → {}", before, len(variants_list))
-
-            n_max_by_category = {}  # variant_planner 的 variants 没有 category 字段
         else:
-            n_max_by_category = {}
+            # single_device：从 evaluate_capacity 结果取
+            p_limit = report.get("P_limit_kW", report.get("p_limit_kW", 0))
+            n_max = report.get("N_max", report.get("n_max", 0))
+            # ★ capacity_ok：evaluate_capacity 的 ok 字段只有在 S<=0/P_single<=0 时才 False，
+            #   P_limit<=0 / N_max<=0 / over_capacity 时也应该判 False
+            _raw_ok = report.get("ok", True)
+            _over = report.get("over_capacity", False)
+            _n_max = report.get("N_max", 0)
+            capacity_ok = _raw_ok and not _over and _n_max > 0
 
         # ★ 提取标准合规信息（variant_planner 在 summary 里写了 standard/compliance）
         report_standard = (summary or {}).get("standard") or slots.get("_standard") or "国标"
@@ -290,6 +315,7 @@ class InstallAgent(SubAgent):
                     "mode": calc_mode, "n_max": n_max, "capacity_ok": capacity_ok,
                     "variant_count": len(variants_list) if calc_mode == "variant_planner" else (1 if capacity_ok else 0),
                     "standard": report_standard,
+                    "transformer_kva": slots.get("transformer_kva"),
                     "parking_spots": slots.get("parking_spots"),
                     "scenario": slots.get("scenario"),
                     "recommended": capacity_report.get("recommended"),

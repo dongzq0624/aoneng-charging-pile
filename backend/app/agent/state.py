@@ -24,6 +24,8 @@ class AgentState(TypedDict, total=False):
     session_id: str
     user_id: int | str
     history: Annotated[list[dict], operator.add]  # LangGraph append reducer
+    disable_semantic_cache: bool
+    include_eval_evidence: bool
 
     # ── 意图识别（planner_agent 写入）───────────────────────────────
     intent: str                       # 4 种 canonical：knowledge_qa / install / quote / install_then_quote
@@ -49,6 +51,7 @@ class AgentState(TypedDict, total=False):
 
     # ── 生成（各 Agent generate 写入）───────────────────────────────
     answer: str
+    retrieval_evidence: dict[str, Any]
     citations: list[dict]             # 仅 knowledge 有
     error: str                        # 异常兜底
 

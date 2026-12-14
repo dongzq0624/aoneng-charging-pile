@@ -35,11 +35,11 @@ const subtitle = () =>
       :subtitle="subtitle()"
       v-model="days"
     />
-    <SectionTitle title="RAG 核心指标" subtitle="Rerank 均分 · Groundedness 通过率 · 拒答/低召回 · 成功率 · 慢查询占比 · E2E P95" color="blue" />
+    <SectionTitle title="RAG 核心指标" subtitle="Rerank 均分 · 拒答/低召回 · 成功率 · 慢查询占比 · E2E P95" color="blue" />
     <RagKpiRow :overview="overview" :stage-latency="stageLatency" />
-    <SectionTitle title="RAG 全链路各阶段真实耗时" subtitle="retrieve → rerank → generate → groundedness（Avg / P95 · 占 E2E 比例）" color="blue" />
+    <SectionTitle title="RAG 全链路各阶段真实耗时" subtitle="retrieve → rerank → generate（Avg / P95 · 占 E2E 比例）" color="blue" />
     <LatencyCharts :stage-latency="stageLatency" :window-days="days" module="rag" />
-    <SectionTitle title="检索与生成质量" subtitle="Rerank 分布 · Groundedness 归因 · 引用覆盖" color="blue" />
+    <SectionTitle title="检索与生成质量" subtitle="Rerank 分布 · 引用覆盖 · 有效引用率" color="blue" />
     <RagQualityCards :overview="overview" :stage-latency="stageLatency" />
     <AnomalyTable module="rag" title="RAG 异常样例" :window-days="days" />
   </div>

@@ -65,13 +65,6 @@ export interface RagStageLatency {
     low_recall_rate: number
     reject_count: number
     low_recall_count: number
-    groundedness: {
-      count: number
-      passed_count: number
-      pass_rate: number
-      avg_score: number
-      failure_breakdown: Record<string, number>
-    }
     citation_rate: number
     citation_effective: {
       validated_count: number
@@ -107,7 +100,6 @@ export interface RagRecentCall {
   issues: string[]
   flow: string
   top_score: number | null
-  groundedness_score: number | null
   e2e_ms: number
   severity_score: number
 }
@@ -152,7 +144,15 @@ export interface AgentOverview {
     ok_rate: number
     calc_mode: Array<{ name: string; count: number }>
     n_max_avg: number
+    n_max_p50: number
+    n_max_p90: number
     scenario_top: Array<{ name: string; count: number }>
+    variant_planner_rate: number
+    recommended_distribution: Array<{ name: string; count: number }>
+    fail_reasons: Array<{ name: string; count: number }>
+    tf_bins: Array<{ name: string; count: number }>
+    sp_bins: Array<{ name: string; count: number }>
+    slot_heatmap: Array<{ tf: string; sp: string; count: number }>
   }
   quote: {
     attempted: number
@@ -186,7 +186,7 @@ export const ragObservabilityApi = {
   knowledgeJobs: (limit = 20): Promise<RagKnowledgeJobsResp> =>
     request.get('/rag-observability/knowledge-jobs', { params: { limit } }) as any,
 
-  /** RAG 异常调用排查列表（仅显示有问题的对话，severity: all/rejected/hallucination/low_recall/slow） */
+  /** RAG 异常调用排查列表（仅显示有问题的对话，severity: all/rejected/low_recall/slow） */
   recentCalls: (page = 1, size = 20, severity = 'all', module: 'all' | 'rag' | 'agent' = 'all', days = 7): Promise<Paginated<RagRecentCall>> =>
     request.get('/rag-observability/recent-calls', { params: { page, size, severity, module, days } }) as any,
 

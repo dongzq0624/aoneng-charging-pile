@@ -116,7 +116,8 @@ async def retrieve_node(state: AgentState) -> AgentState:
         from app.rag.pipeline import retrieve
 
         chunks = await asyncio.wait_for(
-            retrieve(query, session_id=session_id, allowed_doc_ids=allowed_doc_ids),
+            retrieve(query, session_id=session_id, allowed_doc_ids=allowed_doc_ids,
+                     disable_semantic_cache=bool(state.get("disable_semantic_cache", False))),
             timeout=RAG_RETRIEVAL_TIMEOUT_SECONDS,
         )
     except TimeoutError:

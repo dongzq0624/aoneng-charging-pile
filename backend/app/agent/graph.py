@@ -42,6 +42,8 @@ async def _run_via_langgraph(
     session_id: str,
     history: list[dict] | None,
     mode: str = "",
+    disable_semantic_cache: bool = False,
+    include_eval_evidence: bool = False,
 ) -> AsyncIterator[str]:
     """LangGraph → SSE 桥接。映射规则：
       planner_agent       → intent + agent_trace
@@ -59,6 +61,8 @@ async def _run_via_langgraph(
         "user_id": user_id,
         "session_id": session_id,
         "trace": [],
+        "disable_semantic_cache": disable_semantic_cache,
+        "include_eval_evidence": include_eval_evidence,
     }
 
     # 把外部传入的 history 作为图的首轮上下文种子注入（多轮槽位合并 / 澄清追问依赖它）。
@@ -86,16 +90,32 @@ async def _run_via_langgraph(
 
             # ── 1) planner_agent ──────────────────────────────
             if node_name == "planner_agent":
+                # 1a) 单独发 intent_detail（含 intent + confidence，给前端直接用）
                 detail = state_dict.get("intent_detail", {})
                 yield format_sse(detail, event="intent")
                 yield format_sse(
                     {"node": "planner_agent", "detail": detail, "ts": time.time()},
                     event="agent_trace",
                 )
+                # 1b) 也要发 trace 列表里的剩余条目（_make_agent_node 追加的顶层 {agent, status}）
+                # 跳过已手动 yield 的第一条（就是上面的 intent_detail），避免重复
+                agent_trace = state_dict.get("trace") or []
+                if isinstance(agent_trace, list):
+                    for t in agent_trace[1:]:
+                        if isinstance(t, dict):
+                            yield format_sse(
+                                {"node": t.get("node", node_name), "detail": t.get("detail", {}), "ts": time.time()},
+                                event="agent_trace",
+                            )
                 continue
 
             # ── 2) Stage Agent（install / quote / clarify）──────
             if node_name in _STAGE_NODE_NAMES:
+                # t_start：从进入 Agent 节点分支到所有 SSE 输出完成的总 wall-clock
+                # 覆盖 run() + 打字机 sleep + 后续所有 yield
+                # → 让 Agent e2e_ms 和 RAG knowledge_agent 口径统一（都含 token streaming）
+                t_start = time.perf_counter()
+
                 def _emit_artifact_if_new(a: dict) -> str | None:
                     if not isinstance(a, dict):
                         return None
@@ -144,10 +164,29 @@ async def _run_via_langgraph(
                                 {"node": t.get("node", node_name), "detail": t.get("detail", {}), "ts": time.time()},
                                 event="agent_trace",
                             )
+
+                # 2c) 统一口径：补充一条"完整 wall-clock"的顶层 trace
+                # _make_agent_node 里的 duration_ms 只覆盖 run() 内部执行时间；
+                # graph.py 里的打字机 sleep 在 run() 返回之后，导致 Agent e2e 比用户体感少 3-20s。
+                # 这里 yield 一条同名顶层 trace（status=ok, duration_ms=完整 wall-clock），
+                # 后端 top_by_name 取 max 自然选中这个更准确的值。
+                # planner_agent 不打字机，不需要这步；knowledge_agent 打字机在 run() 内部，
+                # duration_ms 已完整覆盖也不需要。
+                t_total_ms = round((time.perf_counter() - t_start) * 1000, 2)
+                yield format_sse(
+                    {"node": node_name, "detail": {
+                        "agent": node_name.replace("_agent", ""),
+                        "duration_ms": t_total_ms,
+                        "status": "ok",
+                    }, "ts": time.time()},
+                    event="agent_trace",
+                )
                 continue
 
             # ── 3) knowledge_agent（RAG 旁路独立）─────────────────
             if node_name == "knowledge_agent":
+                if include_eval_evidence and state_dict.get("retrieval_evidence"):
+                    yield format_sse(state_dict["retrieval_evidence"], event="retrieval_evidence")
                 answer = str(state_dict.get("answer", ""))
                 if answer:
                     for i in range(0, len(answer), 4):
@@ -156,13 +195,41 @@ async def _run_via_langgraph(
                 citations = state_dict.get("citations") or []
                 if citations:
                     yield format_sse({"citations": citations}, event="citations")
-                yield format_sse(
-                    {"node": "knowledge_agent", "detail": {"source": "RAG"}, "ts": time.time()},
-                    event="agent_trace",
-                )
+                # The node update contains the retrieval/rerank/generation trace.
+                # Persisting only the synthetic marker above discarded every real
+                # stage duration and rerank top_score, leaving observability empty.
+                node_trace = state_dict.get("trace") or []
+                emitted_knowledge_agent = False
+                if isinstance(node_trace, list):
+                    for item in node_trace:
+                        if not isinstance(item, dict):
+                            continue
+                        trace_node = item.get("node")
+                        detail = item.get("detail") or {}
+                        if not isinstance(detail, dict):
+                            detail = {}
+                        # _make_agent_node records the actual full RAG wall clock
+                        # as knowledge_agent_agent; the observability API expects
+                        # the stable stage name knowledge_agent.
+                        if trace_node == "knowledge_agent_agent":
+                            trace_node = "knowledge_agent"
+                            emitted_knowledge_agent = True
+                        yield format_sse(
+                            {"node": trace_node, "detail": detail, "ts": time.time()},
+                            event="agent_trace",
+                        )
+                # Keep a marker for unusual/legacy agent implementations, while
+                # avoiding a zero-duration duplicate when the real trace exists.
+                if not emitted_knowledge_agent:
+                    yield format_sse(
+                        {"node": "knowledge_agent", "detail": {"source": "RAG"}, "ts": time.time()},
+                        event="agent_trace",
+                    )
                 continue
 
-    yield format_sse({"done": True, "trace": full_state.get("trace", [])}, event="done")
+    # done 事件不再传 trace——SSE agent_trace 事件已逐节点发出，chat.py 累积了完整 trace。
+    # 避免 LangGraph updates 模式下 state.trace 因 list 覆盖 reducer 行为丢失 planner_agent 条目。
+    yield format_sse({"done": True}, event="done")
 
 
 async def run_agent_stream(
@@ -171,12 +238,15 @@ async def run_agent_stream(
     session_id: int | str | None = None,
     history: list[dict] | None = None,
     mode: str = "knowledge_qa",
+    disable_semantic_cache: bool = False,
+    include_eval_evidence: bool = False,
 ) -> AsyncIterator[str]:
     """LangGraph StateGraph 编排器入口 — 逐条 yield SSE 事件。"""
     agent_session_id = str(session_id or f"s{int(time.time())}")
     async for sse in _run_via_langgraph(
         query=query, user_id=user_id, session_id=agent_session_id,
-        history=history, mode=mode,
+        history=history, mode=mode, disable_semantic_cache=disable_semantic_cache,
+        include_eval_evidence=include_eval_evidence,
     ):
         yield sse
 
@@ -265,12 +335,14 @@ def build_compiled_graph(
             return "clarify_agent"
         if (state.get("capacity_report") or {}).get("capacity_ok") is False:
             return END
-        # ★ variant_planner 模式：只展示多方案，不自动报价
-        #   用户需在前端选择具体方案后，Round 2 再走产品匹配与报价
+        intent = state.get("intent", "knowledge_qa")
+        # ★ variant_planner 模式：
+        #   - intent==install（纯容量评估）→ 只展示多方案，END
+        #   - intent==install_then_quote → 继续走 quote_agent（从 capacity_report 推荐方案报价）
         cap = state.get("capacity_report") or {}
-        if cap.get("mode") == "variant_planner":
+        if cap.get("mode") == "variant_planner" and intent != "install_then_quote":
             return END
-        if state.get("intent") == "install":
+        if intent == "install":
             return END
         return "quote_agent"
 

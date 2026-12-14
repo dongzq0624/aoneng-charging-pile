@@ -17,12 +17,6 @@ const rerankAvg = computed(() => props.stageLatency.quality.rerank_top_score.avg
 const rerankSample = computed(() => props.stageLatency.quality.rerank_top_score.count)
 const rerankHealthy = computed(() => rerankAvg.value >= 0.75)
 
-// ② Groundedness 通过率（防幻觉）
-const groundednessPct = computed(() =>
-  Math.round(props.stageLatency.quality.groundedness.pass_rate * 100),
-)
-const groundednessHealthy = computed(() => groundednessPct.value >= 85)
-
 // ③ 拒答率 + 低召回率（检索尾部盲区）
 const rejectPct = computed(() =>
   Math.round(props.stageLatency.quality.reject_rate * 100),
@@ -67,21 +61,6 @@ const e2eHealthy = computed(() => e2eP95.value <= 5000)
       <div class="stat-trend" :class="rerankHealthy ? 'up' : 'down'">
         <el-icon><component :is="rerankHealthy ? 'CaretTop' : 'CaretBottom'" /></el-icon>
         样本 {{ rerankSample }} · ≥0.75 健康
-      </div>
-    </div>
-
-    <!-- ② Groundedness 通过率 -->
-    <div class="stat-card glass-card" :class="{ warn: !groundednessHealthy }">
-      <div class="stat-icon" style="background: linear-gradient(135deg, #16a34a, #86efac)">
-        <el-icon :size="22"><CircleCheck /></el-icon>
-      </div>
-      <div class="stat-body">
-        <div class="stat-value">{{ groundednessPct }}<span class="unit">%</span></div>
-        <div class="stat-label">Groundedness 通过率</div>
-      </div>
-      <div class="stat-trend" :class="groundednessHealthy ? 'up' : 'down'">
-        <el-icon><component :is="groundednessHealthy ? 'CaretTop' : 'CaretBottom'" /></el-icon>
-        {{ stageLatency.quality.groundedness.passed_count }} / {{ stageLatency.quality.groundedness.count }} · 防幻觉
       </div>
     </div>
 
@@ -154,10 +133,11 @@ const e2eHealthy = computed(() => e2eP95.value <= 5000)
 
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 16px;
-  @media (max-width: 1100px) { grid-template-columns: repeat(2, 1fr); }
-  @media (max-width: 700px)  { grid-template-columns: 1fr; }
+  @media (max-width: 1400px) { grid-template-columns: repeat(3, 1fr); }
+  @media (max-width: 900px)  { grid-template-columns: repeat(2, 1fr); }
+  @media (max-width: 600px)  { grid-template-columns: 1fr; }
 }
 .stat-card.warn {
   border-color: #fa8c16;

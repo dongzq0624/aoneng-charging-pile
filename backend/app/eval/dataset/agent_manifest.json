@@ -1,0 +1,112 @@
+{
+  "dataset_version": "2026-12-14.v4-pure-agent",
+  "dataset_name": "aoneng_agent_graph_scenarios_pure_agent",
+  "total_cases": 20,
+  "provenance": "Pure Agent scenarios derived from frontend quickQuestions capability matrix (8 items), augmented with multi-turn, variant-planner two-phase, partial-slot clarification, and runtime SLA boundary cases. Zero knowledge_qa / KnowledgeAgent / RAG-bypass cases.",
+  "human_review_status": "pending_all",
+  "design_principles": {
+    "pure_agent_constraint": "Every scenario exercises at least one of planner_agent / install_agent / quote_agent / clarify_agent. KnowledgeAgent (RAG bypass) is explicitly forbidden on all cases via forbidden_nodes assertions.",
+    "coverage_target": "Exhaustively enumerate every reachable path and conditional branch in the LangGraph topology defined in graph.py.",
+    "topology_coverage_matrix": {
+      "planner_next_branching": ["install_agent", "quote_agent", "install_then_quote"],
+      "install_next_branching": ["quote_agent (normal)", "clarify_agent (missing_slots)", "END (capacity_ok=false)", "END (intent=install only)", "END (variant_planner mode)"],
+      "quote_path_note": "quote_agent always routes to END (no further branching). No quote->clarify edge exists in the compiled graph."
+    },
+    "difficulty_distribution": {
+      "easy": 6,
+      "medium": 7,
+      "hard": 7
+    },
+    "agent_coverage": {
+      "PlannerAgent (intent recognition + slot extraction)": "ea_01 ~ ea_20 (all 20)",
+      "InstallAgent (deterministic capacity → capacity_report artifact)": "ea_01, ea_03 ~ ea_15, ea_16 ~ ea_20 (17)",
+      "QuoteAgent (SKU match → product_list artifact)": "ea_02, ea_03, ea_04, ea_12, ea_13, ea_14, ea_15, ea_17, ea_20 (9)",
+      "ClarifyAgent (slot-missing → clarify artifact)": "ea_05, ea_06, ea_18 (3)",
+      "KnowledgeAgent (RAG bypass)": "0 cases — intentionally excluded. Covered by RAG eval dataset (sample.json + run_eval.py)."
+    }
+  },
+  "scenario_distribution": {
+    "structured_install": ["ea_01", "ea_07", "ea_08", "ea_09", "ea_10", "ea_19"],
+    "install_then_quote": ["ea_03", "ea_04", "ea_12", "ea_13", "ea_14", "ea_15", "ea_20"],
+    "quote": ["ea_02"],
+    "clarification": ["ea_05", "ea_06"],
+    "variant_planner": ["ea_11"],
+    "multi_turn": ["ea_16", "ea_17", "ea_18"]
+  },
+  "capability_dimension_coverage": {
+    "intent_recognition": ["ea_01", "ea_02", "ea_03"],
+    "intent_disambiguation": ["ea_04"],
+    "clarification_slot_fill": ["ea_05", "ea_06"],
+    "deterministic_calculation": ["ea_07"],
+    "boundary_calculation": ["ea_08"],
+    "capacity_boundary": ["ea_09"],
+    "install_pipeline_termination": ["ea_10"],
+    "variant_planning_mode": ["ea_11"],
+    "two_phase_workflow": ["ea_12"],
+    "mixed_device_capacity": ["ea_13"],
+    "multi_device_utilization": ["ea_14"],
+    "dual_constraint_optimization": ["ea_15"],
+    "multi_turn_slot_merging": ["ea_16"],
+    "multi_turn_slot_completion_pipeline": ["ea_17"],
+    "history_slot_completion_no_repeat": ["ea_18"],
+    "runtime_degradation": ["ea_19"],
+    "artifact_field_precision": ["ea_20"]
+  },
+  "frontend_alignment": {
+    "quickQuestions_capability_matrix": [
+      {"idx": 1, "quick": "交流桩常见故障有哪些", "maps_to": "RAG 评测覆盖 — 本评测集排除"},
+      {"idx": 2, "quick": "10台 120kW 直流桩报价", "maps_to": "ea_02"},
+      {"idx": 3, "quick": "630kVA/300kW/7kW×N 容量评估", "maps_to": "ea_01, ea_07"},
+      {"idx": 4, "quick": "40车位/1250kVA 多方案对比", "maps_to": "ea_11"},
+      {"idx": 5, "quick": "10000kVA/5000kW 评估+报价", "maps_to": "ea_03"},
+      {"idx": 6, "quick": "80车位/2000kVA 混合AC+DC", "maps_to": "ea_13"},
+      {"idx": 7, "quick": "10000kVA 同时装120+480kW", "maps_to": "ea_14"},
+      {"idx": 8, "quick": "10000kVA/50车位 120+480kW 规划", "maps_to": "ea_15"}
+    ],
+    "additional_agent_paths_not_in_quickQuestions": [
+      "ea_04 intent_disambiguation (ambiguous user utterance)",
+      "ea_05-ea_06 clarification (all/partial slot missing)",
+      "ea_08 capacity edge boundary",
+      "ea_09 capacity insufficient (capacity_ok=false triggers END)",
+      "ea_10 install pipeline termination (intent=install only, no quote)",
+      "ea_12 two-phase variant → quote round-2",
+      "ea_16-ea_18 multi-turn history scenarios",
+      "ea_19 runtime SLA (trace must complete within 45s)",
+      "ea_20 artifact field precision assertion"
+    ]
+  },
+  "expected_node_assertions_guide": {
+    "planner_agent": "present on every case (topologically mandatory)",
+    "install_agent": "present when intent contains install semantics",
+    "quote_agent": "present only when intent contains quote semantics AND install_agent does not end early (capacity_ok=false, variant_planner mode, or intent=install)",
+    "clarify_agent": "present only when install_agent produces missing_slots. install_agent must run first.",
+    "knowledge_agent": "forbidden on every case in this dataset (pure-Agent constraint)"
+  },
+  "required_fields": ["id", "scenario", "source", "human_review", "query", "expected_intent"],
+  "optional_assertions": ["expected_nodes", "forbidden_nodes", "expect_citation", "expect_refusal", "expected_artifact_type", "artifact_assertions", "artifact_non_empty", "artifact_minimums", "history", "scoring", "difficulty", "capability_dim"],
+  "scoring_framework": {
+    "aggregate_rule": "Each case scoring field is human-authored with per-check weight. runner maps these checks to concrete boolean assertions in agent_eval.py.",
+    "global_metrics_derived": [
+      "intent_accuracy = mean(intent_match) across all cases",
+      "route_path_accuracy = mean(expected_nodes_present AND forbidden_nodes_absent)",
+      "install_pipeline_rate = mean(install_node_present) on install cases",
+      "quote_pipeline_rate = mean(quote_node_present) on quote cases",
+      "clarify_trigger_rate = mean(clarify_node_present) on clarification cases",
+      "capacity_correctness = mean(capacity_ok_decision_matches_expected) on structured_install cases",
+      "pipeline_collab_success = mean(install_then_quote_path AND both_artifacts) on install_then_quote cases",
+      "multi_turn_slot_completion = mean(no_redundant_clarification AND artifact_generated) on multi_turn cases",
+      "sla_compliance = mean(e2e_ms < 45000) on SLA cases"
+    ]
+  },
+  "consistency_checklist": [
+    "Total count exactly 20",
+    "Every ID prefixed ea_XX_ and unique",
+    "No case has expected_intent=knowledge_qa",
+    "No case has expected_nodes containing knowledge_agent",
+    "Every case has forbidden_nodes containing knowledge_agent",
+    "Every scenario enumerated: structured_install(6), install_then_quote(8), quote(1), clarification(2), variant_planner(1), multi_turn(3)",
+    "Every Planner next branch reachable via at least one case",
+    "Every Install next branch reachable via at least one case",
+    "Difficulty gradient: easy(6) → medium(7) → hard(7) = 20"
+  ]
+}

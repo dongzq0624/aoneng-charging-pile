@@ -115,7 +115,7 @@ def _get_local_model():
         try:
             from FlagEmbedding import FlagReranker  # type: ignore
 
-            _model = FlagReranker(settings.RERANKER_MODEL, use_fp16=True)
+            _model = FlagReranker(settings.RERANKER_MODEL, use_fp16=False)  # CPU 上 fp32 更快更稳定
             return _model
         except Exception as e:  # noqa: BLE001
             logger.warning("本地 reranker 模型加载失败: {} (type={})", e, type(e).__name__)
@@ -261,7 +261,9 @@ async def rerank(
             logger.warning("阿里云 rerank 失败，尝试本地模型: {}", e)
 
     # 2) 本地 FlagReranker 分批 rerank（支持早停）
-    if scores is None and (not _use_aliyun() or backend_used == "aliyun"):
+    if scores is None:
+        # 只要阿里云没拿到 scores（或根本没启用阿里云），就走本地。
+        # 注意：阿里云失败时 backend_used 可能还是 "none"，不能用它来判断是否该走本地。
         try:
             if es_enabled and len(chunks) > es_min_pairs:
                 # 分批 rerank，够好就停

@@ -68,7 +68,7 @@ class Settings(BaseSettings):
     CHILD_CHUNK_TOKENS: int = 200
     CHILD_CHUNK_OVERLAP: float = 0.2
     EMBEDDING_BATCH_SIZE: int = 8
-    EMBEDDING_MAX_CONCURRENCY: int = Field(default=1, ge=1, le=4)
+    EMBEDDING_MAX_CONCURRENCY: int = Field(default=8, ge=1, le=8)
     # Encoding can be tuned per machine; cap the wait so stalled inference does
     # not keep ingestion requests waiting indefinitely.
     EMBEDDING_ENCODE_TIMEOUT_SECONDS: float = Field(default=180.0, gt=0, le=300.0)

@@ -10,12 +10,11 @@ const props = withDefaults(defineProps<{
 }>(), { badgeText: '', windowDays: 7 })
 
 const ISSUE_LABELS: Record<string, string> = {
-  rejected: '拒答', hallucination: '幻觉/不 grounded', low_recall: '检索弱相关', slow: '慢请求', failed: '失败',
+  rejected: '拒答', low_recall: '检索弱相关', slow: '慢请求', failed: '失败',
 }
 const SEVERITY_OPTIONS = [
   { label: '全部', value: 'all' },
   { label: '拒答', value: 'rejected' },
-  { label: '幻觉', value: 'hallucination' },
   { label: '检索弱', value: 'low_recall' },
   { label: '慢请求', value: 'slow' },
   { label: '失败', value: 'failed' },
@@ -46,7 +45,7 @@ function issueLabel(issues: string[]) {
 }
 function issueTagType(issues: string[]): 'danger' | 'warning' | 'info' {
   const s = new Set(issues || [])
-  if (s.has('failed') || s.has('hallucination')) return 'danger'
+  if (s.has('failed')) return 'danger'
   if (s.has('low_recall') || s.has('slow') || s.has('rejected')) return 'warning'
   return 'info'
 }
@@ -115,14 +114,6 @@ onMounted(loadRecentCalls)
           <span :class="{ bad: (row.top_score ?? 0) < 0.5, warn: (row.top_score ?? 0) >= 0.5 && (row.top_score ?? 0) < 0.7, ok: (row.top_score ?? 0) >= 0.7 }">
             {{ row.top_score != null ? row.top_score.toFixed(3) : '-' }}
           </span>
-        </template>
-      </el-table-column>
-      <el-table-column label="groundedness" width="130" align="center">
-        <template #default="{ row }">
-          <span v-if="row.groundedness_score != null" :class="{ bad: row.groundedness_score < 0.5, warn: row.groundedness_score < 0.8, ok: row.groundedness_score >= 0.8 }">
-            {{ row.groundedness_score.toFixed(2) }}
-          </span>
-          <span v-else class="muted">未校验</span>
         </template>
       </el-table-column>
       <el-table-column label="耗时" width="90" align="center">

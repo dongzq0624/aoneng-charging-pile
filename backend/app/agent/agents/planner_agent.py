@@ -74,7 +74,9 @@ class PlannerAgent(SubAgent):
         _has_device_word = any(w in query for w in ("直流", "交流", "充电机", "桩", "一体式"))
         _has_quote_word = any(w in query for w in ("报价", "多少钱", "价格", "费用", "报个价", "预算", "报价单"))
         _no_compare = not any(w in query for w in (
-            "对比", "几套", "混合", "搭配", "不同", "还是", "方案", "方案对比", "多方案",
+            "对比", "几套", "混合", "搭配", "不同", "还是", "方案对比",
+            # 明确排除报价的意图词，比如「只要容量评估」「仅做安装评估」
+            "只要", "仅", "只做", "单独", "只算", "只要容量", "只做评估", "只做容量", "只做安装",
         ))
         if _has_power and _has_device_word and _has_quote_word and _no_compare:
             # 走安装评估 → 自动匹配推荐款 → 生成报价单（跳过前端选型）
@@ -97,6 +99,30 @@ class PlannerAgent(SubAgent):
                 "slots": slots_quick,
                 "history": [{"role": "user", "content": query}],
                 "trace": [{"node": "planner_agent", "detail": {**intent_detail, "auto_quote": True}}],
+            }
+
+        # ★ 兜底规则 2：query 含「规划/规划方案」且有多功率类型 + 有变压器/容量信息
+        # 这种复合词「规划方案」≠ 「对比方案」，用户通常是先要看安装容量规划再报价。
+        # 例：ea_15 「...可以同时装多少台120kW和480kW直流桩，给个规划方案」
+        _has_plan_word = any(w in query for w in ("规划", "规划方案", "布局方案", "整体方案"))
+        _multi_power = len(re.findall(r"\d+\s*(?:K?W|千瓦)", query, re.IGNORECASE)) >= 2
+        _has_capacity_info = any(w in query for w in ("变压器", "kva", "车位", "停车位"))
+        if _has_plan_word and _multi_power and _has_capacity_info and _no_compare:
+            logger.info("[planner] 兜底规划方案规则 → install_then_quote (plan=%s multi_pwr=%d cap_info=%s)",
+                        _has_plan_word, _multi_power, _has_capacity_info)
+            slots_plan = self._pre_extract_slots("install_then_quote", query)
+            intent_detail = {
+                "intent": "install_then_quote", "confidence": 0.9,
+                "duration_ms": 0, "source": "plan-context-rule", "llm_verified": False,
+            }
+            return {
+                "intent": "install_then_quote",
+                "intent_confidence": 0.9,
+                "intent_detail": intent_detail,
+                "slot_query": query,
+                "slots": slots_plan,
+                "history": [{"role": "user", "content": query}],
+                "trace": [{"node": "planner_agent", "detail": {**intent_detail}}],
             }
 
         # ★ 上下文压缩：长对话自动压缩旧段（8 轮起触发，5s 超时静默降级）
@@ -146,6 +172,25 @@ class PlannerAgent(SubAgent):
 
         slot_query = clarification_context(intent, query, history)
         slots = self._pre_extract_slots(intent, query)
+
+        # ★ 多轮续跑槽位合并：history 里之前的 user query 可能含有 transformer_kva / parking_spots
+        # 等关键槽位（比如 ea_12 variant_then_quote 第 2 轮只说「选方案+报价」，变压器信息在第 1 轮）。
+        # 规则：history 槽位作兜底，当前 query 显式提到的优先级更高（slots.setdefault 合并）。
+        if history:
+            try:
+                for turn in history:
+                    if (turn.get("role") or "").strip() != "user":
+                        continue
+                    hq = (turn.get("content") or "").strip()
+                    if not hq or hq == query.strip():
+                        continue
+                    h_slots = self._pre_extract_slots(intent, hq)
+                    for k, v in h_slots.items():
+                        if v is not None and k not in slots:
+                            slots[k] = v
+                logger.info("[planner] slots after history merge: keys=%s", list(slots.keys()))
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("[planner] history slot merge skipped: {}", type(exc).__name__)
 
         logger.info(
             "planner elapsed_ms={} intent={} confidence={} source={}",

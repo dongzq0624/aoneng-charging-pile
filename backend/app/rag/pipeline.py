@@ -263,6 +263,7 @@ async def retrieve(
     session_id: str | None = None,
     allowed_doc_ids: list[int] | None = None,
     fast_mode: bool = False,
+    disable_semantic_cache: bool = False,
 ) -> list[dict]:
     """检索入口（A+B 组合版）。
 
@@ -287,7 +288,7 @@ async def retrieve(
     # ===================================================================== #
     # Step 2: Semantic Cache 检查（命中直接返回）
     # ===================================================================== #
-    if not fast_mode and settings.SEMANTIC_CACHE_ENABLED:
+    if not fast_mode and not disable_semantic_cache and settings.SEMANTIC_CACHE_ENABLED:
         try:
             from app.rag.semantic_cache import try_get, ensure_redis
             await ensure_redis()
@@ -481,7 +482,7 @@ async def retrieve(
         # ===================================================================== #
         # Step 11: Semantic Cache 写入 + 返回
         # ===================================================================== #
-        if reranked and not fast_mode and settings.SEMANTIC_CACHE_ENABLED:
+        if reranked and not fast_mode and not disable_semantic_cache and settings.SEMANTIC_CACHE_ENABLED:
             try:
                 from app.rag.semantic_cache import try_put, ensure_redis
                 await ensure_redis()

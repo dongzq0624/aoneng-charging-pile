@@ -355,8 +355,14 @@ async def stream_chat(
                     artifacts.append(dict(data))   # 收集 Agent 结构化产物（报价单卡片）
                 elif event == "done":
                     done_payload = data
-                    if isinstance(data.get("trace"), list):
-                        trace = data["trace"]
+                    # 合并 done payload 里的 trace（可能只有最后节点的增量），
+                    # 保留 SSE agent_trace 事件已累积的完整 trace（含 planner_agent）
+                    done_trace = data.get("trace")
+                    if isinstance(done_trace, list):
+                        existing = {t.get("node") for t in trace if isinstance(t, dict)}
+                        for t in done_trace:
+                            if isinstance(t, dict) and t.get("node") not in existing:
+                                trace.append(t)
                     continue
                 yield raw
 

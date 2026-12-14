@@ -31,7 +31,6 @@ export function emptyStageLatency(): RagStageLatency {
       low_recall_rate: 0,
       reject_count: 0,
       low_recall_count: 0,
-      groundedness: { count: 0, passed_count: 0, pass_rate: 0, avg_score: 0, failure_breakdown: {} },
       citation_rate: 0,
       citation_effective: { validated_count: 0, skipped_no_hard_numbers: 0, hard_numbers_total: 0, hard_numbers_matched: 0, weighted_rate: null, avg_rate: null },
     },
@@ -45,7 +44,7 @@ export function emptyAgentOverview(): AgentOverview {
     message_count: 0,
     routing: { intent_distribution: [], confidence_avg: 0, source_breakdown: [], llm_verified_rate: 0 },
     slots: { clarify_trigger_rate: 0, install_missing_rate: 0, missing_slot_top: [] },
-    capacity: { evaluated: 0, ok_count: 0, ok_rate: 0, calc_mode: [], n_max_avg: 0, scenario_top: [] },
+    capacity: { evaluated: 0, ok_count: 0, ok_rate: 0, calc_mode: [], n_max_avg: 0, n_max_p50: 0, n_max_p90: 0, scenario_top: [], variant_planner_rate: 0, recommended_distribution: [], fail_reasons: [], tf_bins: [], sp_bins: [], slot_heatmap: [] },
     quote: { attempted: 0, success: 0, failed: 0, pending: 0, success_rate: 0, failure_reasons: [], auto_quote_rate: 0, pdf_rate: 0, amount_avg_yuan: 0, amount_total_yuan: 0, sku_count_avg: 0 },
   }
 }

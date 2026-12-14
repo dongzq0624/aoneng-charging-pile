@@ -98,10 +98,16 @@ def _parse_judge_json(text: str) -> dict:
         m = re.search(r"\{[^{}]*\}", text, re.DOTALL)
     if m:
         text = m.group(0)
+    parse_error = False
     try:
         data = json.loads(text)
     except Exception:
+        parse_error = True
         data = {}
+    if not isinstance(data, dict) or any(key not in data for key in (
+        "faithfulness", "answer_relevance", "answer_correctness", "facts_covered"
+    )):
+        parse_error = True
 
     def _num(key: str, default: float = 0.0) -> float:
         if key in data:
@@ -133,6 +139,7 @@ def _parse_judge_json(text: str) -> dict:
         "answer_relevance": _num("answer_relevance"),
         "answer_correctness": _num("answer_correctness"),
         "facts_covered": _facts_covered(),
+        "judge_parse_error": parse_error,
     }
 
 async def _generate_answer(query: str) -> tuple[str, list[dict]]:
@@ -217,8 +224,10 @@ async def _judge(query: str, answer: str, reference: str, context: str,
     except Exception as exc:  # noqa: BLE001
         logger.warning("judge LLM 失败: %s", type(exc).__name__)
         return {"faithfulness": 0.0, "answer_relevance": 0.0,
-                "answer_correctness": 0.0, "facts_covered": []}
+                "answer_correctness": 0.0, "facts_covered": [],
+                "judge_error": f"{type(exc).__name__}: {exc}"}
     result = _parse_judge_json(resp)
+    result["judge_raw_response"] = (resp or "")[:5000]
     if is_abstain:
         result["_abstain"] = True
     return result
@@ -449,6 +458,21 @@ def print_delta(baseline: tuple[str, dict] | None, current: dict) -> None:
             delta = round(c[k] - b[k], 4)
             sign = "+" if delta >= 0 else ""
             logger.info("  {:<20} {:.4f} → {:.4f}  ({}{:.4f})", k, b[k], c[k], sign, delta)
+
+async def run_gen_eval(
+    dataset_path: str | None = None,
+    limit: int | None = None,
+    verbose: bool = True,
+) -> dict:
+    """Compatibility entry point backed by the same single-retrieval run as the API."""
+    from app.eval.evaluation import run_rag_evaluation
+
+    result = await run_rag_evaluation(dataset_path=dataset_path, limit=limit)
+    generation = result.get("generation", {})
+    generation["metadata"] = result.get("metadata")
+    generation["retrieval_metrics"] = (result.get("retrieval") or {}).get("metrics", {})
+    return generation
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="知识问答生成质量评测")

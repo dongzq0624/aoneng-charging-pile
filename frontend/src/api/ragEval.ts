@@ -32,6 +32,8 @@ export interface EvalHistoryItem {
   config_fingerprint: string
   remark: string | null
   created_at: string
+  evaluation_type?: string
+  status?: string
 }
 
 export interface EvalDetail {
@@ -87,12 +89,26 @@ export interface EvalCompareResult {
 }
 
 /** 触发一次评测（阻塞约 2-4 分钟：检索侧 20-30s + 生成侧 50 条×并发 8 约 2-3min）。 */
-export function runRagEval(remark?: string) {
+export function runRagEval(options: { remark?: string; concurrency?: number } = {}) {
+  const params = new URLSearchParams()
+  if (options.concurrency != null) params.set('concurrency', String(options.concurrency))
+  const query = params.toString()
+  const suffix = query ? `?${query}` : ''
   const body: { remark?: string } = {}
-  if (remark) body.remark = remark
-  return request.post<any, EvalRunResult>('/rag-eval/run', body, {
+  if (options.remark) body.remark = options.remark
+  return request.post<any, EvalRunResult>(`/rag-eval/run${suffix}`, body, {
     timeout: 10 * 60 * 1000, // 10min，生成侧 50 条 LLM judge 较重
   })
+}
+
+/** Run the production Agent graph and inspect its SSE event outcomes. */
+export function runAgentEval(options: { concurrency?: number; judge?: boolean } = {}) {
+  const params = new URLSearchParams()
+  if (options.concurrency != null) params.set('concurrency', String(options.concurrency))
+  if (options.judge != null) params.set('judge', String(options.judge))
+  const query = params.toString()
+  const suffix = query ? `?${query}` : ''
+  return request.post<any, any>(`/rag-eval/agent/run${suffix}`, {}, { timeout: 10 * 60 * 1000 })
 }
 
 /** 评测历史列表。 */
@@ -105,6 +121,10 @@ export function listRagEvalHistory(limit = 20) {
 /** 单次评测详情。 */
 export function getRagEvalDetail(id: number) {
   return request.get<any, EvalDetail>(`/rag-eval/history/${id}`)
+}
+
+export function rerunAgentEval(id: number) {
+  return request.post<any, any>(`/rag-eval/history/${id}/rerun`, {}, { timeout: 10 * 60 * 1000 })
 }
 
 /** 对比两次评测。 */

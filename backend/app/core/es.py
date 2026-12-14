@@ -63,6 +63,7 @@ def get_client() -> AsyncElasticsearch | None:
                 request_timeout=_SEARCH_TIMEOUT_SECONDS,
                 retry_on_timeout=True,
                 max_retries=1,
+                maxsize=30,
             )
             logger.info("ES 客户端已初始化 hosts={}", settings.ES_HOSTS)
         except Exception as e:  # noqa: BLE001
