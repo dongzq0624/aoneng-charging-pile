@@ -18,6 +18,8 @@ class User(Base, TimestampMixin):
     role: Mapped[str] = mapped_column(String(32), nullable=False, default="operator")
     permissions: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # 首登强制改密标记：使用默认/种子密码创建的账号置 True，改密成功后清零（R1）
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     def to_dict(self) -> dict:
         return {
@@ -27,4 +29,5 @@ class User(Base, TimestampMixin):
             "avatar": self.avatar,
             "role": self.role,
             "permissions": self.permissions or [],
+            "must_change_password": self.must_change_password,
         }

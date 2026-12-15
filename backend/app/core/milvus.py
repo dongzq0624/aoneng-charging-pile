@@ -56,7 +56,7 @@ def get_client():
         logger.info("Milvus 已连接(远程) {}", remote_uri)
         return _client
     except Exception as e:  # noqa: BLE001
-        logger.debug("远程 Milvus 不可用 ({}): {}", remote_uri, e)
+        logger.warning("远程 Milvus 不可用 ({}): {}", remote_uri, e)
     if not settings.MILVUS_ALLOW_LITE_FALLBACK:
         logger.warning("远程 Milvus 不可用，且未启用 Milvus Lite 降级")
         return None

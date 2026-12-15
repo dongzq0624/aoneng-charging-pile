@@ -44,7 +44,7 @@ async def bm25_search(
             results = await _es_search(query, top_k=top_k, doc_ids=doc_ids, must_tokens=must_tokens)
             if results:
                 return results
-            logger.debug("ES BM25 无结果，降级到内存 BM25")
+            logger.warning("ES BM25 无结果，降级到内存 BM25")
     except Exception as e:  # noqa: BLE001
         logger.warning("ES BM25 不可用，降级内存 BM25: {}", e)
 

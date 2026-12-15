@@ -16,6 +16,7 @@ class UserInfo(BaseModel):
     avatar: str = ""
     role: str
     permissions: list[str] = []
+    must_change_password: bool = False
 
     model_config = {"from_attributes": True}
 
@@ -27,3 +28,8 @@ class LoginData(BaseModel):
 
 class TokenRefresh(BaseModel):
     token: str
+
+
+class ChangePasswordRequest(BaseModel):
+    old_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=8, max_length=64)

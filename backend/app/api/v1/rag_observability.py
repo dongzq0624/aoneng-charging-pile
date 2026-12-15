@@ -1156,11 +1156,11 @@ async def rag_health(
     return success(data=data)
 
 # --------------------------------------------------------------------------- #
-# 5. LangSmith 配置状态（前端提示是否启用）— 无需认证，纯公共只读信息
+# 5. LangSmith 配置状态（前端提示是否启用）— 登录可读，避免系统配置未授权暴露（N4）
 # --------------------------------------------------------------------------- #
 
 @router.get("/config-status")
-async def rag_config_status():
+async def rag_config_status(user: User = Depends(get_current_user)):
     from app.core.config import settings
 
     return success(

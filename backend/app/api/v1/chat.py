@@ -7,7 +7,7 @@ import time
 from datetime import datetime
 from typing import AsyncIterator
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -245,6 +245,7 @@ def _decode_sse(raw: str) -> tuple[str, dict]:
 
 @router.post("/stream")
 async def stream_chat(
+    request: Request,
     payload: SendMessageRequest,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -288,12 +289,17 @@ async def stream_chat(
     await db.commit()
 
     async def event_gen() -> AsyncIterator[str]:
+        from app.core.task_registry import get_task_registry
+
         answer_parts: list[str] = []
         citations: list[dict] = []
         trace: list[dict] = []
         artifacts: list[dict] = []
         done_payload: dict = {"done": True}
         persisted = False
+        reg = get_task_registry()
+        current_task = asyncio.current_task()
+        reg.register(str(session_id), current_task, user.id)
 
         async def persist_answer() -> int | None:
             nonlocal persisted
@@ -337,13 +343,20 @@ async def stream_chat(
         try:
             from app.agent.graph import run_agent_stream
 
+            compiled_graph = getattr(request.app.state, "compiled_graph", None)
+
             async for raw in run_agent_stream(
                 content,
                 user_id=user.id,
                 session_id=session_id,
                 history=history,
                 mode=payload.mode,
+                compiled_graph=compiled_graph,
             ):
+                # ★ 每事件前检查跨实例取消信号
+                if await reg.is_cancelled(str(session_id)):
+                    raise asyncio.CancelledError()
+
                 event, data = _decode_sse(raw)
                 if event == "token":
                     answer_parts.append(str(data.get("delta") or ""))
@@ -371,13 +384,16 @@ async def stream_chat(
             yield format_sse(done_payload, event="done")
         except asyncio.CancelledError:
             await asyncio.shield(persist_answer())
+            yield format_sse({"message": "已取消"}, event="error")
             raise
         except Exception as exc:  # noqa: BLE001
             logger.exception("Agent 对话失败 session_id={}: {}", session_id, exc)
- # Do not store a partial provider stream as a complete assistant answer.
+            # Do not store a partial provider stream as a complete assistant answer.
             answer_parts.clear()
             await persist_answer()
             yield format_sse({"message": "客服暂时无法回复，请稍后重试"}, event="error")
+        finally:
+            reg.unregister(str(session_id))
 
     return StreamingResponse(
         with_heartbeat(event_gen()),
@@ -388,3 +404,22 @@ async def stream_chat(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@router.post("/cancel")
+async def cancel_stream(
+    session_id: str = Query(..., description="要取消的会话 session_id"),
+    user: User = Depends(get_current_user),
+):
+    """★ 2026-12-15：取消指定 session 的 SSE 流。
+
+    跨实例工作（Redis cancel flag），本机 task 直接 cancel。
+    Redis 不可用时降级为本机 cancel（手动部署单实例完全够用）。
+    """
+    from app.core.task_registry import get_task_registry
+
+    reg = get_task_registry()
+    ok = await reg.cancel(session_id, user_id=user.id)
+    if ok:
+        return success(message="已发送取消信号")
+    raise BizError("无权取消此会话（或会话不属于当前用户）")

@@ -8,8 +8,13 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import List
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# 开发态默认 JWT 密钥：仅允许 APP_ENV != prod 时使用
+DEV_DEFAULT_JWT_SECRET = "dev-secret-change-me"
+# 生产环境 JWT 密钥最小长度（HS256 安全基线）
+PROD_JWT_SECRET_MIN_LENGTH = 32
 
 
 class Settings(BaseSettings):
@@ -124,12 +129,37 @@ class Settings(BaseSettings):
     REDIS_DB: int = 0
 
     # ---- JWT ----
-    JWT_SECRET_KEY: str = "dev-secret-change-me"
+    JWT_SECRET_KEY: str = DEV_DEFAULT_JWT_SECRET
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 120
 
     # ---- 限流 ----
     RATE_LIMIT_PER_MINUTE: int = 60
+    RATE_LIMIT_WINDOW_SECONDS: int = 60
+
+    # ---- 安全 ----
+    # 安全响应头中间件开关（N3）
+    SECURITY_HEADERS_ENABLED: bool = True
+    # 种子管理员密码（R1）：留空时开发环境回退 123456 并标记首登改密；
+    # 生产环境（APP_ENV=prod）留空则跳过创建默认管理员，避免默认凭据上线
+    SEED_ADMIN_PASSWORD: str = ""
+
+    @model_validator(mode="after")
+    def _prod_safety_checks(self) -> "Settings":
+        """生产环境启动断言：拒绝默认 JWT 密钥、弱密钥与 DEBUG 模式。"""
+        if self.APP_ENV.lower() != "prod":
+            return self
+        if self.DEBUG:
+            raise ValueError("生产环境(APP_ENV=prod)不允许 DEBUG=True，请关闭调试模式")
+        if not self.JWT_SECRET_KEY or self.JWT_SECRET_KEY == DEV_DEFAULT_JWT_SECRET:
+            raise ValueError(
+                "生产环境(APP_ENV=prod)必须通过 JWT_SECRET_KEY 环境变量注入非默认密钥"
+            )
+        if len(self.JWT_SECRET_KEY) < PROD_JWT_SECRET_MIN_LENGTH:
+            raise ValueError(
+                f"生产环境 JWT_SECRET_KEY 长度不能少于 {PROD_JWT_SECRET_MIN_LENGTH} 位"
+            )
+        return self
 
     # ---- DeepSeek LLM ----
     DEEPSEEK_API_KEY: str = ""

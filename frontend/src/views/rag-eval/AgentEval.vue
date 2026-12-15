@@ -1,5 +1,12 @@
 <template>
   <div class="rag-eval">
+    <!-- 页面级 toast（替代 ElMessage，避开 Element Plus 函数式组件原型链污染） -->
+    <transition name="toast-fade">
+      <div v-if="toast.show" :class="['toast-banner', 'toast-' + toast.type]">
+        {{ toast.msg }}
+      </div>
+    </transition>
+
     <!-- ===== 页头 ===== -->
     <div class="page-header glass-card">
       <div class="ph-left">
@@ -264,17 +271,62 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { computed, onMounted, ref, shallowRef } from 'vue'
 import { Cpu, VideoPlay, Setting, QuestionFilled, CircleCheck } from '@element-plus/icons-vue'
 import { getRagEvalDetail, listRagEvalHistory, rerunAgentEval, runAgentEval } from '@/api/ragEval'
+
+// ===== 页面内 toast（替代 ElMessage）=====
+// 背景：Element Plus ElMessage 在本页面 createComponentInstance 时
+// 内部 Object.create(undefined) 抛 TypeError（原型链污染，HMR 后常见）。
+// 用纯 Vue 模板横幅 + transition 完全避开函数式组件创建。
+const toast = ref({ show: false, msg: '', type: 'success' as 'success' | 'error' | 'warning' | 'info' })
+let _toastTimer: number | null = null
+function showToast(msg: string, type: 'success' | 'error' | 'warning' | 'info' = 'success', duration = 4000) {
+  if (_toastTimer) { clearTimeout(_toastTimer); _toastTimer = null }
+  toast.value = { show: true, msg, type }
+  _toastTimer = window.setTimeout(() => { toast.value.show = false; _toastTimer = null }, duration)
+}
+
+/** 终极清洗：先做 JSON round-trip 干掉所有 undefined / Map / Set / Date 原型链污染，
+ *  再递归把残留的 undefined → null。
+ *  根因：Vue 3 reactive Proxy 在深度遍历时对 undefined 值内部调 Object.create(undefined)
+ *  直接抛 TypeError。JSON.parse(JSON.stringify(x)) 是前端侧最彻底的纯 JSON 化手段。
+ */
+function sanitize<T>(v: T): T {
+  // Step 1: 强制 JSON round-trip —— 丢所有 undefined key、Map/Set、原型链
+  let clean: any
+  try {
+    if (v !== null && typeof v === 'object') {
+      clean = JSON.parse(JSON.stringify(v))
+    } else {
+      clean = v
+    }
+  } catch (e) {
+    console.warn('[sanitize] JSON round-trip 失败', e)
+    clean = v
+  }
+  // Step 2: 递归兜底 —— 数组里的 undefined 会被 JSON.stringify 转 null，但非对象
+  // 容器或边界情况可能漏网，再走一遍
+  function _fix(x: any): any {
+    if (x === undefined) return null
+    if (x === null || typeof x !== 'object') return x
+    if (Array.isArray(x)) return x.map(_fix)
+    const out: Record<string, any> = {}
+    for (const [k, val] of Object.entries(x)) out[k] = _fix(val)
+    return out
+  }
+  return _fix(clean)
+}
 
 const running = ref(false)
 const loadingHistory = ref(false)
 const judgeEnabled = ref(true)
 const concurrency = ref(2)
-const result = ref<any>(null)
-const history = ref<any[]>([])
+// 大对象（agent_evaluation ~122KB）用 shallowRef：只做一层响应式，不 deep Proxy
+// 根因：Vue 3 deep reactive 递归遍历所有嵌套字段时，遇到任何 undefined 值就会在
+// Object.create(undefined) 里直接抛 TypeError。shallowRef 绕开深度遍历。
+const result = shallowRef<any>(null)
+const history = shallowRef<any[]>([])
 const prevDiff = ref<Record<string, number> | null>(null)
 
 // ===== 路由层指标卡配置 =====
@@ -426,14 +478,14 @@ function tagType(status: string) {
 async function loadHistory() {
   loadingHistory.value = true
   try {
-    const data = await listRagEvalHistory(50)
+    const data = sanitize(await listRagEvalHistory(50))
     history.value = (data.items ?? []).filter((row: any) => row.evaluation_type === 'agent_graph_sse')
     // 计算上一次与本次的对比
     if (history.value.length >= 2) {
       try {
-        const prev = await getRagEvalDetail(history.value[1].id)
-        const curr = await getRagEvalDetail(history.value[0].id)
-        prevDiff.value = calcDiff(prev.agent_evaluation?.metrics, curr.agent_evaluation?.metrics)
+        const prev = sanitize(await getRagEvalDetail(history.value[1].id))
+        const curr = sanitize(await getRagEvalDetail(history.value[0].id))
+        prevDiff.value = calcDiff(prev?.agent_evaluation?.metrics, curr?.agent_evaluation?.metrics)
       } catch { /* ignore */ }
     }
     if (history.value.length > 0) {
@@ -445,7 +497,7 @@ async function loadHistory() {
 }
 
 function calcDiff(a: any, b: any): Record<string, number> | null {
-  if (!a || !b) return null
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return null
   const diff: Record<string, number> = {}
   for (const key of Object.keys(b)) {
     const av = a[key]?.mean ?? a[key]
@@ -460,18 +512,18 @@ function calcDiff(a: any, b: any): Record<string, number> | null {
 async function doRun() {
   running.value = true
   try {
-    const res = await runAgentEval({ concurrency: concurrency.value, judge: judgeEnabled.value })
-    ElMessage.success(
-      `Agent 评测完成 #${res.record_id}：成功率 ${fmtPct(res.metrics?.case_success_rate)} · 意图准确率 ${fmtPct(res.metrics?.intent_accuracy)}`,
-      { duration: 4000 }
+    const raw = await runAgentEval({ concurrency: concurrency.value, judge: judgeEnabled.value })
+    const res = sanitize(raw)
+    const csr = res?.metrics?.case_success_rate
+    const ia = res?.metrics?.intent_accuracy
+    showToast(
+      `Agent 评测完成 #${res.record_id}：成功率 ${fmtPct(csr)} · 意图准确率 ${fmtPct(ia)}`,
+      'success', 4000
     )
     await loadHistory()
   } catch (error: any) {
-    // 打印完整错误堆栈到控制台，方便定位
     console.error('[AgentEval] doRun 失败', error)
-    if (error?.stack) console.error(error.stack)
-    const msg = error?.message || String(error) || '未知错误'
-    ElMessage.error(`Agent 评测失败：${msg}`)
+    showToast(`Agent 评测失败：${error?.message || String(error) || '未知错误'}`, 'error')
   } finally {
     running.value = false
   }
@@ -479,22 +531,25 @@ async function doRun() {
 
 async function openHistory(id: number) {
   try {
-    const data = await getRagEvalDetail(id)
-    result.value = data.agent_evaluation ?? null
+    const data = sanitize(await getRagEvalDetail(id))
+    const ae = data?.agent_evaluation ?? null
+    result.value = ae
     if (result.value) result.value.record_id = id
   } catch (error: any) {
-    ElMessage.error(`读取评测详情失败：${error?.message ?? String(error)}`)
+    console.error('[AgentEval] openHistory 失败', error)
+    showToast(`读取评测详情失败：${error?.message ?? String(error)}`, 'error')
   }
 }
 
 async function replay(id: number) {
   running.value = true
   try {
-    const res = await rerunAgentEval(id)
-    ElMessage.success(`复跑完成：记录 #${res.record_id}`)
+    const res = sanitize(await rerunAgentEval(id))
+    showToast(`复跑完成：记录 #${res.record_id}`, 'success')
     await loadHistory()
   } catch (error: any) {
-    ElMessage.error(`复跑失败：${error?.message ?? String(error)}`)
+    console.error('[AgentEval] replay 失败', error)
+    showToast(`复跑失败：${error?.message ?? String(error)}`, 'error')
   } finally {
     running.value = false
   }
@@ -511,6 +566,52 @@ onMounted(loadHistory)
   gap: 16px;
   height: calc(100vh - 100px);
   overflow: auto;
+  position: relative;
+
+  // ===== 页面级 toast =====
+  .toast-banner {
+    position: fixed;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 9999;
+    padding: 12px 24px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 500;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+    backdrop-filter: blur(12px);
+    min-width: 320px;
+    text-align: center;
+  }
+  .toast-success {
+    background: rgba(22, 163, 74, 0.92);
+    color: #fff;
+  }
+  .toast-error {
+    background: rgba(220, 38, 38, 0.92);
+    color: #fff;
+  }
+  .toast-warning {
+    background: rgba(217, 119, 6, 0.92);
+    color: #fff;
+  }
+  .toast-info {
+    background: rgba(37, 99, 235, 0.92);
+    color: #fff;
+  }
+  .toast-fade-enter-active,
+  .toast-fade-leave-active {
+    transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  .toast-fade-enter-from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-12px);
+  }
+  .toast-fade-leave-to {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-6px);
+  }
 
   // ===== 页头 =====
   .page-header {

@@ -37,16 +37,6 @@ export interface TicketCommentOut {
   created_at: string
 }
 
-export interface TicketAttachmentOut {
-  id: number
-  filename: string
-  content_type: string
-  size_bytes: number
-  url: string
-  uploader?: TicketUser | null
-  created_at: string
-}
-
 export interface TicketLogOut {
   id: number
   action: string
@@ -58,7 +48,6 @@ export interface TicketLogOut {
 
 export interface TicketDetail extends TicketOut {
   comments: TicketCommentOut[]
-  attachments: TicketAttachmentOut[]
   logs: TicketLogOut[]
 }
 
@@ -141,7 +130,7 @@ export const ticketApi = {
   /** 创建 */
   create: (data: TicketCreatePayload): Promise<TicketOut> =>
     request.post('/tickets', data),
-  /** 详情（含评论/附件/日志） */
+  /** 详情（含评论/日志） */
   detail: (ticketNo: string): Promise<TicketDetail> =>
     request.get(`/tickets/${ticketNo}`),
   /** 编辑（只能改业务字段，状态流转用 status） */
@@ -162,18 +151,6 @@ export const ticketApi = {
     request.post(`/tickets/${ticketNo}/comments`, data),
   deleteComment: (commentId: number): Promise<void> =>
     request.delete(`/tickets/comments/${commentId}`),
-
-  // -- 附件（上传走 FormData） --
-  uploadAttachment: (ticketNo: string, file: File, commentId?: number | null): Promise<TicketAttachmentOut> => {
-    const fd = new FormData()
-    fd.append('file', file)
-    if (commentId) fd.append('comment_id', String(commentId))
-    return request.post(`/tickets/${ticketNo}/attachments`, fd, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    })
-  },
-  deleteAttachment: (attId: number): Promise<void> =>
-    request.delete(`/tickets/attachments/${attId}`),
 
   // -- 操作日志 --
   logs: (ticketNo: string): Promise<TicketLogOut[]> =>

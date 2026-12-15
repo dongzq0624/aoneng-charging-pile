@@ -1,0 +1,119 @@
+﻿.......FFFF..FFFF..FFFFF.....F........F...............F....FF......FF... [ 83%]
+.......F...F..                                                           [100%]
+============================== warnings summary ===============================
+app\core\exceptions.py:10
+  C:\Users\Administrator.DESKTOP-VH55UL7\Desktop\aoneng\aoneng-charging-pile\backend\app\core\exceptions.py:10: FastAPIDeprecationWarning: ORJSONResponse is deprecated, FastAPI now serializes data directly to JSON bytes via Pydantic when a return type or response model is set, which is faster and doesn't need a custom response class. Read more in the FastAPI docs: https://fastapi.tiangolo.com/advanced/custom-response/#orjson-or-response-model and https://fastapi.tiangolo.com/tutorial/response-model/
+    from app.core.response import error
+
+tests/test_api_logs.py: 3 warnings
+tests/test_auth.py: 1 warning
+tests/test_chat_center.py: 2 warnings
+tests/test_knowledge_upload.py: 6 warnings
+  C:\Users\Administrator.DESKTOP-VH55UL7\Desktop\aoneng\aoneng-charging-pile\backend\.venv\Lib\site-packages\jwt\api_jwt.py:149: InsecureKeyLengthWarning: The HMAC key is 11 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    return self._jws.encode(
+
+tests/test_api_logs.py: 3 warnings
+tests/test_chat_center.py: 2 warnings
+tests/test_knowledge_upload.py: 6 warnings
+  C:\Users\Administrator.DESKTOP-VH55UL7\Desktop\aoneng\aoneng-charging-pile\backend\.venv\Lib\site-packages\jwt\api_jwt.py:370: InsecureKeyLengthWarning: The HMAC key is 11 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.
+    decoded = self.decode_complete(
+
+tests/test_api_logs.py::test_api_logs_capture_request_and_details
+tests/test_api_logs.py::test_login_log_keeps_username_but_masks_password
+tests/test_api_logs.py::test_api_logs_default_page_size_is_ten
+tests/test_auth.py::test_health
+tests/test_auth.py::test_login_success
+tests/test_chat_center.py::test_session_crud_and_owner_isolation
+tests/test_knowledge_upload.py::test_failed_document_can_be_manually_rechunked
+tests/test_knowledge_upload.py::test_delete_document_commits_durable_cleanup_intent
+  C:\Users\Administrator.DESKTOP-VH55UL7\Desktop\aoneng\aoneng-charging-pile\backend\.venv\Lib\site-packages\fastapi\routing.py:161: FastAPIDeprecationWarning: ORJSONResponse is deprecated, FastAPI now serializes data directly to JSON bytes via Pydantic when a return type or response model is set, which is faster and doesn't need a custom response class. Read more in the FastAPI docs: https://fastapi.tiangolo.com/advanced/custom-response/#orjson-or-response-model and https://fastapi.tiangolo.com/tutorial/response-model/
+    response = await f(request)
+
+tests/test_auth.py::test_login_wrong_password
+tests/test_auth.py::test_me_requires_token
+tests/test_chat_center.py::test_session_crud_and_owner_isolation
+tests/test_knowledge_upload.py::test_upload_rejects_content_over_configured_limit
+tests/test_knowledge_upload.py::test_upload_rejects_fake_pdf_extension
+tests/test_knowledge_upload.py::test_upload_rejects_files_without_text_extraction_support
+tests/test_knowledge_upload.py::test_agent_cannot_read_knowledge_management
+  C:\Users\Administrator.DESKTOP-VH55UL7\Desktop\aoneng\aoneng-charging-pile\backend\.venv\Lib\site-packages\starlette\_exception_handler.py:59: FastAPIDeprecationWarning: ORJSONResponse is deprecated, FastAPI now serializes data directly to JSON bytes via Pydantic when a return type or response model is set, which is faster and doesn't need a custom response class. Read more in the FastAPI docs: https://fastapi.tiangolo.com/advanced/custom-response/#orjson-or-response-model and https://fastapi.tiangolo.com/tutorial/response-model/
+    response = await handler(conn, exc)  # type: ignore[arg-type]
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_agent_performance.py::test_knowledge_qa_keeps_route_and_reports_stage_timings - KeyError: 'intent'
+FAILED tests/test_agent_performance.py::test_llm_timeout_returns_existing_fallback - ImportError: cannot import name 'client' from 'app.llm' (C:\Users\Administrator.DESKTOP-VH55UL7\Desktop\aoneng\aoneng-charging-pile\backend\app\llm\__init__.py)
+FAILED tests/test_agent_performance.py::test_llm_stream_yields_provider_deltas - ImportError: cannot import name 'client' from 'app.llm' (C:\Users\Administrator.DESKTOP-VH55UL7\Desktop\aoneng\aoneng-charging-pile\backend\app\llm\__init__.py)
+FAILED tests/test_agent_performance.py::test_unavailable_llm_does_not_emit_a_mock_knowledge_answer - ImportError: cannot import name 'client' from 'app.llm' (C:\Users\Administrator.DESKTOP-VH55UL7\Desktop\aoneng\aoneng-charging-pile\backend\app\llm\__init__.py)
+FAILED tests/test_agent_performance.py::test_vector_and_keyword_retrieval_run_concurrently - IndexError: list index out of range
+FAILED tests/test_agent_performance.py::test_pipeline_keeps_real_keyword_results_when_vector_fails - AssertionError: assert [] == ['mysql-parent']
+  
+  Right contains one more item: 'mysql-parent'
+  
+  Full diff: (-: missing in left side, +: extra in left side)
+  + []
+  - [
+  -     'mysql-parent',
+  - ]
+FAILED tests/test_agent_performance.py::test_cross_encoder_scoring_runs_off_event_loop_and_empty_input_skips_load - AttributeError: <module 'app.rag.reranker' from 'C:\\Users\\Administrator.DESKTOP-VH55UL7\\Desktop\\aoneng\\aoneng-charging-pile\\backend\\app\\rag\\reranker.py'> has no attribute '_get_model'
+FAILED tests/test_agent_performance.py::test_slow_cross_encoder_load_uses_existing_order_fallback - AttributeError: <module 'app.rag.reranker' from 'C:\\Users\\Administrator.DESKTOP-VH55UL7\\Desktop\\aoneng\\aoneng-charging-pile\\backend\\app\\rag\\reranker.py'> has no attribute '_get_model'
+FAILED tests/test_agent_performance.py::test_no_retrieval_result_produces_no_knowledge_answer[empty] - assert [] == [[]]
+  
+  Right contains one more item: []
+  
+  Full diff: (-: missing in left side, +: extra in left side)
+  + []
+  - [
+  -     [],
+  - ]
+FAILED tests/test_agent_performance.py::test_no_retrieval_result_produces_no_knowledge_answer[failure] - assert [] == [[]]
+  
+  Right contains one more item: []
+  
+  Full diff: (-: missing in left side, +: extra in left side)
+  + []
+  - [
+  -     [],
+  - ]
+FAILED tests/test_agent_performance.py::test_no_retrieval_result_produces_no_knowledge_answer[timeout] - assert [] == [[]]
+  
+  Right contains one more item: []
+  
+  Full diff: (-: missing in left side, +: extra in left side)
+  + []
+  - [
+  -     [],
+  - ]
+FAILED tests/test_agent_performance.py::test_vector_search_bounds_sync_milvus_without_blocking_event_loop - TypeError: test_vector_search_bounds_sync_milvus_without_blocking_event_loop.<locals>.slow_search() got an unexpected keyword argument 'doc_ids'
+FAILED tests/test_agent_performance.py::test_llm_sdk_client_disables_implicit_retries_and_uses_bounded_timeout - ImportError: cannot import name 'client' from 'app.llm' (C:\Users\Administrator.DESKTOP-VH55UL7\Desktop\aoneng\aoneng-charging-pile\backend\app\llm\__init__.py)
+FAILED tests/test_api_logs.py::test_api_log_time_is_converted_from_utc_to_china_timezone - AssertionError: assert '2026-11-23 15:50:00' == '2026-11-23 15:50'
+  
+  - 2026-11-23 15:50
+  + 2026-11-23 15:50:00
+  ?                 +++
+FAILED tests/test_chat_center.py::test_stream_persists_user_and_agent_messages - assert 'event: token' in 'event: start\ndata: {"session_id": 1, "user_message_id": 1}\n\nevent: error\ndata: {"message": "客服暂时无法回复，请稍后重试"}\n\n: ping\n\n'
+ +  where 'event: start\ndata: {"session_id": 1, "user_message_id": 1}\n\nevent: error\ndata: {"message": "客服暂时无法回复，请稍后重试"}\n\n: ping\n\n' = <Response [200 OK]>.text
+FAILED tests/test_deterministic_engines.py::TestVariantPlanner::test_at_least_3_variants - AssertionError: 方案数=0 < 3
+assert 0 >= 3
+ +  where 0 = len([])
+FAILED tests/test_deterministic_engines.py::TestVariantPlanner::test_high_utilization_present - AssertionError: 利用率≥90% 的方案缺失，所有方案利用率: []
+assert 0 >= 1
+ +  where 0 = len([])
+FAILED tests/test_deterministic_engines.py::TestVariantPlanner::test_recommended_label_in_variants - AssertionError: 推荐= 不在 [] 中
+assert '' in []
+FAILED tests/test_embedding_config.py::test_embedding_defaults_are_conservative - AssertionError: assert 180.0 == 60.0
+ +  where 180.0 = Settings(APP_NAME='充电桩 RAG+Agent 智能客服平台', APP_ENV='dev', APP_HOST='0.0.0.0', APP_PORT=8000, DEBUG=False, CORS_ORIGINS=...pile', LANGSMITH_ENDPOINT='https://api.smith.langchain.com', USE_LANGGRAPH=True, MINERU_ENABLED=False, MINERU_TOKEN='').EMBEDDING_ENCODE_TIMEOUT_SECONDS
+FAILED tests/test_embedding_config.py::test_embedding_encode_timeout_is_configurable_with_a_cap - Failed: DID NOT RAISE ValidationError
+FAILED tests/test_rag_integrity.py::test_vector_retrieval_uses_mysql_parent_metadata_and_filters_documents - TypeError: test_vector_retrieval_uses_mysql_parent_metadata_and_filters_documents.<locals>.fake_search() got an unexpected keyword argument 'doc_ids'
+FAILED tests/test_rag_integrity.py::test_query_rewrite_expands_domain_aliases_without_changing_original - AssertionError: assert '新员工工作时间是什么' in ['新员工上班时间是什么', '新员工上班时间规定', '新员工入职工作时间安排']
+uv : Unclosed client session
+所在位置 行:15 字符: 2402
++ ... $env:TERM = 'dumb'; uv run --group dev pytest --tb=no -q 2>&1 | Out-F ...
++                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Unclosed client session:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+client_session: <aiohttp.client.ClientSession object at 0x0000021DAD1A9A90>
+Unclosed connector
+connections: ['deque([(<aiohttp.client_proto.ResponseHandler object at 0x0000021DFCFF70C0>, 41238.7678914)])']
+connector: <aiohttp.connector.TCPConnector object at 0x0000021DAD1A96A0>

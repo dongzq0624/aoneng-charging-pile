@@ -8,7 +8,7 @@ from app.agent.state import AgentState
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
-RAG_RETRIEVAL_TIMEOUT_SECONDS = 15.0  # 2026-12-11 从 45 降到 15：检索本身毫秒级，45 太宽松
+RAG_RETRIEVAL_TIMEOUT_SECONDS = 45.0  # 2026-12-15 15→45：rerank 本地 fallback 慢（CPU bge-reranker-large ~13s），15s 不够
 
 async def _resolve_allowed_doc_ids(user_id: int | str) -> list[int] | None:
     """从 RBAC 解析用户可访问的文档 ID 白名单。

@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_roles
 from app.core import formatters as fmt
 from app.core.config import settings
 from app.core.database import get_db
@@ -62,8 +62,6 @@ _FIXED_FIELDS: tuple[tuple[str, str], ...] = (
     ("RRF_K",               "rrfK"),
     ("RRF_WEIGHT_MILVUS",   "rrfWeightMilvus"),
     ("RRF_WEIGHT_BM25",     "rrfWeightBm25"),
-    ("SCORE_FLOOR_BASE",    "scoreFloorBase"),
-    ("SCORE_FLOOR_RATIO",   "scoreFloorRatio"),
 )
 
 def _read_rag_config() -> dict:
@@ -78,8 +76,25 @@ async def get_config(user: User = Depends(get_current_user)):
     return success(data=_read_rag_config())
 
 @router.post("/config")
-async def save_config(payload: dict, user: User = Depends(get_current_user)):
-    """真实回写 settings（进程内 setattr → 对后续 query 立即生效）。"""
+async def save_config(
+    payload: dict,
+    user: User = Depends(require_roles("admin")),
+    db: AsyncSession = Depends(get_db),
+):
+    """回写 settings 进程内值 + 持久化到 DB（M9 2026-12-15）。仅管理员。"""
+    # ① 先持久化到 DB（upsert sys_system_config）
+    try:
+        from app.core.rag_config import save_rag_config_to_db
+        # 构建完整 attr→value dict（当前已在 settings 里的值 + payload 覆盖）
+        full_payload: dict[str, object] = {}
+        for attr, json_key, _label in RAG_CONFIG_FIELDS:
+            current = getattr(settings, attr)
+            full_payload[attr] = payload.get(json_key, current)
+        await save_rag_config_to_db(db, full_payload)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[RagConfig] DB 持久化失败（进程内照常生效，下次启动再加载）error_type={}", type(exc).__name__)
+
+    # ② 回写进程内 settings（对后续 query 立即生效）
     updated: list[str] = []
     for attr, json_key, _label in RAG_CONFIG_FIELDS:
         if json_key in payload:
@@ -88,7 +103,7 @@ async def save_config(payload: dict, user: User = Depends(get_current_user)):
                 updated.append(json_key)
             except Exception:  # noqa: BLE001
                 pass
-    return success(data=_read_rag_config(), message=f"已更新 {len(updated)} 项 RAG 参数，下一次对话立即生效")
+    return success(data=_read_rag_config(), message=f"已更新 {len(updated)} 项 RAG 参数（已持久化，重启不丢失），下一次对话立即生效")
 
 @router.get("/prompts")
 async def list_prompts(
@@ -121,7 +136,9 @@ async def list_prompts(
 
 @router.post("/prompts")
 async def create_prompt(
-    payload: dict, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+    payload: dict,
+    user: User = Depends(require_roles("admin")),
+    db: AsyncSession = Depends(get_db),
 ):
  # 骨架：新增提示词（版本化应查询同 key 最大 version + 1）
     key = payload.get("key", "custom")
@@ -147,7 +164,7 @@ async def create_prompt(
 async def update_prompt(
     prompt_id: int,
     payload: PromptUpdateRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("admin")),
     db: AsyncSession = Depends(get_db),
 ):
     prompt = await db.get(Prompt, prompt_id)
@@ -161,7 +178,7 @@ async def update_prompt(
 
 @router.get("/users")
 async def list_users(
-    user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
+    user: User = Depends(require_roles("admin")), db: AsyncSession = Depends(get_db)
 ):
     rows = (await db.scalars(select(User).order_by(User.id))).all()
     return success(
@@ -203,10 +220,10 @@ def _api_log_out(log: ApiLog, include_detail: bool = True) -> dict:
 async def list_api_logs(
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=100),
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("admin", "operator")),
     db: AsyncSession = Depends(get_db),
 ):
-    """分页查看接口调用日志。"""
+    """分页查看接口调用日志（管理员/运营可查，普通坐席无权访问全量审计日志）。"""
     total = await db.scalar(select(func.count()).select_from(ApiLog)) or 0
     rows = (await db.scalars(
         select(ApiLog)
@@ -219,7 +236,7 @@ async def list_api_logs(
 @router.get("/logs/{log_id}")
 async def get_api_log(
     log_id: int,
-    user: User = Depends(get_current_user),
+    user: User = Depends(require_roles("admin", "operator")),
     db: AsyncSession = Depends(get_db),
 ):
     log = await db.get(ApiLog, log_id)

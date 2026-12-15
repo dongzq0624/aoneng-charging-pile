@@ -18,6 +18,14 @@ logger = get_logger(__name__)
 
 RERANKER_SCORE_TIMEOUT_SECONDS = 15.0
 
+# ★ 阿里云欠费熔断（2026-12-15）
+# 阿里云百炼欠费后返回 HTTP 400 Arrearage，每次请求都重试 → 13s 本地 fallback。
+# 用简单的 cooldown（进程内）熔断：检测到欠费 → 5 分钟内跳过阿里云直接用 fast path。
+_aliyun_cooldown_until = 0.0  # time.time() 戳；0 表示无熔断
+_aliyun_cooldown_lock = threading.Lock()
+ALIYUN_COOLDOWN_SECONDS = 300  # 5 分钟 cooldown
+ALIYUN_ARREARAGE_KEYWORDS = ("Arrearage", "overdue", "Access denied")
+
 # ============================================================
 # 后端选择
 # ============================================================
@@ -252,13 +260,25 @@ async def rerank(
     es_min_pairs = settings.RERANK_EARLY_STOP_MIN_PAIRS
 
     # 1) 优先走阿里云百炼 —— 一次性返回全量分数
-    if _use_aliyun():
+    if _use_aliyun() and time.time() >= _aliyun_cooldown_until:
         try:
             actual_documents = [c.get("content", "") for c in chunks]
             scores = await _aliyun_rerank(query, actual_documents)
             backend_used = "aliyun"
         except Exception as e:  # noqa: BLE001
-            logger.warning("阿里云 rerank 失败，尝试本地模型: {}", e)
+            err_msg = str(e)
+            # 欠费/账户问题 → 熔断 5 分钟，避免每次都重试浪费时间
+            is_arrearage = any(kw.lower() in err_msg.lower() for kw in ALIYUN_ARREARAGE_KEYWORDS)
+            if is_arrearage:
+                global _aliyun_cooldown_until
+                with _aliyun_cooldown_lock:
+                    _aliyun_cooldown_until = time.time() + ALIYUN_COOLDOWN_SECONDS
+                logger.warning(
+                    "阿里云 rerank 账户异常（已熔断 {}s）: {}",
+                    ALIYUN_COOLDOWN_SECONDS, err_msg[:200],
+                )
+            else:
+                logger.warning("阿里云 rerank 失败，尝试本地模型: {}", err_msg[:200])
 
     # 2) 本地 FlagReranker 分批 rerank（支持早停）
     if scores is None:

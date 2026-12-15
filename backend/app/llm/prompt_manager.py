@@ -73,7 +73,7 @@ async def _subscribe_pubsub() -> None:
                 except Exception:  # noqa: BLE001
                     _cache_invalidate()
     except Exception as exc:  # noqa: BLE001
-        logger.debug("PromptManager Pub/Sub 订阅失败（降级为轮询）error={}", exc)
+        logger.warning("PromptManager Pub/Sub 订阅失败（降级为轮询）error={}", exc)
         pubsub_subscribed = False
 
 async def notify_prompt_changed(key: str | None = None) -> None:

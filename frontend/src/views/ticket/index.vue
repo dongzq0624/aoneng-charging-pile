@@ -483,45 +483,12 @@
               <div class="dd-comment-bar">
                 <div class="dd-comment-tip">💬 工单处理备注（所有参与方可见）</div>
                 <div class="dd-comment-right">
-                  <el-upload
-                    :auto-upload="false"
-                    :show-file-list="false"
-                    :on-change="handlePickAttachment"
-                  >
-                    <el-button size="small" :icon="Paperclip">附件</el-button>
-                  </el-upload>
                   <el-button type="primary" size="small" :icon="ChatDotRound" :loading="commentDraft.sending" @click="sendComment">
                     发送
                   </el-button>
                 </div>
               </div>
             </div>
-          </el-tab-pane>
-
-          <!-- 附件区 -->
-          <el-tab-pane name="attachments">
-            <template #label>
-              <span>附件</span>
-              <el-badge v-if="detailDrawer.data.attachments?.length" :value="detailDrawer.data.attachments.length" class="tab-badge" />
-            </template>
-            <div v-if="detailDrawer.data.attachments?.length" class="dd-attachments">
-              <div v-for="row in detailDrawer.data.attachments" :key="row.id" class="dd-att-item">
-                <div class="dd-att-ico">
-                  <el-icon><FolderOpened /></el-icon>
-                </div>
-                <div class="dd-att-info">
-                  <div class="dd-att-name">{{ row.filename }}</div>
-                  <div class="dd-att-meta">
-                    {{ formatSize(row.size_bytes) }} · {{ row.uploader?.name || '系统' }} · {{ formatTime(row.created_at) }}
-                  </div>
-                </div>
-                <div class="dd-att-ops">
-                  <el-button link type="primary" size="small" :href="row.url" target="_blank">下载</el-button>
-                  <el-button link type="danger" size="small" @click="removeAttachment(row)">删除</el-button>
-                </div>
-              </div>
-            </div>
-            <el-empty v-else description="暂无附件" :image-size="60" />
           </el-tab-pane>
 
           <!-- 操作日志 -->
@@ -598,7 +565,6 @@ import {
   List,
   ArrowUp,
   User,
-  Paperclip,
   ChatDotRound,
   Select,
   CircleCheck,
@@ -607,7 +573,6 @@ import {
   Edit,
   Location,
   Monitor,
-  FolderOpened,
 } from '@element-plus/icons-vue'
 import { useUserStore } from '@/stores/user'
 import { systemApi } from '@/api/system'
@@ -679,14 +644,6 @@ function statusTag(s: TicketStatus) {
 function formatTime(s: string) {
   if (!s) return '-'
   return s.replace('T', ' ').slice(0, 19)
-}
-function formatSize(bytes: number) {
-  if (!bytes) return '0 B'
-  const u = ['B', 'KB', 'MB', 'GB']
-  let i = 0
-  let v = bytes
-  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++ }
-  return v.toFixed(v >= 100 ? 0 : 1) + ' ' + u[i]
 }
 
 // ============ 数据加载 ============
@@ -854,25 +811,6 @@ async function sendComment() {
   } finally {
     commentDraft.sending = false
   }
-}
-
-async function handlePickAttachment(file: any) {
-  if (!detailDrawer.data) return
-  try {
-    await ticketApi.uploadAttachment(detailDrawer.data.ticket_no, file.raw || file)
-    await loadDetail(detailDrawer.data.ticket_no)
-    ElMessage.success('附件已上传')
-  } catch (e: any) {
-    ElMessage.error(e?.message || '上传失败')
-  }
-}
-async function removeAttachment(row: any) {
-  try {
-    await ElMessageBox.confirm('确认删除该附件？', '提示', { type: 'warning' })
-    await ticketApi.deleteAttachment(row.id)
-    if (detailDrawer.data) await loadDetail(detailDrawer.data.ticket_no)
-    ElMessage.success('已删除')
-  } catch { /* cancel */ }
 }
 
 // ============ 流转 / 转派 ============
@@ -1404,42 +1342,6 @@ html:not(.dark) .ticket-card {
   gap: 8px;
 }
 .dd-comment-right { display: flex; gap: 8px; }
-
-// --- 附件卡片列表 ---
-.dd-attachments { display: flex; flex-direction: column; gap: 8px; }
-.dd-att-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  border-radius: 10px;
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  transition: border-color 0.15s, box-shadow 0.15s;
-  &:hover { border-color: rgba(37, 99, 235, 0.4); box-shadow: 0 2px 6px rgba(37, 99, 235, 0.1); }
-}
-.dd-att-ico {
-  width: 36px; height: 36px;
-  display: flex; align-items: center; justify-content: center;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #3b82f6, #6366f1);
-  color: #fff;
-  font-size: 18px;
-  flex-shrink: 0;
-}
-.dd-att-info { flex: 1; min-width: 0; }
-.dd-att-name {
-  font-size: 13px;
-  font-weight: 500;
-  color: $text-primary;
-  overflow: hidden; text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.dd-att-meta {
-  font-size: 11px;
-  color: $text-secondary;
-  margin-top: 2px;
-}
-.dd-att-ops { display: flex; gap: 2px; flex-shrink: 0; }
 
 // --- 日志时间线 ---
 .dd-log-tl { padding-right: 10px; }

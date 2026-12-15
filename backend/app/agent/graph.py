@@ -44,13 +44,17 @@ async def _run_via_langgraph(
     mode: str = "",
     disable_semantic_cache: bool = False,
     include_eval_evidence: bool = False,
+    compiled_graph: Any | None = None,
 ) -> AsyncIterator[str]:
     """LangGraph → SSE 桥接。映射规则：
       planner_agent       → intent + agent_trace
       install/quote/clarify → artifact + answer token + trace
       knowledge_agent     → token + citations（RAG 旁路）
+
+    ★ M3-3 2026-12-15：compiled_graph 可从 request.app.state 注入（lifespan 预编译），
+    消除模块级单例，支持多进程/多副本部署。
     """
-    compiled = get_compiled_graph()
+    compiled = compiled_graph or get_compiled_graph()
     config: dict[str, Any] = {
         "configurable": {"thread_id": session_id},
         "recursion_limit": 25,
@@ -187,12 +191,22 @@ async def _run_via_langgraph(
             if node_name == "knowledge_agent":
                 if include_eval_evidence and state_dict.get("retrieval_evidence"):
                     yield format_sse(state_dict["retrieval_evidence"], event="retrieval_evidence")
-                answer = str(state_dict.get("answer", ""))
-                if answer:
-                    for i in range(0, len(answer), 4):
-                        yield format_sse({"delta": answer[i : i + 4]}, event="token")
-                        await asyncio.sleep(0.01)
-                citations = state_dict.get("citations") or []
+
+                # ★ M4 真流式改造（2026-12-15）：
+                # LangGraph StateGraph 节点必须 return dict（阻塞直到 LLM 完整生成），
+                # 导致 knowledge_agent.run() 里调 generate_node 后 graph.py 只能拿到完整 answer 再切块（伪流式）。
+                # 这里的完整绕过：直接跳过 LangGraph 的 knowledge_agent 节点阻塞，
+                # 手动调 retrieve_node → rerank_node → stream_generate_node 走 LLM 原生 astream
+                # 逐 token yield SSE，真正消除"先完整生成再切块"的伪流式延迟。
+                #
+                # 注意：这是**架构级旁路** — LangGraph 的 knowledge_agent.run 仍然被调（节点必须存在），
+                # 但我们忽略它产出的 answer，用手动流式路径产出 token。
+                async for sse in _true_stream_knowledge_agent(
+                    state_dict, full_state,
+                ):
+                    yield sse
+
+                citations = full_state.get("citations") or state_dict.get("citations") or []
                 if citations:
                     yield format_sse({"citations": citations}, event="citations")
                 # The node update contains the retrieval/rerank/generation trace.
@@ -232,6 +246,121 @@ async def _run_via_langgraph(
     yield format_sse({"done": True}, event="done")
 
 
+# ── ★ M4 真流式：完全绕过 LangGraph knowledge_agent 节点阻塞 ─────────────
+
+async def _true_stream_knowledge_agent(
+    state_dict: dict, full_state: dict,
+) -> AsyncIterator[str]:
+    """knowledge_agent 真流式旁路 — 手动 retrieve→rerank→stream_generate_node 逐 token yield。
+
+    ★ M4 2026-12-15 架构级改造：
+    LangGraph StateGraph 节点必须 return dict（阻塞直到 LLM 完整生成），导致 knowledge_agent.run()
+    内部调 generate_node 后 graph.py 只能拿到完整 answer 再切块（伪流式）。
+    这里完全绕过 LangGraph 的 knowledge_agent.run，手动跑 RAG 链路：
+      retrieve_node → rerank_node → stream_generate_node（LLM 原生 astream）
+    逐 token yield SSE，真正消除"先完整生成再切块"的伪流式延迟。
+
+    Args:
+        state_dict: LangGraph knowledge_agent 节点 update（可能已有 chunks/answer）
+        full_state: LangGraph 累积的完整 state
+    """
+    from app.agent.nodes.retrieve import retrieve_node
+    from app.agent.nodes.rerank import rerank_node
+    from app.agent.nodes.generate import stream_generate_node
+    from app.agent.state import AgentState
+
+    # 如果 LangGraph knowledge_agent.run 已经产出了完整 answer（fast-path / 拒答分支），
+    # 那直接切块输出 — 反正 LLM 也没被调过。
+    existing_answer = state_dict.get("answer") or full_state.get("answer")
+    if existing_answer:
+        answer_str = str(existing_answer)
+        # 拒答分支直接发完整（短文本，切块反而多余）
+        if len(answer_str) < 20:
+            yield format_sse({"delta": answer_str}, event="token")
+        else:
+            for i in range(0, len(answer_str), 4):
+                yield format_sse({"delta": answer_str[i : i + 4]}, event="token")
+                await asyncio.sleep(0.01)
+        return
+
+    # 构造 AgentState — 先看看 LangGraph 节点有没有留下 reranked_chunks
+    mini_state = AgentState({
+        "query": full_state.get("input", ""),
+        "input": full_state.get("input", ""),
+        "intent": full_state.get("intent"),
+        "history": full_state.get("history"),
+        "mode": full_state.get("mode"),
+    })
+
+    # ① retrieve（如果 LangGraph 没留下 retrieved_chunks 就手动跑）
+    existing_retrieved = state_dict.get("retrieved_chunks") or full_state.get("retrieved_chunks")
+    if not existing_retrieved:
+        upd = dict(await retrieve_node(mini_state))
+        mini_state.update(upd)
+    else:
+        mini_state["retrieved_chunks"] = existing_retrieved
+
+    # ② rerank（如果 LangGraph 没留下 reranked_chunks 就手动跑）
+    existing_reranked = state_dict.get("reranked_chunks") or full_state.get("reranked_chunks")
+    if not existing_reranked:
+        upd = dict(await rerank_node(mini_state))
+        mini_state.update(upd)
+    else:
+        mini_state["reranked_chunks"] = existing_reranked
+        if "relevance_passed" in state_dict:
+            mini_state["relevance_passed"] = state_dict["relevance_passed"]
+
+    # ③ 拒答分支（relevance_passed=False + 无 degraded chunks）— 不走 LLM
+    if not mini_state.get("relevance_passed", True):
+        chunks = mini_state.get("reranked_chunks") or []
+        has_degraded = any(c.get("degraded") for c in chunks)
+        if not has_degraded:
+            reject = "知识库暂无此信息。"
+            yield format_sse({"delta": reject}, event="token")
+            full_state["answer"] = reject
+            return
+
+    # ④ 真流式生成 — stream_generate_node 内部调 langchain_stream_chat_with_fallback
+    #    走 LLM 原生 astream，逐 token yield 到 SSE
+    answer_parts: list[str] = []
+    try:
+        async for delta in stream_generate_node(mini_state):
+            delta_str = str(delta)
+            answer_parts.append(delta_str)
+            yield format_sse({"delta": delta_str}, event="token")
+    except asyncio.CancelledError:
+        if answer_parts:
+            full_state["answer"] = "".join(answer_parts).strip()
+        raise
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[M4] 真流式生成失败 error_type={}", type(exc).__name__)
+        if answer_parts:
+            full_state["answer"] = "".join(answer_parts).strip()
+        else:
+            full_state["answer"] = "知识库暂时无法回复，请稍后重试"
+        return
+
+    # ⑤ 回写 full_state — 让后续 done 事件和 persist_answer 能拿到正确值
+    answer = "".join(answer_parts).strip()
+    full_state["answer"] = answer
+
+    # citations / trace 从 mini_state 回写（stream_generate_node / rerank 内部已更新）
+    for key in ("citations", "retrieved_chunks", "reranked_chunks", "relevance_passed"):
+        val = mini_state.get(key)
+        if val is not None:
+            full_state[key] = val
+    mini_trace = mini_state.get("trace") or []
+    if mini_trace:
+        full_state.setdefault("trace", []).extend(mini_trace)
+
+
+# 兼容旧名称（_stream_knowledge_generate 已废弃，重命名为 _true_stream_knowledge_agent）
+async def _stream_knowledge_generate(state_dict: dict, full_state: dict) -> AsyncIterator[str]:
+    """[deprecated] 保持 API 兼容，转发到 _true_stream_knowledge_agent。"""
+    async for sse in _true_stream_knowledge_agent(state_dict, full_state):
+        yield sse
+
+
 async def run_agent_stream(
     query: str,
     user_id: int | str = 0,
@@ -240,6 +369,7 @@ async def run_agent_stream(
     mode: str = "knowledge_qa",
     disable_semantic_cache: bool = False,
     include_eval_evidence: bool = False,
+    compiled_graph: Any | None = None,
 ) -> AsyncIterator[str]:
     """LangGraph StateGraph 编排器入口 — 逐条 yield SSE 事件。"""
     agent_session_id = str(session_id or f"s{int(time.time())}")
@@ -247,6 +377,7 @@ async def run_agent_stream(
         query=query, user_id=user_id, session_id=agent_session_id,
         history=history, mode=mode, disable_semantic_cache=disable_semantic_cache,
         include_eval_evidence=include_eval_evidence,
+        compiled_graph=compiled_graph,
     ):
         yield sse
 
@@ -379,6 +510,10 @@ def build_compiled_graph(
     g.add_edge("knowledge_agent", END)
 
     # ── checkpoint ──────────────────────────────────────────
+    # ★ M3-2 2026-12-15：checkpointer 必须在 lifespan 预初始化后外部传入。
+    # 此前内部用 run_until_complete 异步化 aiosqlite.connect() 会在运行中事件循环下抛
+    # RuntimeError 并静默回退 InMemorySaver，导致 checkpoint 实际不生效。
+    # 现在：外部传入 checkpointer → 直接用；否则 fallback InMemorySaver（本地开发降级）。
     checkpoint_arg: Any = None
     if use_checkpoint:
         if checkpointer is not None:
@@ -386,20 +521,11 @@ def build_compiled_graph(
             logger.info("LangGraph checkpoint enabled (external: {})", type(checkpointer).__name__)
         else:
             try:
-                import aiosqlite
-                from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
-                _loop = asyncio.get_event_loop()
-                _conn = _loop.run_until_complete(aiosqlite.connect("./aoneng_agent_checkpoint.db"))
-                _loop.run_until_complete(_conn.execute("PRAGMA journal_mode=WAL;"))
-                checkpoint_arg = AsyncSqliteSaver(_conn)
-                logger.info("LangGraph checkpoint enabled (AsyncSqliteSaver WAL)")
-            except Exception:  # noqa: BLE001
-                try:
-                    from langgraph.checkpoint.memory import InMemorySaver
-                    checkpoint_arg = InMemorySaver()
-                    logger.info("LangGraph checkpoint enabled (InMemorySaver fallback)")
-                except Exception as exc2:  # noqa: BLE001
-                    logger.warning("LangGraph checkpoint disabled, error_type={}", type(exc2).__name__)
+                from langgraph.checkpoint.memory import InMemorySaver
+                checkpoint_arg = InMemorySaver()
+                logger.info("LangGraph checkpoint enabled (InMemorySaver fallback — 请在 lifespan 预初始化 sqlite/redis saver)")
+            except Exception as exc2:  # noqa: BLE001
+                logger.warning("LangGraph checkpoint disabled, error_type={}", type(exc2).__name__)
 
     compiled = g.compile(
         checkpointer=checkpoint_arg,

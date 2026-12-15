@@ -33,37 +33,94 @@ logger = get_logger(__name__)
 # CircuitBreaker — LLM 主源熔断
 # 连续 CIRCUIT_FAIL_THRESHOLD 次失败 → 暂停主源 CIRCUIT_COOLDOWN_SECONDS 秒
 # 冷却期内直接走 fallback，避免每次都等 primary timeout 再 fallback
+#
+# ★ M3-1 2026-12-15：熔断器状态外置 Redis（多进程/多副本共享），本地做 fallback
 # ============================================================================
 
 _CIRCUIT_FAIL_THRESHOLD = 5
 _CIRCUIT_COOLDOWN_SECONDS = 60.0
 
+_REDIS_CIRCUIT_FAIL_KEY = "aoneng:llm:primary_fail_count"
+_REDIS_CIRCUIT_OPEN_KEY = "aoneng:llm:primary_circuit_open_until"
+
+# 本地 fallback（Redis 不可用时兜底）
 _primary_fail_count: int = 0
 _primary_circuit_open_until: float = 0.0
 
 
-def _is_circuit_open() -> bool:
+async def _redis_get(key: str) -> str | None:
+    """Redis 读（静默降级：失败返回 None）。"""
+    try:
+        from app.core.redis import redis_available, get_redis
+        if not await redis_available():
+            return None
+        return await get_redis().get(key)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+async def _redis_set(key: str, value: str, ttl: int | None = None) -> None:
+    """Redis 写（静默降级：失败不抛）。"""
+    try:
+        from app.core.redis import redis_available, get_redis
+        if not await redis_available():
+            return
+        if ttl:
+            await get_redis().setex(key, ttl, value)
+        else:
+            await get_redis().set(key, value)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+async def _is_circuit_open() -> bool:
     """主源熔断是否开启。冷却期内跳过主源直接走备源。"""
+    global _primary_circuit_open_until
+    # 先查 Redis（分布式共享状态）
+    redis_val = await _redis_get(_REDIS_CIRCUIT_OPEN_KEY)
+    if redis_val is not None:
+        try:
+            open_until = float(redis_val)
+            if time.monotonic() < open_until:
+                return True
+            # Redis 记录已过期，清掉
+            await _redis_set(_REDIS_CIRCUIT_OPEN_KEY, "0", ttl=5)
+            return False
+        except (ValueError, TypeError):
+            pass
+    # 降级：进程内本地状态
     return time.monotonic() < _primary_circuit_open_until
 
 
-def _record_primary_success() -> None:
+async def _record_primary_success() -> None:
     """主源调用成功 → 清零失败计数，关闭熔断。"""
     global _primary_fail_count, _primary_circuit_open_until
     if _primary_fail_count > 0:
         logger.info("[LLM Circuit] 主源恢复成功，关闭熔断")
     _primary_fail_count = 0
     _primary_circuit_open_until = 0.0
+    # 同步 Redis
+    await _redis_set(_REDIS_CIRCUIT_FAIL_KEY, "0", ttl=300)
+    await _redis_set(_REDIS_CIRCUIT_OPEN_KEY, "0", ttl=5)
 
 
-def _record_primary_failure() -> None:
+async def _record_primary_failure() -> None:
     """主源调用失败 → 累加计数，达到阈值则开启熔断。"""
     global _primary_fail_count, _primary_circuit_open_until
-    _primary_fail_count += 1
-    if _primary_fail_count >= _CIRCUIT_FAIL_THRESHOLD:
-        _primary_circuit_open_until = time.monotonic() + _CIRCUIT_COOLDOWN_SECONDS
+    # 读 Redis 当前计数
+    redis_count = await _redis_get(_REDIS_CIRCUIT_FAIL_KEY)
+    current = int(redis_count) if redis_count is not None else _primary_fail_count
+    current += 1
+
+    _primary_fail_count = current
+    await _redis_set(_REDIS_CIRCUIT_FAIL_KEY, str(current), ttl=300)
+
+    if current >= _CIRCUIT_FAIL_THRESHOLD:
+        open_until = time.monotonic() + _CIRCUIT_COOLDOWN_SECONDS
+        _primary_circuit_open_until = open_until
+        await _redis_set(_REDIS_CIRCUIT_OPEN_KEY, str(open_until), ttl=int(_CIRCUIT_COOLDOWN_SECONDS) + 30)
         logger.warning(
-            f"[LLM Circuit] 主源连续失败 {_primary_fail_count} 次，"
+            f"[LLM Circuit] 主源连续失败 {current} 次，"
             f"熔断开启 {_CIRCUIT_COOLDOWN_SECONDS:.0f}s，冷却期内跳过主源"
         )
 
@@ -163,15 +220,15 @@ async def langchain_chat_with_fallback(
 
     lc_msgs = _to_langchain_msgs(messages)
 
- # 尝试主源（先查熔断）
-    if not _is_circuit_open():
+    # 尝试主源（先查熔断）
+    if not await _is_circuit_open():
         try:
             llm = get_chat_model(temperature=temperature, max_tokens=max_tokens)
             resp = await asyncio.wait_for(llm.ainvoke(lc_msgs), timeout=timeout)
-            _record_primary_success()
+            await _record_primary_success()
             return str(resp.content)
         except Exception as exc:  # noqa: BLE001
-            _record_primary_failure()
+            await _record_primary_failure()
             logger.warning(
                 "LangChain LLM 主源失败 error_type={}，尝试备源", type(exc).__name__,
             )
@@ -210,8 +267,8 @@ async def langchain_stream_chat_with_fallback(
 
     lc_msgs = _to_langchain_msgs(messages)
 
- # 尝试主源（先查熔断）
-    if not _is_circuit_open():
+    # 尝试主源（先查熔断）
+    if not await _is_circuit_open():
         try:
             llm = get_chat_stream_model()
             async def _stream(llm_instance: ChatOpenAI):
@@ -223,12 +280,12 @@ async def langchain_stream_chat_with_fallback(
 
             async for delta in _stream(llm):
                 yield delta
-            _record_primary_success()
+            await _record_primary_success()
             return
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001
-            _record_primary_failure()
+            await _record_primary_failure()
             logger.warning(
                 "LangChain LLM 流式主源失败 error_type={}，尝试备源", type(exc).__name__,
             )

@@ -249,7 +249,7 @@ async def _dedup_by_parent_similarity(
         return kept
 
     except Exception as e:  # noqa: BLE001
-        logger.debug("自适应去冗余 embedding 不可用，降级到 parent_id 聚类 only: {}", e)
+        logger.warning("自适应去冗余 embedding 不可用，降级到 parent_id 聚类 only: {}", e)
         return per_parent[: max_keep or settings.PRE_RERANK_TOP_K]
 
 # ============================================================================

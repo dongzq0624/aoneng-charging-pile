@@ -13,7 +13,7 @@ from app.models.db.quote import Quote
 from app.models.db.quote_audit import QuoteAuditLog
 from app.models.db.product import Product
 from app.models.db.install_item import InstallItem
-from app.models.db.ticket import Ticket, TicketComment, TicketAttachment, TicketLog
+from app.models.db.ticket import Ticket, TicketComment, TicketLog
 from app.models.db.prompt import Prompt
 from app.models.db.dashboard import DashboardStat
 from app.models.db.api_log import ApiLog
@@ -26,6 +26,7 @@ from app.models.db.rbac import (
     UserDepartment,
     UserRole,
 )
+from app.models.db.system_config import SystemConfig
 
 __all__ = [
     "Base",
@@ -44,7 +45,6 @@ __all__ = [
     "InstallItem",
     "Ticket",
     "TicketComment",
-    "TicketAttachment",
     "TicketLog",
     "Prompt",
     "DashboardStat",
@@ -56,4 +56,5 @@ __all__ = [
     "UserRole",
     "UserDepartment",
     "RoleCategoryPermission",
+    "SystemConfig",
 ]

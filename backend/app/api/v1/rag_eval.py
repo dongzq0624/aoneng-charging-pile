@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import desc, select
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_roles
 from app.core.database import AsyncSessionLocal, get_db
 from app.core.response import success
 from app.core.timezone import format_iso as fmt_time
@@ -22,7 +22,7 @@ router = APIRouter(prefix="/rag-eval", tags=["evaluation"])
 async def trigger_agent_eval(
     concurrency: int = Query(2, ge=1, le=8),
     judge: bool = Query(True),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_roles("admin", "operator")),
 ):
     """Run the separate graph/SSE scenario suite through the production entry point."""
     try:
@@ -49,7 +49,7 @@ async def trigger_agent_eval(
 @router.post("/run")
 async def trigger_eval(remark: str | None = None,
                        concurrency: int = Query(8, ge=1, le=24),
-                       current_user: User = Depends(get_current_user)):
+                       current_user: User = Depends(require_roles("admin", "operator"))):
     try:
         evaluation = await run_rag_evaluation(concurrency=concurrency)
     except Exception as exc:  # noqa: BLE001
@@ -101,7 +101,8 @@ async def trigger_eval(remark: str | None = None,
 
 
 @router.get("/history")
-async def list_history(limit: int = Query(20, ge=1, le=100), db=Depends(get_db)):
+async def list_history(limit: int = Query(20, ge=1, le=100),
+                       current_user: User = Depends(get_current_user), db=Depends(get_db)):
     rows = (await db.execute(select(RagEvalResult).order_by(desc(RagEvalResult.created_at)).limit(limit))).scalars().all()
     def _fn(v): return 0.0 if v is None else v
     return success({"items": [{
@@ -119,7 +120,8 @@ async def list_history(limit: int = Query(20, ge=1, le=100), db=Depends(get_db))
 
 
 @router.get("/history/{eval_id}")
-async def get_history_detail(eval_id: int, db=Depends(get_db)):
+async def get_history_detail(eval_id: int,
+                             current_user: User = Depends(get_current_user), db=Depends(get_db)):
     row = (await db.execute(select(RagEvalResult).where(RagEvalResult.id == eval_id))).scalar_one_or_none()
     if not row:
         return success({"error": "evaluation record not found"}, code=404)
@@ -176,7 +178,9 @@ async def get_history_detail(eval_id: int, db=Depends(get_db)):
 
 
 @router.post("/history/{eval_id}/rerun")
-async def rerun_history(eval_id: int, current_user: User = Depends(get_current_user), db=Depends(get_db)):
+async def rerun_history(eval_id: int,
+                        current_user: User = Depends(require_roles("admin", "operator")),
+                        db=Depends(get_db)):
     previous = (await db.execute(select(RagEvalResult).where(RagEvalResult.id == eval_id))).scalar_one_or_none()
     if not previous:
         return success({"error": "evaluation record not found"}, code=404)
@@ -242,7 +246,8 @@ async def rerun_history(eval_id: int, current_user: User = Depends(get_current_u
 
 
 @router.get("/compare")
-async def compare_two(id_a: int = Query(...), id_b: int = Query(...), db=Depends(get_db)):
+async def compare_two(id_a: int = Query(...), id_b: int = Query(...),
+                      current_user: User = Depends(get_current_user), db=Depends(get_db)):
     rows = (await db.execute(select(RagEvalResult).where(RagEvalResult.id.in_([id_a, id_b])))).scalars().all()
     if len(rows) != 2:
         return success({"error": "evaluation record not found"}, code=404)

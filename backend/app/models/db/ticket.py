@@ -1,4 +1,4 @@
-"""工单 ORM 模型 + 关联表（评论 / 附件 / 操作日志）。
+"""工单 ORM 模型 + 关联表（评论 / 操作日志）。
 
 状态机：pending → processing → resolved → closed
         （任何状态都可 reopened → processing 或 resolved → pending）
@@ -41,19 +41,6 @@ class TicketComment(Base, TimestampMixin):
     content: Mapped[str] = mapped_column(Text, nullable=False)
  # kind: note（内部备注，仅内部可见）/ reply（对外回复）
     kind: Mapped[str] = mapped_column(String(16), default="reply", nullable=False)
-
-class TicketAttachment(Base, TimestampMixin):
-    """工单附件（工单级 + 评论级都可挂）。"""
-    __tablename__ = "biz_ticket_attachment"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    ticket_id: Mapped[int] = mapped_column(Integer, ForeignKey("biz_ticket.id"), index=True, nullable=False)
-    comment_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("biz_ticket_comment.id"), nullable=True)
-    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("sys_user.id"), nullable=False)
-    filename: Mapped[str] = mapped_column(String(255), nullable=False)
-    content_type: Mapped[str] = mapped_column(String(64), default="application/octet-stream")
-    size_bytes: Mapped[int] = mapped_column(Integer, default=0)
-    storage_key: Mapped[str] = mapped_column(String(512), nullable=False)  # MinIO key 或本地路径
 
 class TicketLog(Base, TimestampMixin):
     """操作日志（自动记录每次状态变更 / 转派 / 关闭等）。"""

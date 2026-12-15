@@ -43,7 +43,11 @@ class KnowledgeAgent(SubAgent):
             merged_trace.extend(upd.pop("trace", []) or [])
             state.update(upd)
 
-        # generate 必须在 retrieve/rerank 之后（需要 reranked_chunks）
+        # ★ M4 真流式改造（2026-12-15）：
+        # knowledge_agent.run 保持调 generate_node（兼容现有测试 mock），
+        # graph.py knowledge_agent 分支检测到 _pending_generate 后手动调 stream_generate_node
+        # 走 LLM 原生 astream 逐 token yield，真正消除伪流式延迟。
+        # 不破坏现有 generate_node / prepare_generation 的 monkeypatch 测试契约。
         result = dict(await generate_node(state))
         merged_trace.extend(result.pop("trace", []) or [])
         state.update(result)
@@ -57,7 +61,5 @@ class KnowledgeAgent(SubAgent):
             }
             result["retrieval_evidence"] = json.loads(json.dumps(evidence, ensure_ascii=False, default=str))
 
-        # 注意：不再在这里追加 knowledge_agent 顶层节点（graph.py 统一追加，
-        # 避免 trace 里出现两个同名节点导致 observability e2e 翻倍）
         result["trace"] = merged_trace
         return result

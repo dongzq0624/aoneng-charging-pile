@@ -1,10 +1,10 @@
-"""工单中心 API — 完整 CRUD + 状态流转 + 评论 + 附件 + 操作日志。
+"""工单中心 API — 完整 CRUD + 状态流转 + 评论 + 操作日志。
 
 路由清单：
   GET    /tickets                    列表（分页 + 筛选 + 搜索）
   POST   /tickets                    创建
   GET    /tickets/stats              看板统计（各状态数量 + 我的工单）
-  GET    /tickets/{ticket_no}        详情（含评论/附件/日志）
+  GET    /tickets/{ticket_no}        详情（含评论/日志）
   PUT    /tickets/{ticket_no}        编辑
   POST   /tickets/{ticket_no}/assign 转派 / 分配处理人
   POST   /tickets/{ticket_no}/status  状态流转（接单/解决/关闭/重开）
@@ -12,10 +12,6 @@
   -- 评论 --
   POST   /tickets/{ticket_no}/comments     发评论 / 回复
   DELETE /tickets/comments/{comment_id}    删评论（仅作者或 admin）
-  -- 附件 --
-  POST   /tickets/{ticket_no}/attachments  上传附件
-  GET    /tickets/attachments/{att_id}/download  下载附件
-  DELETE /tickets/attachments/{att_id}    删附件（仅上传者或 admin）
   -- 操作日志 --
   GET    /tickets/{ticket_no}/logs    操作日志（内部用，前端详情面板渲染）
 """
@@ -23,9 +19,8 @@ from __future__ import annotations
 
 import time
 import uuid
-from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, func, or_, case
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,7 +30,7 @@ from app.core.database import get_db
 from app.core.exceptions import NotFoundError, PermissionError
 from app.core.response import success
 from app.models.db.ticket import (
-    Ticket, TicketComment, TicketAttachment, TicketLog,
+    Ticket, TicketComment, TicketLog,
 )
 from app.models.db.user import User
 from app.models.schemas.ticket import (
@@ -43,7 +38,7 @@ from app.models.schemas.ticket import (
     TicketCreateRequest, TicketUpdateRequest, TicketAssignRequest, TicketStatusRequest,
     TicketCommentCreate,
     TicketOut, TicketDetailOut, TicketListResponse, TicketStatsOut,
-    TicketHandlerOut, TicketCommentOut, TicketAttachmentOut, TicketLogOut,
+    TicketHandlerOut, TicketCommentOut, TicketLogOut,
 )
 
 router = APIRouter(tags=["工单中心"])
@@ -256,19 +251,14 @@ async def get_ticket(
         select(TicketComment).where(TicketComment.ticket_id == ticket.id)
         .order_by(TicketComment.created_at.asc())
     )).all()
-    attachments = (await db.scalars(
-        select(TicketAttachment).where(TicketAttachment.ticket_id == ticket.id)
-        .order_by(TicketAttachment.created_at.desc())
-    )).all()
     logs = (await db.scalars(
         select(TicketLog).where(TicketLog.ticket_id == ticket.id)
         .order_by(TicketLog.created_at.desc())
     )).all()
 
- # 批量用户信息（工单处理人 + 评论者 + 附件上传者 + 日志操作者）
+ # 批量用户信息（工单处理人 + 评论者 + 日志操作者）
     uids = {ticket.handler_id}
     uids.update(c.user_id for c in comments)
-    uids.update(a.user_id for a in attachments)
     uids.update(l.user_id for l in logs if l.user_id)
     uids.discard(None)
     users = await _batch_user_map(db, uids)
@@ -291,12 +281,6 @@ async def get_ticket(
             user=_out_user(users.get(c.user_id)),
             created_at=c.created_at,
         ) for c in comments],
-        attachments=[TicketAttachmentOut(
-            id=a.id, filename=a.filename, content_type=a.content_type,
-            size_bytes=a.size_bytes, url=f"/api/v1/tickets/attachments/{a.id}/download",
-            uploader=_out_user(users.get(a.user_id)),
-            created_at=a.created_at,
-        ) for a in attachments],
         logs=[TicketLogOut(
             id=l.id, action=l.action, detail=l.detail, note=l.note,
             operator=_out_user(users.get(l.user_id)) if l.user_id else None,
@@ -469,127 +453,6 @@ async def delete_comment(
     await db.delete(comment)
     await db.commit()
     return success(message="评论已删除")
-
-# ===== 附件 =====
-
-# 开发期临时存储（后续接 MinIO）
-_ATTACHMENT_DIR = Path(__file__).resolve().parent.parent.parent.parent / "data" / "ticket_attachments"
-_ATTACHMENT_DIR.mkdir(parents=True, exist_ok=True)
-
-_MAX_ATTACHMENT_MB = 20
-_ALLOWED_TYPES = {
-    "image/jpeg", "image/png", "image/gif", "image/webp",
-    "application/pdf",
-    "application/msword",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    "application/vnd.ms-excel",
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    "text/plain", "text/csv",
-    "application/zip", "application/x-rar-compressed",
-}
-
-@router.post("/tickets/{ticket_no}/attachments")
-async def upload_attachment(
-    ticket_no: str,
-    file: UploadFile = File(...),
-    comment_id: int | None = Query(None),
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    ticket = await _get_ticket_or_404(db, ticket_no)
-    await _ensure_handler_access(ticket, user, db)
-
-    content_type = file.content_type or "application/octet-stream"
-    if content_type not in _ALLOWED_TYPES:
-        raise HTTPException(status_code=400, detail=f"不支持的文件类型：{content_type}")
-
- # 读并校验大小
-    data = await file.read()
-    if len(data) > _MAX_ATTACHMENT_MB * 1024 * 1024:
-        raise HTTPException(status_code=400, detail=f"文件超过 {_MAX_ATTACHMENT_MB}MB")
-    if not data:
-        raise HTTPException(status_code=400, detail="文件为空")
-
-    safe_name = file.filename or f"file-{uuid.uuid4().hex[:8]}"
-    storage_key = f"{ticket.id}/{uuid.uuid4().hex}_{safe_name}"
-    local_path = _ATTACHMENT_DIR / storage_key
-    local_path.parent.mkdir(parents=True, exist_ok=True)
-    local_path.write_bytes(data)
-
-    attachment = TicketAttachment(
-        ticket_id=ticket.id,
-        comment_id=comment_id,
-        user_id=user.id,
-        filename=safe_name,
-        content_type=content_type,
-        size_bytes=len(data),
-        storage_key=storage_key,
-    )
-    db.add(attachment)
-    _append_log(db, ticket.id, user.id, "upload",
-                note=f"上传附件 {safe_name}",
-                detail={"filename": safe_name, "size": len(data)})
-    await db.commit()
-    await db.refresh(attachment)
-
-    u = TicketHandlerOut(id=user.id, name=user.name or user.username, role=user.role)
-    return success(data=TicketAttachmentOut(
-        id=attachment.id, filename=attachment.filename,
-        content_type=attachment.content_type, size_bytes=attachment.size_bytes,
-        url=f"/api/v1/tickets/attachments/{attachment.id}/download",
-        uploader=u, created_at=attachment.created_at,
-    ), message="附件已上传")
-
-@router.get("/tickets/attachments/{att_id}/download")
-async def download_attachment(
-    att_id: int,
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    from fastapi.responses import FileResponse
-    att = await db.get(TicketAttachment, att_id)
-    if not att:
-        raise NotFoundError("附件不存在")
-    ticket = await db.get(Ticket, att.ticket_id)
-    if not ticket:
-        raise NotFoundError("工单不存在")
-    await _ensure_handler_access(ticket, user, db)
-
-    local_path = _ATTACHMENT_DIR / att.storage_key
-    if not local_path.exists():
-        raise NotFoundError("附件文件丢失")
-
-    return FileResponse(
-        path=str(local_path),
-        filename=att.filename,
-        media_type=att.content_type,
-    )
-
-@router.delete("/tickets/attachments/{att_id}")
-async def delete_attachment(
-    att_id: int,
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """仅上传者或 admin 可删。"""
-    att = await db.get(TicketAttachment, att_id)
-    if not att:
-        raise NotFoundError("附件不存在")
-    if user.role != "admin" and att.user_id != user.id:
-        raise PermissionError("无权删除此附件")
-
-    local_path = _ATTACHMENT_DIR / att.storage_key
-    if local_path.exists():
-        try:
-            local_path.unlink()
-        except Exception:
-            pass
-
-    _append_log(db, att.ticket_id, user.id, "delete_attachment",
-                note=f"删除附件 {att.filename}")
-    await db.delete(att)
-    await db.commit()
-    return success(message="附件已删除")
 
 # ===== 操作日志（列表） =====
 

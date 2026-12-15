@@ -22,6 +22,7 @@ from app.models.db.user import User
 
 logger = get_logger(__name__)
 
+# 演示数据统一默认密码（仅开发环境植入；全部标记首登强制改密，见 R1）
 DEFAULT_PWD = "123456"
 
 async def is_seeded(session) -> bool:
@@ -41,14 +42,15 @@ async def seed_all() -> None:
 
  # ---- 1. 用户（admin + 坐席）----
         admin = User(id=1, username="admin", name="系统管理员", role="admin",
-                     permissions=["*"], is_active=True, password_hash=hash_password(DEFAULT_PWD))
+                     permissions=["*"], is_active=True, must_change_password=True,
+                     password_hash=hash_password(DEFAULT_PWD))
         agents = [
-            User(username="zhang", name="张工", role="agent", permissions=["ticket:*"], is_active=True, password_hash=hash_password(DEFAULT_PWD)),
-            User(username="li", name="李工", role="agent", permissions=["ticket:*"], is_active=True, password_hash=hash_password(DEFAULT_PWD)),
-            User(username="wang", name="王工", role="agent", permissions=["ticket:*"], is_active=True, password_hash=hash_password(DEFAULT_PWD)),
-            User(username="zhao", name="赵工", role="agent", permissions=["ticket:*"], is_active=True, password_hash=hash_password(DEFAULT_PWD)),
-            User(username="kefu", name="客服", role="agent", permissions=["ticket:*"], is_active=True, password_hash=hash_password(DEFAULT_PWD)),
-            User(username="operator1", name="运营专员", role="operator", permissions=["knowledge:*","quote:*"], is_active=True, password_hash=hash_password(DEFAULT_PWD)),
+            User(username="zhang", name="张工", role="agent", permissions=["ticket:*"], is_active=True, must_change_password=True, password_hash=hash_password(DEFAULT_PWD)),
+            User(username="li", name="李工", role="agent", permissions=["ticket:*"], is_active=True, must_change_password=True, password_hash=hash_password(DEFAULT_PWD)),
+            User(username="wang", name="王工", role="agent", permissions=["ticket:*"], is_active=True, must_change_password=True, password_hash=hash_password(DEFAULT_PWD)),
+            User(username="zhao", name="赵工", role="agent", permissions=["ticket:*"], is_active=True, must_change_password=True, password_hash=hash_password(DEFAULT_PWD)),
+            User(username="kefu", name="客服", role="agent", permissions=["ticket:*"], is_active=True, must_change_password=True, password_hash=hash_password(DEFAULT_PWD)),
+            User(username="operator1", name="运营专员", role="operator", permissions=["knowledge:*","quote:*"], is_active=True, must_change_password=True, password_hash=hash_password(DEFAULT_PWD)),
         ]
         session.add(admin)
         session.add_all(agents)

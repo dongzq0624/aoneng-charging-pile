@@ -18,10 +18,24 @@ from fastapi import Request
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse, Response
 
-# ── 配置 ──
+from app.core.logging import get_logger
+
+logger = get_logger(__name__)
+
+# ── 配置（默认值与 settings 对齐；运行时以 settings 为准，支持环境变量调整）──
 RATE_LIMIT_PER_MINUTE = 60
 RATE_LIMIT_WINDOW_SECONDS = 60
 _SSE_PATH_MARKERS = ("/chat/stream",)
+
+
+def _current_limits() -> tuple[int, int]:
+    """从 settings 读取当前限流配置（每分钟上限 / 窗口秒数）。"""
+    try:
+        from app.core.config import settings
+
+        return int(settings.RATE_LIMIT_PER_MINUTE), int(settings.RATE_LIMIT_WINDOW_SECONDS)
+    except Exception:  # noqa: BLE001
+        return RATE_LIMIT_PER_MINUTE, RATE_LIMIT_WINDOW_SECONDS
 
 # ============================================================================
 # 存储后端选择（启动时自动检测一次 + 每 60s 周期性重连检测）
@@ -72,12 +86,13 @@ async def _periodic_redis_check() -> None:
 async def _redis_acquire(key: str) -> bool:
     """Redis 原子计数 + 窗口过期。"""
     assert _redis_client is not None
+    limit, window = _current_limits()
     redis_key = f"rl:{key}"
  # INCR + EXPIRE = 原子窗口
     count = await _redis_client.incr(redis_key)
     if count == 1:
-        await _redis_client.expire(redis_key, RATE_LIMIT_WINDOW_SECONDS)
-    return count <= RATE_LIMIT_PER_MINUTE
+        await _redis_client.expire(redis_key, window)
+    return count <= limit
 
 # ============================================================================
 # 后端 2：asyncio dict 本地降级（单实例）
@@ -89,15 +104,15 @@ class _SlidingWindow:
     def __init__(self) -> None:
         self.timestamps: list[float] = []
 
-    def _prune(self, now: float) -> None:
-        cutoff = now - RATE_LIMIT_WINDOW_SECONDS
+    def _prune(self, now: float, window: int) -> None:
+        cutoff = now - window
         while self.timestamps and self.timestamps[0] < cutoff:
             self.timestamps.pop(0)
 
-    def acquire(self) -> bool:
+    def acquire(self, limit: int, window: int) -> bool:
         now = time.monotonic()
-        self._prune(now)
-        if len(self.timestamps) >= RATE_LIMIT_PER_MINUTE:
+        self._prune(now, window)
+        if len(self.timestamps) >= limit:
             return False
         self.timestamps.append(now)
         return True
@@ -106,13 +121,14 @@ _windows: dict[str, _SlidingWindow] = defaultdict(_SlidingWindow)
 _lock = asyncio.Lock()
 
 async def _local_acquire(key: str) -> bool:
+    limit, window = _current_limits()
     async with _lock:
-        ok = _windows[key].acquire()
+        ok = _windows[key].acquire(limit, window)
  # 定期清理
         if len(_windows) > 10_000:
             now = time.monotonic()
             stale = [k for k, w in _windows.items()
-                     if w.timestamps and (now - w.timestamps[-1]) > RATE_LIMIT_WINDOW_SECONDS * 2]
+                     if w.timestamps and (now - w.timestamps[-1]) > window * 2]
             for k in stale[:500]:
                 _windows.pop(k, None)
     return ok
@@ -145,6 +161,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
+        global _use_redis
  # 首次调用时尝试启用 Redis（只跑一次）
         if not RateLimitMiddleware._initialized:
             async with RateLimitMiddleware._init_lock:
@@ -161,14 +178,25 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         key = _client_key(request)
-        ok = await (_redis_acquire(key) if _use_redis else _local_acquire(key))
+        if _use_redis:
+            try:
+                ok = await _redis_acquire(key)
+            except Exception as exc:  # noqa: BLE001
+                # 连接断开/事件循环失效等任何 Redis 故障都不得阻断请求：
+                # 立即降级本地窗口，等待下一次周期检测重新连回分布式模式
+                logger.warning("Redis 限流调用失败，降级本地窗口: {}", exc)
+                _use_redis = False
+                ok = await _local_acquire(key)
+        else:
+            ok = await _local_acquire(key)
 
         if not ok:
+            limit, _window = _current_limits()
             return JSONResponse(
                 status_code=429,
                 content={
                     "code": 429,
-                    "message": f"请求过于频繁（每分钟上限 {RATE_LIMIT_PER_MINUTE} 次），请稍后再试。",
+                    "message": f"请求过于频繁（每分钟上限 {limit} 次），请稍后再试。",
                 },
             )
 

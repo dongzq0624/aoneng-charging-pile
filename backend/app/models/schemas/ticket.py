@@ -83,17 +83,6 @@ class TicketCommentOut(BaseModel):
 
     model_config = {"from_attributes": True}
 
-class TicketAttachmentOut(BaseModel):
-    id: int
-    filename: str
-    content_type: str
-    size_bytes: int
-    url: str  # 下载 URL
-    uploader: TicketHandlerOut | None = None
-    created_at: datetime
-
-    model_config = {"from_attributes": True}
-
 class TicketLogOut(BaseModel):
     id: int
     action: str
@@ -129,7 +118,6 @@ class TicketDetailOut(TicketOut):
     closed_by_id: int | None = None
     extra: dict[str, Any] | None = None
     comments: list[TicketCommentOut] = []
-    attachments: list[TicketAttachmentOut] = []
     logs: list[TicketLogOut] = []
 
 class TicketListResponse(BaseModel):

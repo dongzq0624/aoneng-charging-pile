@@ -162,7 +162,7 @@ async def _llm_plan(query: str, hard_tokens: list[str]) -> Optional[dict]:
             return None
         return {"query_type": qt, "rewrite": rw}
     except Exception as e:  # noqa: BLE001
-        logger.debug("QueryPlanner LLM 失败，降级规则: {}", e)
+        logger.warning("QueryPlanner LLM 失败，降级规则: {}", e)
         return None
 
 # --------------------------------------------------------------------------- #
